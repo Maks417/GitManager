@@ -157,7 +157,7 @@ export function CommitForm({
       if (pushAfterCommit) {
         try {
           // Same path as Sync → Push: progress and Cancel in the toolbar.
-          pushed = await pushCurrentBranch()
+          pushed = await pushCurrentBranch({ afterFetch: true })
         } catch (err) {
           throw new Error(`Committed, but the push failed: ${toErrorMessage(err)}`)
         }

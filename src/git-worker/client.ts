@@ -237,6 +237,8 @@ async function invokeInline(method: string, args: unknown[]): Promise<unknown> {
   if (method === 'cancelGitIn') {
     const { gitRepoScheduler } = await import('./scheduler-instance')
     gitRepoScheduler.cancelIn(String(args[0]))
+    const { holdReadersIn } = await import('./object-reader')
+    holdReadersIn(String(args[0]))
     cancelGitInLocal(String(args[0]))
     return
   }
@@ -319,6 +321,8 @@ export function cancelGitIn(root: string): void {
   if (child && !useInline) {
     // As above: a worker that is gone has nothing left to cancel.
     void invoke('cancelGitIn', [root]).catch(() => undefined)
+  } else if (useInline) {
+    void invokeInline('cancelGitIn', [root])
   }
   cancelGitInLocal(root)
 }

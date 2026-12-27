@@ -1,8 +1,8 @@
 /** The history of one file across renames, and blame. */
 import type { BlameCommit, BlameResult, FileHistoryEntry, FileHistoryPage } from '@shared/ipc'
-import { readGitShowCapped, runGit } from '../git-runner'
+import { runGit } from '../git-runner'
 import { assertSha, readRepoFile, resolveRepoPath } from './guards'
-import { parseNameStatusZ } from './history'
+import { parseNameStatusZ, readRevisionFile } from './history'
 
 export const FILE_HISTORY_PAGE_SIZE = 100
 /** Blame only files the editor can show comfortably (same budget as diffs). */
@@ -125,7 +125,7 @@ export async function getBlame(repoPath: string, path: string, rev?: string): Pr
   resolveRepoPath(repoPath, path)
   if (rev) assertSha(rev)
   const content = rev
-    ? await readGitShowCapped(repoPath, `${rev}:${path}`, MAX_BLAME_CHARS * 4)
+    ? await readRevisionFile(repoPath, rev, path, MAX_BLAME_CHARS * 4)
     : await readRepoFile(repoPath, path, MAX_BLAME_CHARS * 4)
   if ('exists' in content && !content.exists) throw new Error(`${path} does not exist in the work tree.`)
   if (content.buffer.includes(0)) throw new Error('Blame is not available for binary files.')

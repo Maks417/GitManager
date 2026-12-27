@@ -324,22 +324,24 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     </div>
   )
 
+  // Unlike staging and committing, these wait for a running fetch.
+  const operationBlocked = busy || Boolean(remoteOp)
   const operationBar = rebaseInProgress ? (
     <OperationBar
       kind="rebase"
       variant="pane"
-      busy={busy}
+      busy={operationBlocked}
       onContinue={() => run(rebaseContinue)}
       onSkip={() => run(rebaseSkip)}
       onAbort={() => run(rebaseAbort)}
     />
   ) : mergeInProgress ? (
-    <OperationBar kind="merge" variant="pane" busy={busy} onAbort={() => run(mergeAbort)} />
+    <OperationBar kind="merge" variant="pane" busy={operationBlocked} onAbort={() => run(mergeAbort)} />
   ) : sequencerOp ? (
     <OperationBar
       kind={sequencerOp}
       variant="pane"
-      busy={busy}
+      busy={operationBlocked}
       onContinue={() => run(() => sequencerStep('continue'))}
       onSkip={() => run(() => sequencerStep('skip'))}
       onAbort={() => run(() => sequencerStep('abort'))}

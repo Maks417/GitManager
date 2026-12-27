@@ -8,6 +8,7 @@ import { describeThrown, log, logThreshold, setLogSink } from '@shared/log'
 import { logFailedRequest } from './git-log'
 import { CANCELLABLE_GIT_METHODS, GIT_METHODS } from './method-registry'
 import { cancelAllGit, cancelGitIn, GitCancelledError } from './git-runner'
+import { holdReadersIn } from './object-reader'
 import type { RemoteOpContext } from './ops/branches'
 import { stopLongGit } from './ops/stop-long'
 import { QUIT_CONTROLS } from './quit-control'
@@ -27,6 +28,7 @@ const handlers: Record<string, (...args: never[]) => unknown> = {
   },
   cancelGitIn: (root: string) => {
     gitRepoScheduler.cancelIn(root)
+    holdReadersIn(root)
     cancelGitIn(root)
   },
   stopLongGit,

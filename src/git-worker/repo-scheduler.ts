@@ -7,14 +7,39 @@ import { assertWritesOpen, whileWriting } from './write-tracker'
 export { GitCancelledError } from './git-runner'
 
 /**
- * - `read`: up to READ_CONCURRENCY at once, never beside a mutation.
- * - `mutate`: alone in the repository.
- * - `network`: fetch, pull and push. One at a time and never beside a mutation (both write refs and
- *   packed-refs), but reads go on meanwhile: a long fetch no longer holds up commit, diff and history clicks.
+ * What a method does to the repository, which decides what may run beside it (`MAY_RUN_BESIDE`).
+ *
+ * - `read`: only reads. Up to READ_CONCURRENCY at once.
+ * - `local`: changes the index, the work tree and the refs of this repository's own work (HEAD's branch, the
+ *   stash, recovery backups): staging, discarding, committing, stashing. It neither reads nor writes
+ *   remote-tracking refs or FETCH_HEAD.
+ * - `mutate`: every other change: checkout, merge, rebase, branches, tags, remotes, worktrees, settings.
+ * - `fetch`: `git fetch`. Writes new objects, `refs/remotes/*`, tags and FETCH_HEAD.
+ * - `network`: pull, push and publish. They read or move the local branch as well.
  * - `maintenance`: background housekeeping (commit-graph). Starts only when the repository is idle and then
  *   holds nothing up, since it only adds files Git reads when they are complete.
  */
-export type GitLane = 'read' | 'mutate' | 'network' | 'maintenance'
+export type GitLane = 'read' | 'local' | 'mutate' | 'fetch' | 'network' | 'maintenance'
+
+/**
+ * `MAY_RUN_BESIDE[a][b]`: whether a job of lane `a` may start while one of lane `b` runs.
+ *
+ * `local` and `fetch` go together: they write different refs and files, both only ever add objects, and Git locks
+ * each ref, `packed-refs` and the index itself. Automatic maintenance at the end of a fetch keeps recent
+ * unreachable objects, so it cannot remove what a commit has just written. Nothing else runs beside a fetch: a
+ * merge, rebase, branch deletion or push gives another result once `refs/remotes/*` has moved, and a checkout could
+ * switch to a branch that a mirroring refspec is about to update.
+ */
+export const MAY_RUN_BESIDE: Record<GitLane, Record<GitLane, boolean>> = {
+  read: { read: true, local: false, mutate: false, fetch: true, network: true, maintenance: true },
+  local: { read: false, local: false, mutate: false, fetch: true, network: false, maintenance: true },
+  mutate: { read: false, local: false, mutate: false, fetch: false, network: false, maintenance: true },
+  fetch: { read: true, local: true, mutate: false, fetch: false, network: false, maintenance: true },
+  network: { read: true, local: false, mutate: false, fetch: false, network: false, maintenance: true },
+  maintenance: { read: false, local: false, mutate: false, fetch: false, network: false, maintenance: false }
+}
+const LANES = Object.keys(MAY_RUN_BESIDE) as GitLane[]
+
 export type GitPriority = 0 | 1 | 2
 
 export interface GitMethodMeta {
@@ -28,6 +53,8 @@ export interface GitMethodMeta {
 const READ: GitMethodMeta = { lane: 'read', priority: 1, repoArgIndex: 0 }
 const READ_BG: GitMethodMeta = { lane: 'read', priority: 2, repoArgIndex: 0 }
 const MUTATE: GitMethodMeta = { lane: 'mutate', priority: 0, repoArgIndex: 0 }
+const LOCAL: GitMethodMeta = { lane: 'local', priority: 0, repoArgIndex: 0 }
+const FETCH: GitMethodMeta = { lane: 'fetch', priority: 0, repoArgIndex: 0 }
 const NETWORK: GitMethodMeta = { lane: 'network', priority: 0, repoArgIndex: 0 }
 const MAINTENANCE: GitMethodMeta = { lane: 'maintenance', priority: 2, repoArgIndex: 0 }
 const GLOBAL_READ: GitMethodMeta = { lane: 'read', priority: 1, repoArgIndex: -1 }
@@ -74,13 +101,13 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   filterIgnoredFolders: READ_BG,
   getBranches: READ_BG,
   getRemoteBranches: READ_BG,
-  stagePaths: MUTATE,
-  unstagePaths: MUTATE,
-  applyPartial: MUTATE,
-  planDiscard: MUTATE,
-  restoreWorktree: MUTATE,
-  commit: MUTATE,
-  fetchRemote: NETWORK,
+  stagePaths: LOCAL,
+  unstagePaths: LOCAL,
+  applyPartial: LOCAL,
+  planDiscard: LOCAL,
+  restoreWorktree: LOCAL,
+  commit: LOCAL,
+  fetchRemote: FETCH,
   pullRemote: NETWORK,
   pushRemote: NETWORK,
   forcePushRemote: NETWORK,
@@ -106,13 +133,13 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   createTag: MUTATE,
   deleteTag: MUTATE,
   pushTag: NETWORK,
-  stashSave: MUTATE,
+  stashSave: LOCAL,
   listStashes: READ,
   getStashFiles: READ,
   getStashFileDiff: READ,
-  stashApply: MUTATE,
-  stashPop: MUTATE,
-  stashDrop: MUTATE,
+  stashApply: LOCAL,
+  stashPop: LOCAL,
+  stashDrop: LOCAL,
   listConflictFiles: READ,
   getMergeSides: READ,
   saveMergeResult: MUTATE,
@@ -124,7 +151,8 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
 
 /** Changes a repository for as long as it runs. A clone does not count: cancelling it removes its folder. */
 export function writesRepository(method: string): boolean {
-  return GIT_METHOD_META[method as GitMethodName]?.lane === 'mutate' && method !== 'cloneRepository'
+  const lane = GIT_METHOD_META[method as GitMethodName]?.lane
+  return (lane === 'mutate' || lane === 'local') && method !== 'cloneRepository'
 }
 
 /** While the app is quitting only reads may still be asked for. */
@@ -133,30 +161,41 @@ export function assertMayStart(method: string): void {
   if (lane && lane !== 'read') assertWritesOpen()
 }
 
+/** The queue a repository path belongs to, shared by every job submitted for that path. */
+interface Root {
+  hint: string
+  /** The bucket's key; null while Git is still being asked for the common directory. */
+  key: string | null
+  /** Jobs that have not ended yet. All of them use this entry, so they cannot end up in different buckets. */
+  jobs: number
+  /** Whether the answer holds for later jobs too: not after a failed lookup, or one before the repository exists. */
+  keep: boolean
+  /** The lookup takes too long to hold up jobs of other paths any longer. */
+  stalled: boolean
+}
+
 interface QueuedJob {
   id: number
   order: number
-  key: string
+  root: Root | null
   lane: GitLane
   priority: GitPriority
-  rootHint: string | null
+  /** `starting`: has its slot and waits for the object readers to close; can still be cancelled. */
+  state: 'queued' | 'starting' | 'cancelled'
   run: () => Promise<unknown>
   resolve: (value: unknown) => void
   reject: (err: unknown) => void
-  /** Still waiting to join a bucket after async common-dir resolution. */
-  pendingKey?: boolean
 }
 
 interface Bucket {
-  activeReads: number
-  activeMutate: boolean
-  activeNetwork: boolean
-  activeMaintenance: boolean
+  running: Record<GitLane, number>
   queue: QueuedJob[]
 }
 
 const READ_CONCURRENCY = 2
 const GLOBAL_KEY = '_global'
+/** How long one path's lookup may hold up changes of other paths, which may belong to the same repository. */
+const LOOKUP_WAIT_MS = 5000
 
 export function normalizeRepoKey(repoPath: string): string {
   return normalize(repoPath).replace(/\\/g, '/').toLowerCase()
@@ -187,6 +226,12 @@ export interface RepoSchedulerOptions {
   /** Resolve the shared git common directory for a work tree (mutations across linked worktrees). */
   resolveCommonDir?: (repoPath: string) => Promise<string>
   readConcurrency?: number
+  lookupWaitMs?: number
+  /**
+   * Called with the repository's key when anything but a read starts and ends. The job waits for what `suspend`
+   * returns, which must not reject.
+   */
+  objectReaders?: { suspend: (key: string) => Promise<void> | null; resume: (key: string) => void }
 }
 
 /**
@@ -205,101 +250,166 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
   cancelAll: () => void
 } {
   const buckets = new Map<string, Bucket>()
-  const commonDirCache = new Map<string, string>()
+  const roots = new Map<string, Root>()
+  /** Jobs that have not joined their bucket yet, in the order they were submitted. */
+  let arrivals: QueuedJob[] = []
   const byRequestId = new Map<number, QueuedJob>()
   const readLimit = options.readConcurrency ?? READ_CONCURRENCY
   let nextSyntheticId = -1
   let nextOrder = 0
 
+  const keyOf = (job: QueuedJob): string | null => (job.root ? job.root.key : GLOBAL_KEY)
+
   const bucketFor = (key: string): Bucket => {
     let bucket = buckets.get(key)
     if (!bucket) {
-      bucket = { activeReads: 0, activeMutate: false, activeNetwork: false, activeMaintenance: false, queue: [] }
+      bucket = { running: { read: 0, local: 0, mutate: 0, fetch: 0, network: 0, maintenance: 0 }, queue: [] }
       buckets.set(key, bucket)
     }
     return bucket
   }
 
-  const enqueue = (key: string, job: QueuedJob): void => {
-    job.key = key
-    job.pendingKey = false
-    bucketFor(key).queue.push(job)
-    pump(key)
+  const leaveRoot = (root: Root | null): void => {
+    if (!root) return
+    root.jobs--
+    if (root.jobs === 0 && root.key !== null && !root.keep && roots.get(root.hint) === root) roots.delete(root.hint)
   }
 
-  const start = (key: string, bucket: Bucket, job: QueuedJob, release: () => void): void => {
-    bucket.queue.splice(bucket.queue.indexOf(job), 1)
-    byRequestId.delete(job.id)
-    void Promise.resolve()
-      .then(job.run)
-      .then(job.resolve, job.reject)
-      .finally(() => {
-        release()
-        pump(key)
-      })
+  const enterRoot = (method: string, repoPath: string): Root => {
+    const hint = normalizeRepoKey(repoPath)
+    const known = roots.get(hint)
+    if (known) {
+      known.jobs++
+      return known
+    }
+    const lookup = options.resolveCommonDir
+    const root: Root = { hint, key: lookup ? null : hint, jobs: 1, keep: true, stalled: false }
+    roots.set(hint, root)
+    if (!lookup) return root
+    const timer = setTimeout(() => {
+      root.stalled = true
+      admit()
+    }, options.lookupWaitMs ?? LOOKUP_WAIT_MS)
+    timer.unref()
+    const settle = (key: string, keep: boolean): void => {
+      clearTimeout(timer)
+      root.key = key
+      root.keep = keep
+      if (root.jobs === 0 && !keep && roots.get(hint) === root) roots.delete(hint)
+      admit()
+    }
+    // A clone or a new repository is not there yet: what Git says now may be the repository around its folder.
+    const exists = (GIT_METHOD_META[method as GitMethodName]?.repoArgIndex ?? 0) >= 0
+    lookup(repoPath).then(
+      (commonDir) => settle(normalizeRepoKey(commonDir), exists),
+      // Expected for a folder that is missing or no repository: the operation itself then reports it.
+      () => settle(hint, false)
+    )
+    return root
   }
+
+  /**
+   * Move the jobs whose repository is known by now to their buckets, in the order they were submitted. While an
+   * earlier change still waits for its lookup, all that follows waits with it: two paths can be worktrees of one
+   * repository, and only the lookup tells.
+   */
+  const admit = (): void => {
+    let held = false
+    const waiting: QueuedJob[] = []
+    const joining: QueuedJob[] = []
+    for (const job of arrivals) {
+      if (keyOf(job) === null) {
+        if (job.lane !== 'read' && !job.root?.stalled) held = true
+        waiting.push(job)
+      } else if (held) waiting.push(job)
+      else joining.push(job)
+    }
+    arrivals = waiting
+    for (const job of joining) {
+      const key = keyOf(job)!
+      bucketFor(key).queue.push(job)
+      pump(key)
+    }
+  }
+
+  const start = (key: string, bucket: Bucket, job: QueuedJob): void => {
+    bucket.queue.splice(bucket.queue.indexOf(job), 1)
+    bucket.running[job.lane]++
+    job.state = 'starting'
+    const readers = job.lane === 'read' ? undefined : options.objectReaders
+    // Before the caller hears of it, so that what it asks for next finds the queue without this job.
+    const end = (): void => {
+      readers?.resume(key)
+      bucket.running[job.lane]--
+      leaveRoot(job.root)
+      pump(key)
+    }
+    const begin = (): Promise<unknown> => {
+      if (job.state === 'cancelled') throw new GitCancelledError()
+      byRequestId.delete(job.id)
+      return job.run()
+    }
+    void (readers?.suspend(key) ?? Promise.resolve()).then(begin).then(
+      (value) => {
+        end()
+        job.resolve(value)
+      },
+      (err: unknown) => {
+        end()
+        job.reject(err)
+      }
+    )
+  }
+
+  /** The lanes with running jobs that `lane` may not run beside. */
+  const blockers = (bucket: Bucket, lane: GitLane): GitLane[] =>
+    LANES.filter((other) => bucket.running[other] > 0 && !MAY_RUN_BESIDE[lane][other])
 
   const pump = (key: string): void => {
     const bucket = bucketFor(key)
     bucket.queue.sort((a, b) => a.priority - b.priority || a.order - b.order)
 
-    // A mutation or network operation that has to wait keeps the ones queued after it waiting too (FIFO).
+    // A change or transfer that has to wait keeps the ones queued after it waiting too (FIFO).
     let exclusiveWaiting = false
-    // A mutation waiting only for running reads: later reads wait, or a stream of them would starve it.
+    // A change waiting only for running reads: later reads wait, or a stream of them would starve it.
     let readsHeld = false
     for (const job of [...bucket.queue]) {
-      if (job.lane === 'mutate') {
-        const free = !bucket.activeMutate && !bucket.activeNetwork
-        if (!exclusiveWaiting && free && bucket.activeReads === 0) {
-          bucket.activeMutate = true
-          start(key, bucket, job, () => {
-            bucket.activeMutate = false
-          })
+      const blocked = blockers(bucket, job.lane)
+      if (job.lane === 'read') {
+        if (blocked.length === 0 && !readsHeld && bucket.running.read < readLimit) start(key, bucket, job)
+      } else if (job.lane === 'maintenance') {
+        if (blocked.length === 0 && bucket.queue.every((queued) => queued.lane === 'maintenance')) start(key, bucket, job)
+      } else if (!exclusiveWaiting) {
+        if (blocked.length === 0) {
+          start(key, bucket, job)
           continue
         }
         exclusiveWaiting = true
-        if (free) readsHeld = true
-      } else if (job.lane === 'network') {
-        if (!exclusiveWaiting && !bucket.activeMutate && !bucket.activeNetwork) {
-          bucket.activeNetwork = true
-          start(key, bucket, job, () => {
-            bucket.activeNetwork = false
-          })
-          continue
-        }
-        exclusiveWaiting = true
-      } else if (job.lane === 'read') {
-        if (!bucket.activeMutate && !readsHeld && bucket.activeReads < readLimit) {
-          bucket.activeReads++
-          start(key, bucket, job, () => {
-            bucket.activeReads--
-          })
-        }
-      } else {
-        const idle =
-          !bucket.activeMutate &&
-          !bucket.activeNetwork &&
-          !bucket.activeMaintenance &&
-          bucket.activeReads === 0 &&
-          bucket.queue.every((queued) => queued.lane === 'maintenance')
-        if (idle) {
-          bucket.activeMaintenance = true
-          start(key, bucket, job, () => {
-            bucket.activeMaintenance = false
-          })
-        }
+        readsHeld = blocked.every((lane) => lane === 'read')
       }
     }
   }
 
   const dropJob = (job: QueuedJob): void => {
     byRequestId.delete(job.id)
-    const bucket = buckets.get(job.key)
-    if (bucket) {
-      const index = bucket.queue.indexOf(job)
-      if (index >= 0) bucket.queue.splice(index, 1)
+    if (job.state === 'starting') {
+      // Its slot is given back by `start`.
+      job.state = 'cancelled'
+      job.reject(new GitCancelledError())
+      return
     }
+    const key = keyOf(job)
+    const bucket = key === null ? undefined : buckets.get(key)
+    if (bucket) bucket.queue = bucket.queue.filter((queued) => queued !== job)
+    arrivals = arrivals.filter((waiting) => waiting !== job)
+    leaveRoot(job.root)
     job.reject(new GitCancelledError())
+  }
+
+  /** After jobs were dropped: what waited behind them may go on. */
+  const release = (): void => {
+    admit()
+    for (const [key, bucket] of buckets) if (bucket.queue.length > 0) pump(key)
   }
 
   return {
@@ -311,48 +421,23 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
     ): Promise<T> {
       const meta = GIT_METHOD_META[method as GitMethodName] ?? READ
       const repoPath = extractRepoPath(method, args)
-      const rootHint = repoPath ? normalizeRepoKey(repoPath) : null
 
       return new Promise<T>((resolve, reject) => {
         assertMayStart(method)
         const job: QueuedJob = {
           id: requestId,
           order: nextOrder++,
-          key: rootHint ?? GLOBAL_KEY,
+          root: repoPath ? enterRoot(method, repoPath) : null,
           lane: meta.lane,
           priority: meta.priority,
-          rootHint,
-          pendingKey: Boolean(rootHint && options.resolveCommonDir),
+          state: 'queued',
           run: async () => (writesRepository(method) ? whileWriting(method, run) : run()),
           resolve: (value) => resolve(value as T),
           reject
         }
         byRequestId.set(requestId, job)
-
-        if (!rootHint || !options.resolveCommonDir) {
-          enqueue(rootHint ?? GLOBAL_KEY, job)
-          return
-        }
-
-        const cached = commonDirCache.get(rootHint)
-        if (cached) {
-          enqueue(cached, job)
-          return
-        }
-
-        void options
-          .resolveCommonDir(repoPath as string)
-          .then((commonDir) => {
-            if (!byRequestId.has(requestId)) return
-            const key = normalizeRepoKey(commonDir)
-            commonDirCache.set(rootHint, key)
-            enqueue(key, job)
-          })
-          .catch(() => {
-            // Expected for a folder that is missing or no repository: the operation itself then reports it.
-            if (!byRequestId.has(requestId)) return
-            enqueue(rootHint, job)
-          })
+        arrivals.push(job)
+        admit()
       })
     },
 
@@ -360,22 +445,29 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
       const job = byRequestId.get(requestId)
       if (!job) return false
       dropJob(job)
+      release()
       return true
     },
 
     cancelIn(root) {
       const normalizedRoot = normalizeRepoKey(root)
       for (const job of [...byRequestId.values()]) {
-        const hint = job.rootHint
+        const hint = job.root?.hint
         if (!hint) continue
-        if (isPathInside(normalizedRoot, hint) || isPathInside(hint, normalizedRoot)) {
-          dropJob(job)
-        }
+        if (isPathInside(normalizedRoot, hint) || isPathInside(hint, normalizedRoot)) dropJob(job)
       }
+      // The folder is about to go; another repository may take its place.
+      for (const known of [...roots.values()]) {
+        if (!isPathInside(normalizedRoot, known.hint)) continue
+        known.keep = false
+        if (known.jobs === 0 && known.key !== null) roots.delete(known.hint)
+      }
+      release()
     },
 
     cancelAll() {
       for (const job of [...byRequestId.values()]) dropJob(job)
+      release()
     }
   }
 }

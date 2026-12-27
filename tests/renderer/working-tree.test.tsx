@@ -1,10 +1,10 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { DiffResult, RepoSessionSnapshot, StatusEntry } from '@shared/ipc'
+import type { DiffResult, RemoteOpResult, RepoSessionSnapshot, StatusEntry } from '@shared/ipc'
 import { WorkingTreeDetailPane } from '@renderer/src/features/changes/WorkingTreeDetailPane'
 import { useSession } from '@renderer/src/state/RepoSessionProvider'
 import { deferred } from './helpers/fake-api'
-import { changed, commits, diffOf, historyPage, repository, sha, snapshot } from './helpers/fixtures'
+import { branch, changed, commits, diffOf, historyPage, repository, sha, snapshot } from './helpers/fixtures'
 import { renderApp, settle, type RenderedApp } from './helpers/render-app'
 
 const alpha = repository('alpha')
@@ -126,6 +126,99 @@ describe('committing', () => {
     expect(app.api.git.commit).toHaveBeenLastCalledWith(alpha.path, 'Fix the parser', false)
     expect(box().value).toBe('')
     expect(app.now.app.errors).toEqual([])
+  })
+})
+
+describe('while a fetch runs', () => {
+  const messageBox = (): HTMLTextAreaElement => screen.getByRole('textbox', { name: 'Commit message' })
+  const enabled = (name: string | RegExp): boolean => !(button(name) as HTMLButtonElement).disabled
+
+  /** Changes with a fetch under way, which ends when the test answers it. */
+  async function whileFetching(initial: StatusEntry[]) {
+    const changes = await openChanges(initial)
+    const fetched = deferred<RemoteOpResult>()
+    changes.app.api.git.fetch.mockReturnValue(fetched.promise)
+    await changes.app.run(({ git }) => git.runSync('fetch'))
+    expect(changes.app.now.app.busy).toBe(true)
+    return { ...changes, fetched }
+  }
+
+  it('stages, stashes and commits, by button and key', async () => {
+    const { app, setStatus } = await whileFetching([changed('a.txt'), changed('b.txt', 'staged')])
+    expect(['Stage', 'Stage all', 'Unstage all', 'Discard', 'Stash including untracked'].map(enabled)).toEqual(
+      [true, true, true, true, true]
+    )
+    setStatus([changed('a.txt', 'staged'), changed('b.txt', 'staged')])
+    await click(button('Stage'))
+    expect(app.api.git.stage.mock.calls).toEqual([[alpha.path, ['a.txt']]])
+
+    act(() => void fireEvent.change(messageBox(), { target: { value: 'Beside the fetch' } }))
+    setStatus([])
+    act(() => void fireEvent.keyDown(messageBox(), { key: 'Enter', ctrlKey: true }))
+    await settle()
+    expect(app.api.git.commit.mock.calls).toEqual([[alpha.path, 'Beside the fetch', false]])
+    expect(app.now.app.errors).toEqual([])
+    // Everything that depends on what is fetched stays off.
+    expect(app.now.app.busy).toBe(true)
+  })
+
+  it('and when it ends, keeps the message, the checks and the file chosen meanwhile', async () => {
+    const { app, fetched } = await whileFetching([changed('a.txt'), changed('b.txt'), changed('c.txt')])
+    act(() => void fireEvent.change(messageBox(), { target: { value: 'Half a mess' } }))
+    await click(within(screen.getByRole('option', { name: /c\.txt$/ })).getByRole('checkbox'))
+    await app.run(({ selection }) => selection.setFocusedStatusPath('b.txt'))
+
+    fetched.resolve({ outcome: 'done' })
+    await settle(200)
+    expect(app.now.app.busy).toBe(false)
+    expect(messageBox().value).toBe('Half a mess')
+    expect(app.now.selection.focusedStatusPath).toBe('b.txt')
+    expect(button('Stage (1)')).toBeTruthy()
+  })
+
+  it('shows the status after the commit, also when the refresh after the fetch answers last', async () => {
+    const { app, fetched, setStatus } = await whileFetching([changed('a.txt', 'staged')])
+    act(() => void fireEvent.change(messageBox(), { target: { value: 'Quick' } }))
+    const afterFetch = deferred<RepoSessionSnapshot>()
+    app.api.repo.refresh.mockReturnValueOnce(afterFetch.promise)
+    fetched.resolve({ outcome: 'done' })
+    await settle()
+
+    setStatus([])
+    await click(button('Commit'))
+    expect(app.now.status).toEqual([])
+    afterFetch.resolve(snapshot({ status: [changed('a.txt', 'staged')], historyFingerprint: 'refs-old' }))
+    await settle(200)
+    expect(app.now.status).toEqual([])
+  })
+
+  it('commits at once with "Push to remote" on, and pushes when the fetch is over', async () => {
+    const { app, fetched, setStatus } = await whileFetching([changed('a.txt', 'staged')])
+    app.api.repo.branches.mockResolvedValue([branch('main', { current: true, upstream: 'origin/main' })])
+    act(() => void fireEvent.change(messageBox(), { target: { value: 'And push' } }))
+    await click(screen.getByRole('checkbox', { name: 'Push to remote' }))
+    setStatus([])
+    await click(button('Commit'))
+    expect(app.api.git.commit).toHaveBeenCalledTimes(1)
+    expect(app.now.status).toEqual([])
+    expect(app.api.git.push).not.toHaveBeenCalled()
+
+    fetched.resolve({ outcome: 'done' })
+    await settle(200)
+    expect(app.api.git.push).toHaveBeenCalledTimes(1)
+    expect(app.now.app.errors).toEqual([])
+  })
+
+  it('says so when that push has no repository to come back to', async () => {
+    const { app, fetched } = await whileFetching([changed('a.txt', 'staged')])
+    act(() => void fireEvent.change(messageBox(), { target: { value: 'And push' } }))
+    await click(screen.getByRole('checkbox', { name: 'Push to remote' }))
+    await click(button('Commit'))
+    await app.run(({ session }) => session.setActiveRepo(beta))
+    fetched.resolve({ outcome: 'done' })
+    await settle(200)
+    expect(app.api.git.push).not.toHaveBeenCalled()
+    expect(app.now.app.errors).toMatchObject([{ message: expect.stringContaining('Open alpha and push from Sync') }])
   })
 })
 

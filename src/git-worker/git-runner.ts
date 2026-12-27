@@ -86,6 +86,29 @@ function track(cwd: string, child: ChildProcessWithoutNullStreams, tree = false)
   return id
 }
 
+/**
+ * Start a Git process that answers questions for a while (see object-reader), with the environment and settings of
+ * every other command. Cancelling reaches it through `stop`; as a command that runs for long it counts only while
+ * it is busy.
+ */
+export function trackGitReader(
+  cwd: string,
+  args: string[],
+  stop: () => void
+): { child: ChildProcessWithoutNullStreams; setBusy: (busy: boolean) => void; untrack: () => void } {
+  const child = spawnGit({ cwd, args }, true)
+  const id = nextActiveId++
+  const entry: ActiveGit = { cwd, child, tree: true, startedAt: Infinity, writing: false, stop }
+  active.set(id, entry)
+  return {
+    child,
+    setBusy: (busy) => {
+      entry.startedAt = busy ? Date.now() : Infinity
+    },
+    untrack: () => active.delete(id)
+  }
+}
+
 /** The Git found on Windows. Looked up again for every command until there is one. */
 let windowsGit: string | null = null
 

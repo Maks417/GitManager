@@ -110,6 +110,8 @@ When the operating system refuses to watch more files — Linux's inotify limit 
   View, apply, pop and drop check that the entry is still the stash that was listed. If another tool changed the stash list, nothing is touched and the list is reloaded.
   Before the first commit, unstage new files to discard them to the Trash.
 - Staging, unstaging and discarding many paths is split into batches that fit on one command line.
+- While a fetch runs, staging, unstaging, discarding, stashing, committing and amending work as usual. Continuing or aborting a merge or rebase waits for it, and so does everything during a pull or push ([Scheduler lanes](../architecture.md#scheduler-lanes)). The refresh after the fetch keeps the message, the checks and the selected file.
+- Commit + push during a fetch commits at once and pushes when the fetch is over; the toolbar shows the fetch until then.
 - Commit + push: when the push fails, the commit is kept, the form is cleared, and the error says the push failed.
 - Conflicted paths surface in status and typically open the merge editor from the shell.
 - Empty repo (no HEAD) forces Changes view after history load.

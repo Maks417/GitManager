@@ -33,8 +33,11 @@ export interface GitActions {
    * a pull or a force push, and a diverged pull a merge or a rebase.
    */
   runSync: (kind: RemoteOpKind) => Promise<void>
-  /** Review a first publication; otherwise push immediately. Throws so callers can show local errors. */
-  pushCurrentBranch: () => Promise<RemoteOpResult | undefined>
+  /**
+   * Review a first publication; otherwise push immediately. Throws so callers can show local errors. With
+   * `afterFetch`, a running fetch is waited for first: for the push of a commit made beside it.
+   */
+  pushCurrentBranch: (options?: { afterFetch?: boolean }) => Promise<RemoteOpResult | undefined>
   /** Offer the way forward after a rejected push or a diverged pull; does nothing for other outcomes. */
   resolveRemoteOutcome: (result: RemoteOpResult) => Promise<void>
   /** Merge, rebase, cherry-pick or revert, then refresh; conflicts open the merge editor. */

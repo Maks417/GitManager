@@ -55,10 +55,13 @@ export function useRemoteActions({
   const [remoteOp, setRemoteOp] = useState<RemoteOpState | null>(null)
   // Set the moment an operation starts, before any render, so a second one cannot start alongside it.
   const remoteOpRef = useRef<RemoteOpState | null>(null)
+  /** Called when no operation runs any more. */
+  const idleWaitersRef = useRef<(() => void)[]>([])
 
   const publishRemoteOp = useCallback((next: RemoteOpState | null): void => {
     remoteOpRef.current = next
     setRemoteOp(next)
+    if (next === null) for (const resolve of idleWaitersRef.current.splice(0)) resolve()
   }, [])
 
   useEffect(() => {
@@ -122,9 +125,19 @@ export function useRemoteActions({
     void window.gitManager.git.cancelOperation(current.opId)
   }, [publishRemoteOp])
 
-  const pushCurrentBranch = useCallback(async (): Promise<RemoteOpResult | undefined> => {
+  const pushCurrentBranch = useCallback(async ({ afterFetch = false } = {}): Promise<RemoteOpResult | undefined> => {
     const repo = getActiveRepo()
     if (!repo) throw new Error('No repository is open.')
+    if (afterFetch && remoteOpRef.current?.kind === 'fetch') {
+      // The commit is made already: show it now, not once the fetch and the push are done.
+      await afterGitMutation({ history: 'tip' }).catch(() => undefined)
+      while (remoteOpRef.current?.kind === 'fetch') {
+        await new Promise<void>((resolve) => idleWaitersRef.current.push(resolve))
+      }
+      if (!sameRepoPath(getActiveRepo()?.path, repo.path)) {
+        throw new Error(`Another repository was opened before the fetch ended. Open ${repo.name} and push from Sync.`)
+      }
+    }
     if (remoteOpRef.current) throw new Error(remoteOpRunningMessage(remoteOpRef.current))
     // Read from Git, including a commit just created by the commit-and-push form.
     const branch = (await window.gitManager.repo.branches(repo.path)).find((item) => item.current)

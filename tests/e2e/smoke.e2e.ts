@@ -4,6 +4,7 @@ import type { Locator, Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import { MenuChannels } from '@shared/ipc'
 import { git, initRepo, mergeWithConflicts } from '../helpers/git-fixture'
+import { gatedRemote } from '../helpers/gated-remote'
 import { idle, launchApp, tempFolder } from './helpers/launch'
 
 /** A repository with three commits on `main`, the last one changing `menu.txt`. */
@@ -88,6 +89,35 @@ describe('Git Manager', () => {
     await expect.poll(async () => (await subjects(page))[0]).toBe('Serve ristretto')
     expect(await git(repo, 'log', '-1', '--format=%s %an')).toBe('Serve ristretto Test User\n')
     expect(await git(repo, 'status', '--porcelain')).toBe('')
+  })
+
+  it('stages and commits while a fetch runs, then shows what was fetched', async () => {
+    const repo = await coffeeRepo()
+    const remote = await gatedRemote(repo, tempFolder)
+    writeFileSync(join(repo, 'menu.txt'), 'espresso\ncortado\nristretto\n')
+    const { page } = await launchApp({ repos: [repo] })
+    await button(page, 'Changes (1)').click()
+    await changedFile(page, 'menu.txt').waitFor()
+    await page.locator('.toolbar-menu > button', { hasText: 'Sync' }).click()
+    await page.getByRole('menuitem', { name: 'Fetch' }).click()
+    await expect.poll(remote.waiting, { timeout: 15_000 }).toBe(true)
+    await button(page, 'Cancel fetch').waitFor()
+
+    await page.locator('.changes-actions [data-file-action="stage"]').click()
+    await page.getByRole('group', { name: 'Staged' }).getByRole('option', { name: 'menu.txt' }).waitFor()
+    await page.getByRole('textbox', { name: 'Commit message' }).fill('Serve ristretto')
+    await button(page, 'Commit').click()
+    await page.getByRole('heading', { name: 'Working tree clean' }).waitFor()
+    expect(await git(repo, 'log', '-1', '--format=%s')).toBe('Serve ristretto\n')
+    expect(await button(page, 'Cancel fetch').isVisible()).toBe(true)
+
+    remote.open()
+    await button(page, 'Cancel fetch').waitFor({ state: 'detached' })
+    await button(page, 'History').click()
+    await rowOf(page, 'Serve ristretto').waitFor()
+    await rowOf(page, 'From a colleague').filter({ hasText: 'origin/main' }).waitFor()
+    expect((await git(repo, 'rev-parse', 'origin/main')).trim()).toBe(remote.newSha)
+    expect(await page.locator('.error-queue').count()).toBe(0)
   })
 
   it('creates a branch, checks it out, and goes back with a double click', async () => {

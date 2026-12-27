@@ -13,9 +13,10 @@ import { decorateCommitsWithColors } from '@history-core/layout'
 import { matchBranchPatterns, splitBranchTokens, type BranchName } from '@shared/branch-search'
 import { HISTORY_PAGE_SIZE } from '@shared/layout-defaults'
 import { parseHistorySearch, type HistorySearch } from '@shared/history-query'
-import { gitOk, readGitBlobCapped, readGitShowCapped, runGit, runGitDelimited } from '../git-runner'
+import { gitOk, readGitBlobCapped, readGitShowCapped, runGit, runGitDelimited, type CappedGitOutput } from '../git-runner'
+import { canReadObjects, readObject, readObjectInfo } from '../object-reader'
 import { assertRevision, assertSha, readRepoFile, resolveRepoPath } from './guards'
-import { getDiffHunks } from './patch'
+import { getDiffHunks, getDiffHunksAndBlobs } from './patch'
 import { resolveHeadSha, SHA_RE } from './shared'
 
 /** List payload omits body (`%b`) — load body only in commit detail. */
@@ -294,6 +295,13 @@ export async function loadHistory(query: HistoryQuery): Promise<HistoryPage> {
   }
 }
 
+async function isCommit(repoPath: string, sha: string): Promise<boolean> {
+  const object = await readObjectInfo(repoPath, sha)
+  // A tag also counts: Git follows it to its commit.
+  if (object?.found && object.type === 'commit') return true
+  return (await runGit({ cwd: repoPath, args: ['cat-file', '-e', `${sha}^{commit}`] })).code === 0
+}
+
 export async function getCommitDetail(repoPath: string, sha: string): Promise<CommitDetail> {
   if (!sha || sha === 'HEAD') {
     const head = await resolveHeadSha(repoPath)
@@ -306,8 +314,7 @@ export async function getCommitDetail(repoPath: string, sha: string): Promise<Co
     throw new Error(`Invalid commit reference: ${sha}`)
   }
 
-  const exists = await runGit({ cwd: repoPath, args: ['cat-file', '-e', `${sha}^{commit}`] })
-  if (exists.code !== 0) {
+  if (!(await isCommit(repoPath, sha))) {
     throw new Error(`Commit not found in this repository: ${sha.slice(0, 12)}`)
   }
 
@@ -420,9 +427,16 @@ interface BlobText {
 
 /**
  * Read a git blob as text without buffering multi‑MB files first.
- * Probes size with `cat-file -s`, then streams a capped `git show`.
+ * One the repository's object reader does not hand over (see object-reader) is probed for its size with
+ * `cat-file -s`, then streamed from a capped `git show`.
  */
 async function readGitBlobText(repoPath: string, spec: string): Promise<BlobText> {
+  const object = await readObject(repoPath, spec, MAX_DIFF_BYTES)
+  if (object && !object.found) return { text: '', binary: false, exists: false }
+  if (object?.type === 'blob' && object.content) {
+    if (object.content.includes(0)) return { text: '', binary: true, exists: true }
+    return { text: capDiffText(object.content.toString('utf8')), binary: false, exists: true }
+  }
   const size = await gitBlobSize(repoPath, spec)
   if (size === null) return { text: '', binary: false, exists: false }
   if (size === 0) return { text: '', binary: false, exists: true }
@@ -431,6 +445,16 @@ async function readGitBlobText(repoPath: string, spec: string): Promise<BlobText
   if (!shown.ok && shown.buffer.length === 0) return { text: '', binary: false, exists: true }
   if (shown.binary) return { text: '', binary: true, exists: true }
   return { text: capDiffText(shown.buffer.toString('utf8')), binary: false, exists: true }
+}
+
+/** A file as it was in a commit, up to `maxBytes`; stops at the first NUL byte of a larger one. */
+export async function readRevisionFile(repoPath: string, sha: string, path: string, maxBytes: number): Promise<CappedGitOutput> {
+  const spec = `${sha}:${path}`
+  const object = await readObject(repoPath, spec, maxBytes)
+  if (object?.found && object.type === 'blob' && object.content) {
+    return { buffer: object.content, binary: object.content.includes(0), truncated: false, ok: true }
+  }
+  return readGitShowCapped(repoPath, spec, maxBytes)
 }
 
 async function readWorktreeFileCapped(
@@ -471,6 +495,9 @@ function imageSide(mime: string, buffer: Buffer, bytes: number, complete: boolea
 
 /** One version of an image from the object store; null when `spec` names no blob. */
 async function readGitBlobImage(repoPath: string, spec: string, mime: string): Promise<ImageSide | null> {
+  const object = await readObject(repoPath, spec, MAX_IMAGE_BYTES)
+  if (object && !object.found) return null
+  if (object?.type === 'blob') return imageSide(mime, object.content ?? Buffer.alloc(0), object.size, object.content !== null)
   const size = await gitBlobSize(repoPath, spec)
   if (size === null) return null
   if (size > MAX_IMAGE_BYTES) return { dataUrl: null, bytes: size }
@@ -555,12 +582,87 @@ async function blobInIndex(repoPath: string, path: string): Promise<BlobText> {
   return readGitBlobText(repoPath, `:${path}`)
 }
 
+/** What a working-tree diff compares: names of Git's versions; `null` when there is none, or it is the work-tree file. */
+interface DiffSides {
+  old: string | null
+  new: string | null
+}
+
+/**
+ * The versions behind a file's staged or unstaged changes, by names an object reader takes: it cannot read the
+ * index (`:path`), but the diff itself says which blobs it is between.
+ */
+async function diffSides(
+  repoPath: string,
+  path: string,
+  side: 'staged' | 'unstaged',
+  blobs: DiffSides | null
+): Promise<DiffSides> {
+  if (side === 'staged') {
+    if (blobs) return blobs
+    return { old: `HEAD:${path}`, new: await indexBlobId(repoPath, path) }
+  }
+  // HEAD stands in when the index has no normal entry; see getWorkingTreeDiff.
+  return { old: blobs?.old ?? (await indexBlobId(repoPath, path)) ?? `HEAD:${path}`, new: null }
+}
+
+/** The blob of a path's normal index entry (stage 0). */
+async function indexBlobId(repoPath: string, path: string): Promise<string | null> {
+  const out = await gitOk(repoPath, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', path])
+  for (const record of out.split('\0')) {
+    const entry = /^(\d+) ([0-9a-f]+) 0\t([\s\S]+)$/.exec(record)
+    // A folder's name lists the files below it. A submodule's entry names a commit of another repository.
+    if (entry && entry[3] === path && entry[1] !== '160000') return entry[2]!
+  }
+  return null
+}
+
+/** `getWorkingTreeDiff` with an object reader: one Git process for the diff, and seldom one for the index entry. */
+async function readWorkingTreeDiff(repoPath: string, path: string, side: 'staged' | 'unstaged'): Promise<DiffResult> {
+  const { hunks, blobs } = await getDiffHunksAndBlobs(repoPath, path, side).catch(() => ({ hunks: undefined, blobs: null }))
+  const names = await diffSides(repoPath, path, side, blobs)
+  const readSide = async (name: string | null): Promise<{ text: string; binary: boolean }> =>
+    name ? readGitBlobText(repoPath, name) : { text: '', binary: false }
+  const [oldSide, newSide, image] = await Promise.all([
+    readSide(names.old),
+    side === 'staged' ? readSide(names.new) : readWorktreeFileCapped(repoPath, path),
+    imagePreview(
+      async (mime) => (names.old ? readGitBlobImage(repoPath, names.old, mime) : null),
+      async (mime) => {
+        if (side === 'unstaged') return readWorktreeImage(repoPath, path, mime)
+        return names.new ? readGitBlobImage(repoPath, names.new, mime) : null
+      },
+      path
+    )
+  ])
+  return workingTreeDiffResult(path, oldSide, newSide, image, hunks)
+}
+
+function workingTreeDiffResult(
+  path: string,
+  oldSide: { text: string; binary: boolean },
+  newSide: { text: string; binary: boolean },
+  image: ImagePreview | undefined,
+  hunks: DiffResult['hunks']
+): DiffResult {
+  const binary = oldSide.binary || newSide.binary
+  return {
+    path,
+    oldText: binary ? '' : oldSide.text,
+    newText: binary ? '' : newSide.text,
+    binary,
+    ...(image && { image }),
+    ...(hunks && !binary && { hunks })
+  }
+}
+
 export async function getWorkingTreeDiff(
   repoPath: string,
   path: string,
   side: 'staged' | 'unstaged'
 ): Promise<DiffResult> {
   resolveRepoPath(repoPath, path)
+  if (await canReadObjects(repoPath)) return readWorkingTreeDiff(repoPath, path, side)
 
   const readTexts = async (): Promise<[{ text: string; binary: boolean }, { text: string; binary: boolean }]> => {
     if (side === 'staged') return Promise.all([blobAtHead(repoPath, path), blobInIndex(repoPath, path)])
@@ -592,13 +694,5 @@ export async function getWorkingTreeDiff(
     // Without hunks the file is still shown and staged as a whole.
     getDiffHunks(repoPath, path, side).catch(() => undefined)
   ])
-  const binary = oldSide.binary || newSide.binary
-  return {
-    path,
-    oldText: binary ? '' : oldSide.text,
-    newText: binary ? '' : newSide.text,
-    binary,
-    ...(image && { image }),
-    ...(hunks && !binary && { hunks })
-  }
+  return workingTreeDiffResult(path, oldSide, newSide, image, hunks)
 }

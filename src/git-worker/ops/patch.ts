@@ -185,6 +185,7 @@ async function readFileDiff(repoPath: string, path: string, side: 'staged' | 'un
     '--no-textconv',
     '--src-prefix=a/',
     '--dst-prefix=b/',
+    '--full-index',
     '-U3',
     ...(side === 'staged' ? ['--cached'] : []),
     '--',
@@ -228,11 +229,45 @@ export async function getDiffHunks(
   path: string,
   side: 'staged' | 'unstaged'
 ): Promise<HunkSet | undefined> {
+  return (await getDiffHunksAndBlobs(repoPath, path, side)).hunks
+}
+
+/** The same with the versions the diff is between, when Git names them. */
+export async function getDiffHunksAndBlobs(
+  repoPath: string,
+  path: string,
+  side: 'staged' | 'unstaged'
+): Promise<{ hunks: HunkSet | undefined; blobs: DiffBlobs | null }> {
   resolveRepoPath(repoPath, path)
   const raw = await readFileDiff(repoPath, path, side)
   const parsed = splittable(raw)
-  if (!parsed) return undefined
-  return { fingerprint: fingerprintOf(raw), hunks: toHunks(parsed) }
+  return {
+    hunks: parsed ? { fingerprint: fingerprintOf(raw), hunks: toHunks(parsed) } : undefined,
+    blobs: diffBlobs(raw)
+  }
+}
+
+/** Object ids of the two sides of a file's diff; null for a side the file is not on. */
+export interface DiffBlobs {
+  old: string | null
+  /** For an unstaged diff the id the work-tree file would get: Git has not stored it. */
+  new: string | null
+}
+
+/**
+ * The ids in the `index` line of a `--full-index` diff. Null when they say nothing certain: no such line (no
+ * changes, a conflict, only the mode changed), a submodule, or two diffs for one path (a file replaced by a link).
+ */
+export function diffBlobs(raw: string): DiffBlobs | null {
+  if (raw.length > MAX_PARTIAL_DIFF_CHARS || !raw.startsWith('diff --git ')) return null
+  // Lines of the file itself always follow a space, + or -.
+  if (raw.indexOf('\ndiff --git ') >= 0) return null
+  const header = raw.split(/^(?:@@|GIT binary patch|Binary files )/m, 1)[0]!
+  if (/ 160000$/m.test(header)) return null
+  const ids = /^index ([0-9a-f]{40,64})\.\.([0-9a-f]{40,64})(?: \d+)?$/m.exec(header)
+  if (!ids) return null
+  const known = (id: string): string | null => (/^0+$/.test(id) ? null : id)
+  return { old: known(ids[1]!), new: known(ids[2]!) }
 }
 
 export async function applyPartial(repoPath: string, request: ApplyPartialRequest): Promise<void> {
