@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { Check, Pencil } from 'lucide-react'
 import type { RemoteOpResult } from '@shared/ipc'
@@ -7,24 +7,36 @@ import { Splitter } from '../../components/Splitter'
 import { Button } from '../../components/ui'
 import { toErrorMessage } from '../../lib/errors'
 import { COMMIT_BOX_MIN, commitBoxHeight, commitBoxMax } from '../../logic/commit-box-height'
-import { loadCommitDraft, saveCommitDraft } from '../../logic/commit-drafts'
+import { loadCommitForm, saveCommitForm } from '../../logic/commit-drafts'
+import {
+  draftState,
+  editMessage,
+  fullMessage,
+  headLoaded,
+  headToLoad,
+  isCommitShortcut,
+  setAmend,
+  shownMessage,
+  type CommitFormState
+} from '../../logic/commit-form'
 import { useGitActions } from '../../state/GitActionsProvider'
 import { useLayoutActions, useLayoutPaneFiles } from '../../state/LayoutProvider'
 
 const STAGE_BEFORE_COMMIT = NOTHING_STAGED_COMMIT
+const IS_MAC = /mac/i.test(navigator.userAgent)
 
 interface CommitFormProps {
   repoPath: string
   busy: boolean
-  /** Nothing can be amended before the first commit. */
-  canAmend: boolean
+  /** The HEAD commit; null before the first commit, when nothing can be amended. */
+  headSha: string | null
   identityReady: boolean
   identityBar: React.ReactNode
   stagedCount: number
   changesCount: number
   mergeInProgress: boolean
   /** Runs a Git action with the pane's busy state, error reporting and refresh. */
-  run: (fn: () => Promise<void>) => Promise<void>
+  run: (fn: () => Promise<void>, action?: string) => Promise<void>
   onCommitted: () => void
 }
 
@@ -36,7 +48,7 @@ interface CommitFormProps {
 export function CommitForm({
   repoPath,
   busy,
-  canAmend,
+  headSha,
   identityReady,
   identityBar,
   stagedCount,
@@ -48,14 +60,37 @@ export function CommitForm({
   const { pushCurrentBranch, resolveRemoteOutcome } = useGitActions()
   const { commitMessageHeight, setCommitMessageHeight } = useLayoutPaneFiles()
   const { persistLayout } = useLayoutActions()
-  const [message, setMessageState] = useState(() => loadCommitDraft(repoPath))
+  const [form, setForm] = useState(() => loadCommitForm(repoPath))
+  const message = shownMessage(form, headSha)
   // Set when the splitter makes the box smaller than its message; a new message grows again.
   const [pinned, setPinned] = useState(false)
-  const setMessage = (next: string): void => {
-    saveCommitDraft(repoPath, next)
-    setMessageState(next)
-    if (!next) setPinned(false)
+  const update = (next: CommitFormState): void => {
+    saveCommitForm(repoPath, next)
+    setForm(next)
+    if (!shownMessage(next, headSha)) setPinned(false)
   }
+
+  // Amend over an empty box fills in HEAD's message, and does so again when HEAD moves.
+  const wantedHead = headToLoad(form, headSha)
+  const [failedHead, setFailedHead] = useState<string | null>(null)
+  const onHeadLoaded = useEffectEvent((head: string, text: string) => update(headLoaded(form, head, text)))
+  useEffect(() => {
+    if (!wantedHead) return
+    let cancelled = false
+    // Asked for as HEAD: without live watch, the commit the window knows may already be an older one.
+    window.gitManager.history.commitDetail(repoPath, 'HEAD').then(
+      ({ commit }) => {
+        if (!cancelled) onHeadLoaded(wantedHead, fullMessage(commit))
+      },
+      () => {
+        if (!cancelled) setFailedHead(wantedHead)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [repoPath, wantedHead])
+
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [contentHeight, setContentHeight] = useState(0)
   const [room, setRoom] = useState(0)
@@ -93,8 +128,8 @@ export function CommitForm({
     room,
     pinned
   })
-  const [amendChecked, setAmend] = useState(false)
-  const amend = amendChecked && canAmend
+  const canAmend = headSha !== null
+  const amend = form.amend && canAmend
   const [pushAfterCommit, setPushAfterCommit] = useState(false)
 
   // Concluding a merge may legitimately commit no new changes (e.g. every conflict resolved as ours).
@@ -105,6 +140,33 @@ export function CommitForm({
       : amend
         ? 'Amend the last commit'
         : 'Create a new commit'
+  const tooltip = `${hint} (${IS_MAC ? '⌘Enter' : 'Ctrl+Enter'})`
+  const canCommit = !busy && Boolean(message.trim()) && identityReady
+
+  const commit = (): void => {
+    let pushed: RemoteOpResult | undefined
+    void run(async () => {
+      if (needsStageBeforeCommit) {
+        if (changesCount > 0) throw new Error(STAGE_BEFORE_COMMIT)
+        throw new Error('Nothing to commit — the working tree is clean.')
+      }
+      await window.gitManager.git.commit(repoPath, message.trim(), amend)
+      // The commit exists now: clear the form before pushing, which can fail on its own.
+      update(draftState(''))
+      onCommitted()
+      if (pushAfterCommit) {
+        try {
+          // Same path as Sync → Push: progress and Cancel in the toolbar.
+          pushed = await pushCurrentBranch()
+        } catch (err) {
+          throw new Error(`Committed, but the push failed: ${toErrorMessage(err)}`)
+        }
+      }
+    }, 'commit').then(() => {
+      // A rejected push offers a pull or a force push, once this pane is no longer busy.
+      if (pushed) void resolveRemoteOutcome(pushed)
+    })
+  }
 
   return (
     <>
@@ -140,20 +202,33 @@ export function CommitForm({
           aria-label="Commit message"
           style={{ height: boxHeight }}
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
+          onChange={(e) => update(editMessage(form, headSha, e.target.value))}
+          onKeyDown={(e) => {
+            if (!isCommitShortcut(e.nativeEvent, IS_MAC)) return
+            e.preventDefault()
+            if (canCommit) commit()
+          }}
         />
         <label className="amend-check row-inline text-sm">
           <input
             type="checkbox"
             checked={amend}
             disabled={!canAmend || busy}
-            onChange={(e) => setAmend(e.target.checked)}
+            onChange={(e) => {
+              setFailedHead(null)
+              update(setAmend(form, e.target.checked))
+            }}
           />
           Amend last commit
         </label>
         {amend && (
           <p className="muted text-xs" style={{ margin: 0 }}>
             Replaces HEAD with this message and any staged changes.
+          </p>
+        )}
+        {amend && wantedHead !== null && failedHead === wantedHead && (
+          <p className="commit-amend-error text-xs" role="alert" style={{ margin: 0 }}>
+            Could not load the last commit message. Type a new one, or tick Amend again.
           </p>
         )}
         <label className="amend-check row-inline text-sm">
@@ -168,34 +243,11 @@ export function CommitForm({
         <Button
           variant="primary"
           icon={amend ? <Pencil size={16} strokeWidth={1.75} /> : <Check size={16} strokeWidth={1.75} />}
-          hint={hint}
-          title={hint}
-          disabled={busy || !message.trim() || !identityReady}
-          onClick={() => {
-            let pushed: RemoteOpResult | undefined
-            void run(async () => {
-              if (needsStageBeforeCommit) {
-                if (changesCount > 0) throw new Error(STAGE_BEFORE_COMMIT)
-                throw new Error('Nothing to commit — the working tree is clean.')
-              }
-              await window.gitManager.git.commit(repoPath, message.trim(), amend)
-              // The commit exists now: clear the form before pushing, which can fail on its own.
-              setMessage('')
-              setAmend(false)
-              onCommitted()
-              if (pushAfterCommit) {
-                try {
-                  // Same path as Sync → Push: progress and Cancel in the toolbar.
-                  pushed = await pushCurrentBranch()
-                } catch (err) {
-                  throw new Error(`Committed, but the push failed: ${toErrorMessage(err)}`)
-                }
-              }
-            }).then(() => {
-              // A rejected push offers a pull or a force push, once this pane is no longer busy.
-              if (pushed) void resolveRemoteOutcome(pushed)
-            })
-          }}
+          hint={tooltip}
+          title={tooltip}
+          aria-keyshortcuts={IS_MAC ? 'Meta+Enter' : 'Control+Enter'}
+          disabled={!canCommit}
+          onClick={commit}
         >
           {amend ? 'Amend' : 'Commit'}
         </Button>

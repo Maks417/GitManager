@@ -63,7 +63,7 @@ describe('remote management', () => {
     expect(current?.upstream).toBe('origin/main')
     expect(current?.ahead).toBe(1)
 
-    expect(await publishBranch(repo, 'backup', 'release/demo', true, 'main')).toEqual({ outcome: 'done' })
+    expect(await publishBranch(repo, 'backup', 'release/demo', true, 'main')).toEqual({ outcome: 'done', upToDate: true })
     expect((await getBranches(repo)).find((branch) => branch.current)?.upstream).toBe('backup/release/demo')
   }, 30000)
 

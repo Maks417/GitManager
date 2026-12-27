@@ -49,6 +49,7 @@ export type SessionActions = Pick<
   | 'setRepoRemoveWarning'
   | 'refreshRepos'
   | 'retryStartup'
+  | 'checkGit'
   | 'refreshRepoMeta'
   | 'afterGitMutation'
   | 'removeRepoFromList'
@@ -77,6 +78,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
     repos,
     startupStatus,
     retryStartup,
+    checkGit,
     activeRepo,
     branches,
     remoteBranches,
@@ -175,6 +177,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
       setRepoRemoveWarning,
       refreshRepos,
       retryStartup,
+      checkGit,
       refreshRepoMeta,
       afterGitMutation,
       removeRepoFromList,
@@ -190,6 +193,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
       setRepoRemoveWarning,
       refreshRepos,
       retryStartup,
+      checkGit,
       refreshRepoMeta,
       afterGitMutation,
       removeRepoFromList

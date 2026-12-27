@@ -11,7 +11,8 @@ import { Button, FileStatusDot, isMenuKey, menuPointFor } from '../../components
 import { confirmMerge, confirmRebase, omittedFilesNote } from '../../lib/copy'
 import { formatRelativeDate } from '../../lib/format'
 import { nextListIndex } from '../../logic/list-nav'
-import { useAppStatus } from '../../state/AppStatusProvider'
+import { createDiffNavigation } from '../../logic/diff-navigation'
+import { useAppStatus, useAppStatusActions } from '../../state/AppStatusProvider'
 import { useCommitMenu } from '../../state/CommitMenuProvider'
 import type { FileTarget } from '../../state/FileMenuProvider'
 import { useConfirm } from '../../state/ConfirmProvider'
@@ -33,6 +34,7 @@ const fileOptionId = (index: number): string => `inspector-file-${index}`
 
 export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Element {
   const { busy } = useAppStatus()
+  const { copyText } = useAppStatusActions()
   const { detail, selectedFile } = useSelectionDetail()
   const { diff, diffLoading } = useSelectionDiffContent()
   const { selectedSha } = useSelectionCore()
@@ -44,6 +46,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
   const confirm = useConfirm()
   const { openCommitMenu } = useCommitMenu()
   const { openFileMenu } = useFileMenu()
+  const [diffNavigation] = useState(createDiffNavigation)
   const filesRef = useRef<HTMLUListElement>(null)
   // A commit can change thousands of files; only the rows near the viewport are rendered.
   const filesWindow = useListWindow(filesRef, filesRef, detail?.files.length ?? 0)
@@ -133,7 +136,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
               icon={<Copy size={14} strokeWidth={1.75} />}
               hint="Copy full SHA"
               title="Copy full SHA"
-              onClick={() => void navigator.clipboard.writeText(commit.sha)}
+              onClick={() => copyText(commit.sha, 'SHA copied')}
             >
               Copy SHA
             </Button>
@@ -169,7 +172,6 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
               variant="ghost"
               icon={<Ellipsis size={14} strokeWidth={1.75} />}
               hint="Cherry-pick, revert, reset, branch or tag at this commit"
-              title="More actions for this commit"
               aria-haspopup="menu"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect()
@@ -246,7 +248,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
           <div className="diff-toolbar">
             <div className="diff-toolbar-end">
               <SyntaxHighlightToggle />
-              <DiffViewSwitch />
+              <DiffViewSwitch navigation={diffNavigation} />
             </div>
           </div>
           <div className={`diff-editor-slot${diffLoading && diff ? ' is-stale' : ''}`}>
@@ -256,6 +258,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
                 editorKey={`${diffOwner.sha ?? commit.sha}:${diff.path}`}
                 sideBySide={diffView === 'side-by-side'}
                 syntaxHighlighting={syntaxHighlighting}
+                navigation={diffNavigation}
               />
             ) : diffLoading ? (
               <div className="empty-state muted">Loading diff…</div>

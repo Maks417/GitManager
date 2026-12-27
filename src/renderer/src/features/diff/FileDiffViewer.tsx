@@ -8,6 +8,8 @@ import { syntaxLanguageFor } from '../../lib/syntax'
 import { monacoThemeFor, useResolvedTheme } from '../../lib/theme'
 import { useLatestRef } from '../../hooks/useLatestRef'
 import { disposeWhenDiffSettled, nextContentVersion } from '../../logic/monaco-lifecycle'
+import { changeLines, changeToGoTo, type ChangeDirection, type ChangeOrigin, type DiffNavigation } from '../../logic/diff-navigation'
+import { changeShortcut } from '../../logic/shortcuts'
 import { attachHunkActions, type HunkActionsOptions } from './hunk-actions'
 import { ImageDiffView } from './ImageDiffView'
 
@@ -20,6 +22,8 @@ interface Props {
   syntaxHighlighting: boolean
   /** Work-tree diffs: stage, unstage or discard single hunks and lines, when the diff has hunks. */
   hunkActions?: HunkActionsOptions
+  /** Shared with the buttons above the diff that go to its next and previous change. */
+  navigation: DiffNavigation
 }
 
 const DIFF_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
@@ -53,7 +57,8 @@ export function FileDiffViewer({
   editorKey,
   sideBySide,
   syntaxHighlighting,
-  hunkActions
+  hunkActions,
+  navigation
 }: Props): React.JSX.Element {
   // New text mounts a new editor instead of editing its models: each editor then computes exactly one
   // diff, which is what lets teardown wait for it (see disposeWhenDiffSettled).
@@ -84,6 +89,7 @@ export function FileDiffViewer({
       sideBySide={sideBySide}
       hunks={hunkActions ? diff.hunks?.hunks : undefined}
       hunkActions={hunkActions}
+      navigation={navigation}
     />
   )
   if (!diff.image) return editor
@@ -114,6 +120,53 @@ export function FileDiffViewer({
  */
 let lastScroll: { viewKey: string; scrollTop: number; scrollLeft: number } | null = null
 
+/**
+ * Offers the editor's changes to the buttons above it once its diff has arrived. Monaco's own `goToDiff` is not
+ * used: it skips a change on the first line, and stays stuck on lines removed at the end of the file.
+ */
+function attachChangeNavigation(editor: monaco.editor.IStandaloneDiffEditor, navigation: DiffNavigation): () => void {
+  const modified = editor.getModifiedEditor()
+  let last: { index: number; line: number } | null = null
+  let detach: (() => void) | null = null
+
+  const origin = (): ChangeOrigin => {
+    const cursor = modified.getPosition()
+    if (last && cursor?.lineNumber === last.line) return { index: last.index }
+    // A new editor's cursor is at the very start, also when the editor opens further down.
+    if (!cursor || (cursor.lineNumber === 1 && cursor.column === 1)) {
+      return { topLine: modified.getVisibleRanges()[0]?.startLineNumber ?? 1 }
+    }
+    return { cursorLine: cursor.lineNumber }
+  }
+
+  const go = (direction: ChangeDirection): void => {
+    const lineCount = modified.getModel()?.getLineCount() ?? 1
+    const changes = (editor.getLineChanges() ?? []).map((change) => changeLines(change, lineCount))
+    const index = changeToGoTo(changes.map((change) => change.start), direction, origin())
+    if (index < 0) return
+    const { start, end } = changes[index]
+    // Moving the cursor also moves the hunk toolbar of a work-tree diff to this change.
+    modified.setPosition({ lineNumber: start, column: 1 })
+    modified.revealRangeInCenter({ startLineNumber: start, startColumn: 1, endLineNumber: end, endColumn: 1 })
+    last = { index, line: start }
+  }
+
+  const update = (): void => {
+    const hasChanges = (editor.getLineChanges()?.length ?? 0) > 0
+    if (hasChanges && !detach) detach = navigation.attach(go)
+    if (!hasChanges && detach) {
+      detach()
+      detach = null
+    }
+  }
+  const subscription = editor.onDidUpdateDiff(update)
+  update()
+  return () => {
+    subscription.dispose()
+    detach?.()
+  }
+}
+
 function DiffEditorHost({
   viewKey,
   original,
@@ -121,7 +174,8 @@ function DiffEditorHost({
   language,
   sideBySide,
   hunks,
-  hunkActions
+  hunkActions,
+  navigation
 }: {
   /** The file and side shown, without the text version. */
   viewKey: string
@@ -131,6 +185,7 @@ function DiffEditorHost({
   sideBySide: boolean
   hunks?: DiffHunk[]
   hunkActions?: HunkActionsOptions
+  navigation: DiffNavigation
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
@@ -195,6 +250,12 @@ function DiffEditorHost({
   }, [hunks, hasHunkActions, hunkActionsRef])
 
   useEffect(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    return attachChangeNavigation(editor, navigation)
+  }, [navigation])
+
+  useEffect(() => {
     for (const model of modelsRef.current) monaco.editor.setModelLanguage(model, language)
   }, [language])
 
@@ -202,5 +263,18 @@ function DiffEditorHost({
     monaco.editor.setTheme(theme)
   }, [theme])
 
-  return <div ref={containerRef} className="monaco-fill" />
+  return (
+    <div
+      ref={containerRef}
+      className="monaco-fill"
+      // Before Monaco, which moves lines with these keys, sees them.
+      onKeyDownCapture={(e) => {
+        const direction = changeShortcut(e)
+        if (!direction) return
+        e.preventDefault()
+        e.stopPropagation()
+        navigation.go(direction)
+      }}
+    />
+  )
 }

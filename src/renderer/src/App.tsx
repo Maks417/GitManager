@@ -3,6 +3,7 @@ import { useMenuCommands } from './hooks/useMenuCommands'
 import { usePaneCycling } from './hooks/usePaneCycling'
 import { AppToolbar } from './shell/AppToolbar'
 import { DialogsLayer } from './shell/DialogsLayer'
+import { SuccessLine } from './shell/SuccessLine'
 import { WelcomeScreen } from './shell/WelcomeScreen'
 import { WorkspaceShell } from './shell/WorkspaceShell'
 import { StartupScreen } from './shell/StartupScreen'
@@ -18,6 +19,7 @@ export function App(): React.JSX.Element {
         <AppToolbar />
         <MainView />
         <DialogsLayer />
+        <SuccessLine />
       </div>
     </AppProviders>
   )

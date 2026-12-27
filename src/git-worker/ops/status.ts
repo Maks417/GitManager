@@ -169,11 +169,28 @@ export async function stagePaths(repoPath: string, paths: string[]): Promise<voi
   await gitForPaths(repoPath, ['add'], paths)
 }
 
+/**
+ * The old names of the staged renames among these paths. A rename is listed under its new name only, and
+ * unstaging that alone would leave the old name staged as a deletion.
+ */
+async function renamedFrom(repoPath: string, paths: string[]): Promise<string[]> {
+  const out = await gitOk(repoPath, ['diff', '--cached', '-M', '--name-status', '--diff-filter=R', '-z'])
+  // `R<score>`, the old name and the new name, each a record of its own.
+  const records = out.split('\0')
+  const wanted = new Set(paths)
+  const old: string[] = []
+  for (let i = 0; i + 2 < records.length; i += 3) {
+    const [from, to] = [records[i + 1], records[i + 2]]
+    if (from && to && wanted.has(to) && !wanted.has(from)) old.push(from)
+  }
+  return old
+}
+
 export async function unstagePaths(repoPath: string, paths: string[]): Promise<void> {
   if (!paths.length) return
   // `git restore --staged` needs a commit; unborn repos (no HEAD) must use rm --cached.
   const head = await resolveHeadSha(repoPath)
-  if (head) await gitForPaths(repoPath, ['restore', '--staged'], paths)
+  if (head) await gitForPaths(repoPath, ['restore', '--staged'], [...paths, ...(await renamedFrom(repoPath, paths))])
   else await gitForPaths(repoPath, ['rm', '--cached', '-f', '-q'], paths)
 }
 

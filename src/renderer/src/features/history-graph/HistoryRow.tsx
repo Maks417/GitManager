@@ -1,9 +1,10 @@
 import { memo } from 'react'
 import type React from 'react'
-import { Tag } from 'lucide-react'
+import { Check, Cloud, GitBranch, Tag } from 'lucide-react'
 import type { Commit, GraphNode } from '@shared/ipc'
 import { RefPill } from '../../components/ui'
 import { formatRelativeDate } from '../../lib/format'
+import { refPills, type RefPillItem } from '../../logic/ref-pills'
 import { GraphCell } from './GraphCell'
 
 export function commitRowId(sha: string): string {
@@ -13,6 +14,29 @@ export function commitRowId(sha: string): string {
 export function formatAuthor(c: Commit): string {
   if (c.authorName && c.authorEmail) return `${c.authorName} <${c.authorEmail}>`
   return c.authorName || c.authorEmail || ''
+}
+
+const PILL_ICONS = { current: Check, head: Check, local: GitBranch, remote: Cloud, tag: Tag }
+
+function CommitRefPill({ pill }: { pill: RefPillItem }): React.JSX.Element {
+  const Icon = PILL_ICONS[pill.kind]
+  return (
+    <RefPill
+      className={`history-ref history-ref-${pill.kind}`}
+      title={pill.description}
+      // When the pills of a commit do not fit, the long names give way first: a short one cut to "h…" says nothing.
+      style={{ flexShrink: Math.max(1, (pill.name.length - 12) * 4) }}
+    >
+      <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
+      <span className="cell-ellipsis">{pill.name}</span>
+      {pill.remote && (
+        <span className="history-ref-remote-name">
+          <Cloud size={12} strokeWidth={1.75} aria-hidden="true" />
+          <span className="cell-ellipsis">{pill.remote}</span>
+        </span>
+      )}
+    </RefPill>
+  )
 }
 
 interface Props {
@@ -41,9 +65,8 @@ function HistoryRowInner({
   onOpenMenu
 }: Props): React.JSX.Element {
   const refTitle = commit.refs.length > 0 ? commit.refs.map((r) => r.name).join(', ') : undefined
-  const tags = commit.refs.filter((r) => r.type === 'tag')
-  const otherRefs = commit.refs.filter((r) => r.type !== 'tag')
-  const tagTitle = tags.map((r) => r.name).join(', ')
+  const { shown, hidden } = refPills(commit.refs, isHead)
+  const hiddenTitle = hidden.map((p) => p.description).join('\n')
   const author = formatAuthor(commit)
   return (
     <div
@@ -63,23 +86,20 @@ function HistoryRowInner({
     >
       <GraphCell node={node} maxLane={maxLane} isHead={isHead} width={graphWidth} />
       <div className="cell-ellipsis history-desc">
-        {isHead && <RefPill tone="success">HEAD</RefPill>}
-        {tags.length > 0 && (
-          <span className="history-tags" role="group" aria-label={`Tags: ${tagTitle}`} title={tagTitle}>
-            {tags.slice(0, 2).map((tag) => (
-              <RefPill key={tag.name} className="history-tag" title={`Tag: ${tag.name}`}>
-                <Tag size={12} strokeWidth={1.75} aria-hidden="true" />
-                <span className="cell-ellipsis">{tag.name}</span>
-              </RefPill>
+        {shown.length > 0 && (
+          <span
+            className="history-refs"
+            role="group"
+            aria-label={[...shown, ...hidden].map((p) => p.description).join('; ')}
+          >
+            {shown.map((pill) => (
+              <CommitRefPill key={`${pill.kind}:${pill.name}`} pill={pill} />
             ))}
-            {tags.length > 2 && (
-              <span className="ref-count muted" title={tagTitle}>+{tags.length - 2} tags</span>
+            {hidden.length > 0 && (
+              <RefPill className="history-ref-more" title={hiddenTitle}>
+                +{hidden.length}
+              </RefPill>
             )}
-          </span>
-        )}
-        {otherRefs.length > 0 && (
-          <span className="ref-count muted" title={otherRefs.map((r) => r.name).join(', ')}>
-            {otherRefs.length} ref{otherRefs.length === 1 ? '' : 's'}
           </span>
         )}
         <span className="cell-ellipsis history-subject">{commit.subject}</span>

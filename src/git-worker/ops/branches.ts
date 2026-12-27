@@ -177,11 +177,17 @@ async function upstreamOf(repoPath: string): Promise<{ branch: string; hasUpstre
   return { branch, hasUpstream: upstream.code === 0 }
 }
 
+const done = (upToDate: boolean): RemoteOpResult => (upToDate ? { outcome: 'done', upToDate } : { outcome: 'done' })
+
+/** A push that had nothing to send. */
+const NOTHING_PUSHED_RE = /^Everything up-to-date/m
+
 export async function fetchRemote(repoPath: string, ctx: RemoteOpContext = {}): Promise<RemoteOpResult> {
   try {
     const result = await runNetwork(repoPath, ['fetch', '--progress', '--prune', '--all'], ctx)
     if (result.code !== 0) throw new Error(result.stderr.trim() || `git fetch failed (${result.code})`)
-    return { outcome: 'done' }
+    // Git lists each ref it updated or pruned as "<old>..<new>  main -> origin/main".
+    return done(!/ -> /.test(result.stderr))
   } catch (err) {
     if (err instanceof GitCancelledError) return { outcome: 'cancelled' }
     throw err
@@ -227,7 +233,7 @@ export async function pullRemote(repoPath: string, ctx: RemoteOpContext = {}): P
     }
     throw new Error(merged.stderr.trim() || merged.stdout.trim() || `git merge failed (${merged.code})`)
   }
-  return { outcome: 'done' }
+  return done(/^Already up to date/m.test(merged.stdout))
 }
 
 /** Remote for a branch that has no upstream yet: `origin` if present, else the only remote. */
@@ -287,16 +293,18 @@ export async function publishBranch(
     throw new Error('The current branch changed. Close this dialog and review the new branch before pushing.')
   }
   if (!await resolveHeadSha(repoPath)) throw new Error('Create a commit before publishing this branch.')
+  let upToDate = false
   try {
     const result = await runNetwork(repoPath, ['push', '--progress', ...(setTracking ? ['--set-upstream'] : []), remote, `refs/heads/${branch}:refs/heads/${targetBranch}`], ctx)
     if (result.code !== 0) throw new Error(friendlyPushError(result.stderr || result.stdout))
+    upToDate = NOTHING_PUSHED_RE.test(result.stderr)
   } catch (err) {
     if (err instanceof GitCancelledError) return { outcome: 'cancelled' }
     throw err
   }
   // The explicit refspec names the destination Git accepted. A retained upstream may still be ahead
   // or behind, so the ordinary push's upstream-based check would report the wrong result here.
-  return { outcome: 'done' }
+  return done(upToDate)
 }
 
 async function pushBranch(repoPath: string, force: boolean, ctx: RemoteOpContext): Promise<RemoteOpResult> {
@@ -310,6 +318,7 @@ async function pushBranch(repoPath: string, force: boolean, ctx: RemoteOpContext
   const target =
     upstream.code === 0 ? [] : ['--set-upstream', await defaultPushRemote(repoPath), `HEAD:refs/heads/${branch}`]
   const forceArgs = force ? ['--force-with-lease', '--force-if-includes'] : []
+  let upToDate = false
   try {
     let result = await runNetwork(repoPath, ['push', '--progress', ...forceArgs, ...target], ctx)
     if (force && result.code !== 0 && /unknown option.*force-if-includes/i.test(result.stderr)) {
@@ -320,12 +329,13 @@ async function pushBranch(repoPath: string, force: boolean, ctx: RemoteOpContext
       if (!force && REJECTED_RE.test(raw)) return { outcome: 'rejected', branch }
       throw new Error(friendlyPushError(raw, force))
     }
+    upToDate = NOTHING_PUSHED_RE.test(result.stderr)
   } catch (err) {
     if (err instanceof GitCancelledError) return { outcome: 'cancelled' }
     throw err
   }
   await assertPushLanded(repoPath, branch)
-  return { outcome: 'done' }
+  return done(upToDate)
 }
 
 /**

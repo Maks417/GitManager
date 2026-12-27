@@ -1,15 +1,16 @@
-import { createContext, useCallback, useMemo, useState } from 'react'
+import { createContext, useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import type React from 'react'
 import type { ProviderAccount, UpdateStatus } from '@shared/ipc'
+import { appErrorSource, errorQueueReducer, NO_ERRORS, type ErrorItem } from '../logic/error-queue'
 import { dismissNotice, NO_NOTICES, setNotice, type Notice } from '../logic/notices'
 import { useRequiredContext } from './context'
 
 export interface AppStatus {
   /** A repository-wide Git action is running; most Git controls are disabled meanwhile. */
   busy: boolean
-  /** Message for the app-level error banner. */
-  error: string | null
-  /** Warnings that stay until the user closes them; clearing the error leaves them alone. */
+  /** Errors for the app-level banner, newest first. See logic/error-queue for when one goes away. */
+  errors: readonly ErrorItem[]
+  /** Warnings that stay until the user closes them; clearing an error leaves them alone. */
   notices: readonly Notice[]
   accounts: ProviderAccount[]
   updateStatus: UpdateStatus | null
@@ -18,7 +19,20 @@ export interface AppStatus {
 export interface AppStatusActions {
   /** Marks one action as started (true) or finished (false); `busy` holds while any of them runs. */
   setBusy: (busy: boolean) => void
-  setError: React.Dispatch<React.SetStateAction<string | null>>
+  /**
+   * With a message: adds an error. `source` names the action that failed.
+   * With null and a source: that action succeeded, so its error goes.
+   * With null alone: an action starts. Takes away only errors no retry would end, once they were on screen for a while.
+   */
+  setError: (message: string | null, source?: string) => void
+  dismissError: (id: number) => void
+  dismissAllErrors: () => void
+  /** Another repository is opened: errors of the one left go, or say where they are from. */
+  leaveRepository: (name: string) => void
+  /** Shows a short success line for a few seconds ("Pushed main to origin"). It takes no focus. */
+  notify: (text: string) => void
+  /** Copies to the clipboard and says so with `done`, or shows an error. */
+  copyText: (text: string, done?: string) => void
   /** Shows or replaces a notice, or takes it back with null. One the user closed stays closed. */
   setNotice: (id: string, message: string | null) => void
   dismissNotice: (id: string) => void
@@ -27,6 +41,14 @@ export interface AppStatusActions {
 }
 
 const AppStatusContext = createContext<AppStatus | null>(null)
+/** The success line; `id` tells two equal texts apart. */
+export interface SuccessMessage {
+  id: number
+  text: string
+}
+
+/** Kept apart from the status: only the success line itself reads it. */
+const SuccessContext = createContext<{ success: SuccessMessage | null } | null>(null)
 const AppStatusActionsContext = createContext<AppStatusActions | null>(null)
 
 /** App-wide state that no single repository owns. */
@@ -34,7 +56,8 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
   // A count, not a flag: when actions overlap (a refresh during a fetch), the first to finish must not
   // re-enable controls while the other is still running.
   const [busyCount, setBusyCount] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [errorQueue, dispatchError] = useReducer(errorQueueReducer, NO_ERRORS)
+  const [success, setSuccess] = useState<SuccessMessage | null>(null)
   const [noticeState, setNoticeState] = useState(NO_NOTICES)
   const [accounts, setAccounts] = useState<ProviderAccount[]>([])
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
@@ -52,24 +75,70 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
     []
   )
 
+  const errorActions = useMemo<
+    Pick<AppStatusActions, 'setError' | 'dismissError' | 'dismissAllErrors' | 'leaveRepository'>
+  >(
+    () => ({
+      setError: (message, source) => {
+        const now = Date.now()
+        if (message !== null) dispatchError({ type: 'report', message, source, now })
+        else if (source !== undefined) dispatchError({ type: 'resolved', source, now })
+        else dispatchError({ type: 'actionStarted', now })
+      },
+      dismissError: (id) => dispatchError({ type: 'dismiss', id, now: Date.now() }),
+      dismissAllErrors: () => dispatchError({ type: 'dismissAll' }),
+      leaveRepository: (name) => dispatchError({ type: 'repositoryLeft', name, now: Date.now() })
+    }),
+    []
+  )
+
+  const notify = useCallback((text: string): void => {
+    setSuccess((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
+  }, [])
+
+  const { setError } = errorActions
+  const copyText = useCallback(
+    (text: string, done = 'Copied'): void => {
+      const source = appErrorSource('copy')
+      navigator.clipboard.writeText(text).then(
+        () => {
+          setError(null, source)
+          notify(done)
+        },
+        () => setError('Could not copy to the clipboard. Try again.', source)
+      )
+    },
+    [setError, notify]
+  )
+
+  // Help → Copy Diagnostics runs in the main process.
+  useEffect(() => window.gitManager?.app.onDiagnosticsCopied(() => notify('Diagnostics copied')), [notify])
+
+  const errors = errorQueue.items
   const notices = noticeState.shown
   const state = useMemo<AppStatus>(
-    () => ({ busy, error, notices, accounts, updateStatus }),
-    [busy, error, notices, accounts, updateStatus]
+    () => ({ busy, errors, notices, accounts, updateStatus }),
+    [busy, errors, notices, accounts, updateStatus]
   )
   const actions = useMemo<AppStatusActions>(
-    () => ({ setBusy, setError, setAccounts, setUpdateStatus, ...noticeActions }),
-    [setBusy, noticeActions]
+    () => ({ setBusy, notify, copyText, setAccounts, setUpdateStatus, ...errorActions, ...noticeActions }),
+    [setBusy, notify, copyText, errorActions, noticeActions]
   )
+
+  const successValue = useMemo(() => ({ success }), [success])
 
   return (
     <AppStatusActionsContext.Provider value={actions}>
-      <AppStatusContext.Provider value={state}>{children}</AppStatusContext.Provider>
+      <AppStatusContext.Provider value={state}>
+        <SuccessContext.Provider value={successValue}>{children}</SuccessContext.Provider>
+      </AppStatusContext.Provider>
     </AppStatusActionsContext.Provider>
   )
 }
 
 export const useAppStatus = (): AppStatus => useRequiredContext(AppStatusContext, 'useAppStatus')
+
+export const useSuccess = (): SuccessMessage | null => useRequiredContext(SuccessContext, 'useSuccess').success
 
 export const useAppStatusActions = (): AppStatusActions =>
   useRequiredContext(AppStatusActionsContext, 'useAppStatusActions')

@@ -1,4 +1,5 @@
 import type React from 'react'
+import { hintAttributes } from '../../logic/hint-attributes'
 
 interface Option<T extends string> {
   value: T
@@ -38,8 +39,7 @@ export function SegmentedControl<T extends string>({
               .join(' ')}
             aria-pressed={value === opt.value}
             aria-label={opt.label}
-            title={hint}
-            data-hint={hint}
+            {...hintAttributes(hint, disabled, opt.label)}
             onClick={() => onChange(opt.value)}
           >
             {opt.icon}

@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
-import { Locate } from 'lucide-react'
+import { GitBranch, Locate, X } from 'lucide-react'
 import type { Commit } from '@shared/ipc'
 import { ColumnResizeHandle } from '../../components/ColumnResizeHandle'
-import { Button, isMenuKey, menuPointFor } from '../../components/ui'
-import { describeBranches } from '../../logic/branch-suggest'
+import { Button, IconButton, isMenuKey, menuPointFor } from '../../components/ui'
+import { historyBranchScope, historyCountText, searchWithoutBranches } from '../../logic/history-scope'
 import { nextListIndex } from '../../logic/list-nav'
 import { virtualWindow } from '../../logic/virtual-window'
 import { useAppStatus } from '../../state/AppStatusProvider'
@@ -31,12 +31,13 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
     headSha,
     nextCursor,
     historyLoadingMore: loadingMore,
+    appliedSearch,
     branchFilter,
     notice,
     revealRequest
   } = useHistoryState()
-  const { loadMoreHistory, revealCommit, finishReveal } = useHistoryActions()
-  const { currentBranch } = useSession()
+  const { loadMoreHistory, revealCommit, finishReveal, setSearch, submitSearch } = useHistoryActions()
+  const { activeRepo, currentBranch } = useSession()
   const { selectedSha } = useSelectionCore()
   const { selectCommit } = useWorkingTreeActions()
   const { openCommitMenu } = useCommitMenu()
@@ -54,6 +55,13 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
   } = useLayoutHistoryColumns()
   const filter = prefs?.historyFilter || 'all'
   const hasMore = Boolean(nextCursor)
+  const scope = historyBranchScope({
+    appliedSearch,
+    branchFilter,
+    historyFilter: filter,
+    currentBranch: activeRepo?.currentBranch ?? null
+  })
+  const countText = busy && !loadingMore ? 'Loading…' : historyCountText(commits.length, hasMore, appliedSearch)
 
   const listRef = useRef<HTMLDivElement>(null)
   const scrollTopRef = useRef(0)
@@ -195,6 +203,18 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
     [openCommitMenu]
   )
 
+  const removeBranchScope = (): void => {
+    if (scope?.kind === 'current') {
+      setHistoryFilter('all')
+    } else {
+      const rest = searchWithoutBranches(appliedSearch)
+      setSearch(rest)
+      submitSearch(rest)
+    }
+    // The button goes away with the limit; the list takes over its focus.
+    listRef.current?.focus()
+  }
+
   const onListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     // Keys pressed on a column resize handle are the handle's.
     if (e.target !== e.currentTarget) return
@@ -226,14 +246,20 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
     <div className="history-graph-root">
       <div className="history-filters">
         <strong>History</strong>
-        <span className="muted">
-          {busy && !loadingMore
-            ? 'Loading…'
-            : `${commits.length} commit${commits.length === 1 ? '' : 's'}${hasMore ? '+' : ''}`}
+        <span className="muted cell-ellipsis history-count" title={countText}>
+          {countText}
         </span>
-        {branchFilter && branchFilter.length > 0 && (
-          <span className="muted cell-ellipsis history-branch-filter" title={branchFilter.join('\n')}>
-            on {describeBranches(branchFilter)}
+        {scope && (
+          <span className="history-branch-chip" title={scope.title}>
+            <GitBranch size={12} strokeWidth={1.75} aria-hidden="true" />
+            <span className="cell-ellipsis">On {scope.label}</span>
+            <IconButton
+              label={`Stop showing only ${scope.label}`}
+              hint="Remove branch filter"
+              onClick={removeBranchScope}
+            >
+              <X size={12} strokeWidth={2} />
+            </IconButton>
           </span>
         )}
         {notice && commits.length > 0 && (

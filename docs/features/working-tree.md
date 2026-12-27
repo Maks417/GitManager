@@ -8,8 +8,9 @@ Inspect and mutate the working tree: stage/unstage, discard, stash, commit (incl
 
 1. Switch to **Changes** (or select the working-copy row).
 2. Browse staged / unstaged / untracked lists; open a file for its staged or unstaged Monaco diff, inline or side by side ([Diff view](#diff-view)).
-3. Stage paths, write a message, Commit (optional Amend).
+3. Stage paths ([which files an action affects](#file-list)), write a message, Commit (optional Amend).
    Messages save per repository while typing and restore after switching views, switching repositories or restarting. A successful commit clears its draft, including when a following push fails. Failed commits keep the draft. Push/amend checkboxes are not persisted.
+   Ticking Amend over an empty message box fills in the whole message of HEAD; text typed before is kept. Unticking brings the own draft back and drops edits of the filled-in message. When HEAD moves while a filled-in message is shown, the new HEAD's message replaces it, edits included. A filled-in message is never saved as the draft; it is kept, with its edits, while switching views and repositories until the app closes ([`commit-form.ts`](../../src/renderer/src/logic/commit-form.ts)).
    The message box grows with a long message, up to half the room it shares with the file list, then scrolls. The splitter above the form sets its resting height (`AppPreferences.commitMessageHeight`, 72 px by default); the file list always keeps 120 px. Dragging the box smaller than its message keeps that size until the message is cleared.
 4. Stash panel (collapsed by default): expand to apply / pop / drop entries; the Stash action stays available in the header.
 5. Identity modal: set `user.name` / `user.email` at local or global scope.
@@ -17,11 +18,25 @@ Inspect and mutate the working tree: stage/unstage, discard, stash, commit (incl
 ## Keyboard
 
 - The file list is one Tab stop. ↑ / ↓, PageUp / PageDown, Home and End move through the staged files and then the other changes (as far as their sections are expanded) and show each diff. Space checks or unchecks the active file for Stage, Unstage and Discard.
+- Ctrl+Enter (Cmd+Enter on macOS) in the message box commits, whenever the Commit button would.
+- Enter stages the active file, or unstages it in the staged list. Delete or Backspace discards its unstaged changes, after the usual confirmation. Both act on the active file only, whatever is checked, and the next file in the same list becomes active. Enter skips a conflicted file, because staging marks it as resolved: use its menu or **Stage**.
+- Ctrl+F (⌘F) focuses the file filter while Changes shows files. ↓ or Enter goes on to the list, Escape clears the text, and a second Escape returns to the list.
+- In a diff, Alt+↓ / Alt+↑ (Option on macOS) go to the next / previous change ([Diff view](#diff-view)).
 - Tab leaves the read-only diff. F6 / Shift+F6 move between the sidebar, the changes and the rest of the window ([History graph](history-graph.md#keyboard)).
+
+## File list
+
+Each row shows the file name first and its folder dimmed after it; a long folder is cut off, and the tooltip has the full path. A rename or copy also shows where it came from.
+
+**Stage**, **Unstage** and **Discard** act on the checked files they apply to and show how many: `Stage (3)`. With nothing checked they act on the active row, which their tooltip names. Discard leaves conflicted files out. The hovered and the active row have buttons for the same actions, and so has the file menu (right-click, Shift+F10); those act on that one file.
+
+The filter above the list narrows both sections by path: words in any order, or `*` and `?` as wildcards for the path or the file name. While it is active, files it hides are never staged, unstaged or discarded by an action: **Stage all** becomes **Stage shown (3)**, the select-all boxes check only shown files, and the counts read `3 of 120`. Checked files that are hidden stay checked and are counted as hidden. Committing is not filtered: it always commits everything staged. The filter is cleared when the tree is clean or the view is left.
 
 ## Diff view
 
 A file's diff shows its changes inline, in one file. **Side by side** in the bar above the diff shows the old and the new file next to each other instead, and **Inline** switches back; View → Toggle Side-by-Side Diff does the same. The choice applies to every diff, here and in the History inspector, and is saved as `AppPreferences.diffView` (`inline` by default). Side by side keeps both panes however narrow the diff is. A file with both staged and unstaged changes also has **Unstaged** / **Staged** in that bar.
+
+The arrow buttons beside that switch, or **Alt+↓ / Alt+↑** in the diff, go to the next and previous change and go round at the ends. The first press takes the first change from the top of the view; after a click in the diff, the search starts at the cursor. In Changes the hunk toolbar follows. The buttons are off when there is no change to go to (an image, equal texts, a diff still loading). They work in every diff: here, in the History inspector, in Compare and in a file's history ([`diff-navigation.ts`](../../src/renderer/src/logic/diff-navigation.ts)).
 
 Diffs show syntax colors for the file's language: any of the ~80 Monarch grammars Monaco ships (C#, Java, Kotlin, Go, TypeScript, C/C++, XML project files and more), chosen by file name and extension. The palette button next to **Inline** turns them off and on for every diff and the merge editor, without reloading the open diff; View → Toggle Syntax Colors does the same. The choice is saved as `AppPreferences.syntaxHighlighting` (on by default). Text over 1 MB is always shown plain: Monaco colors on the main thread, and diffs never get that long (their text is capped).
 
@@ -50,8 +65,10 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 | Piece | File |
 |---|---|
 | Changes pane | [`src/renderer/src/features/changes/WorkingTreeDetailPane.tsx`](../../src/renderer/src/features/changes/WorkingTreeDetailPane.tsx) |
+| File list, filter box | [`src/renderer/src/features/changes/ChangesFileList.tsx`](../../src/renderer/src/features/changes/ChangesFileList.tsx), [`src/renderer/src/features/changes/ChangesFilterBox.tsx`](../../src/renderer/src/features/changes/ChangesFilterBox.tsx) |
+| Which files an action affects, filter matching, name and folder | [`src/renderer/src/logic/changes-scope.ts`](../../src/renderer/src/logic/changes-scope.ts), [`src/renderer/src/logic/path-filter.ts`](../../src/renderer/src/logic/path-filter.ts), [`src/renderer/src/logic/path-label.ts`](../../src/renderer/src/logic/path-label.ts) |
 | Diff viewer, Inline / Side by side switch and syntax colors | [`src/renderer/src/features/diff/FileDiffViewer.tsx`](../../src/renderer/src/features/diff/FileDiffViewer.tsx), [`src/renderer/src/features/diff/DiffViewSwitch.tsx`](../../src/renderer/src/features/diff/DiffViewSwitch.tsx), [`src/renderer/src/features/diff/SyntaxHighlightToggle.tsx`](../../src/renderer/src/features/diff/SyntaxHighlightToggle.tsx), [`src/renderer/src/logic/syntax-language.ts`](../../src/renderer/src/logic/syntax-language.ts) |
-| Status dots | [`src/renderer/src/components/ui/FileStatusDot.tsx`](../../src/renderer/src/components/ui/FileStatusDot.tsx), [`src/renderer/src/logic/file-status.ts`](../../src/renderer/src/logic/file-status.ts) |
+| Status letters | [`src/renderer/src/components/ui/FileStatusDot.tsx`](../../src/renderer/src/components/ui/FileStatusDot.tsx), [`src/renderer/src/logic/file-status.ts`](../../src/renderer/src/logic/file-status.ts) |
 | Working-tree hook | [`src/renderer/src/hooks/useWorkingTree.ts`](../../src/renderer/src/hooks/useWorkingTree.ts) |
 | Identity modal | [`src/renderer/src/features/identity/IdentityModal.tsx`](../../src/renderer/src/features/identity/IdentityModal.tsx) |
 | Status / stage / commit | [`src/git-worker/ops/status.ts`](../../src/git-worker/ops/status.ts) |
@@ -71,7 +88,7 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 
 - New files are listed one by one, also inside new folders (`git status --untracked-files=all`). With more than 5,000 new files — usually a dependency or build folder that is not ignored — each new folder is listed as one `folder/` entry instead (`--untracked-files=normal`). The worker remembers that for a minute, so refreshes in that time go straight to the folder listing instead of walking every new file first.
 - The file list renders only the rows near the viewport ([`useListWindow`](../../src/renderer/src/hooks/useListWindow.tsx)), so thousands of changed files scroll, check and navigate as fast as a few. Rows have one fixed height, measured from the first one. Typing the commit message renders only the commit form ([`CommitForm`](../../src/renderer/src/features/changes/CommitForm.tsx)).
-- Each file has a status dot for its section, coloured as in the [Brandbook](../brandbook.md#file-status): Staged shows the index change and Changes the work-tree change, so a file added and then edited again is green under Staged and amber under Changes. Hover a dot for the status; a rename or copy also names the path it came from.
+- Each file has a status letter for its section, coloured as in the [Brandbook](../brandbook.md#file-status): Staged shows the index change and Changes the work-tree change, so a file added and then edited again is a green `A` under Staged and an amber `M` under Changes. Hover a letter for the status; a rename or copy also names the path it came from.
 - A file moved outside Git is listed as a deleted file plus a new one until both are staged; only then does Git report a rename.
 - Discard restores tracked files from the index and moves untracked files and folders to the Trash; conflicted paths are refused. Discarding and dropping a stash ask first, in an in-app dialog.
   Tracked discard, including hunks or lines, first saves an index/work-tree snapshot in [Recovery](recovery.md). If a snapshot cannot be saved, discard stops. A dropped stash is kept in Recovery the same way.

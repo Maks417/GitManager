@@ -26,6 +26,10 @@ interface ModalProps {
   dismissible?: boolean
   /** Used if the opening control was temporarily unmounted (e.g. Sync during a network operation). */
   returnFocusFallback?: string
+  /** Keys pressed inside the dialog while it is the top one, before it handles Tab. */
+  onDialogKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
+  /** Shortcuts of the whole dialog: every key while it is the top one, before the focused element sees it. */
+  onShortcut?: (e: KeyboardEvent) => void
 }
 
 export function Modal({
@@ -39,7 +43,9 @@ export function Modal({
   style,
   bodyClassName = '',
   dismissible = true,
-  returnFocusFallback
+  returnFocusFallback,
+  onDialogKeyDown,
+  onShortcut
 }: ModalProps): React.JSX.Element {
   const dialogRef = useRef<HTMLDivElement>(null)
   const [id] = useState(() => Symbol(title))
@@ -56,6 +62,9 @@ export function Modal({
     e.preventDefault()
     onClose()
   })
+  const onWindowKeyDownCapture = useEffectEvent((e: KeyboardEvent): void => {
+    if (openModals.isTop(id)) onShortcut?.(e)
+  })
 
   useEffect(() => {
     openModals.push(id)
@@ -64,9 +73,12 @@ export function Modal({
       ;(focusableIn(dialog)[0] ?? dialog).focus()
     }
     const onKeyDown = (e: KeyboardEvent): void => onWindowKeyDown(e)
+    const onKeyDownCapture = (e: KeyboardEvent): void => onWindowKeyDownCapture(e)
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDownCapture, true)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDownCapture, true)
       openModals.remove(id)
       // Hand focus back to what opened the dialog, if it is still on the page.
       if (returnFocusTo?.isConnected) returnFocusTo.focus()
@@ -114,7 +126,10 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        onKeyDown={trapTab}
+        onKeyDown={(e) => {
+          if (openModals.isTop(id)) onDialogKeyDown?.(e)
+          trapTab(e)
+        }}
       >
         {!hideTitle && <h3>{title}</h3>}
         <div className={['modal-body', bodyClassName].filter(Boolean).join(' ')}>{children}</div>

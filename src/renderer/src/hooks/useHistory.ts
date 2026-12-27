@@ -22,8 +22,10 @@ import { searchSkipsCommits } from '@shared/history-query'
 import { toErrorMessage } from '../lib/errors'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
+import { errorSource, viewErrorSource } from '../logic/error-queue'
 import { createHistoryLoadTracker } from '../logic/history-load-tracker'
 import { selectionForNewRepository } from '../logic/new-repo-selection'
+import { folderName } from '../logic/worktree-paths'
 import type { Selection, ViewMode } from './selection'
 import { useLatestRef } from './useLatestRef'
 
@@ -79,6 +81,8 @@ interface HistoryList {
   maxLane: number
   /** A search that skips commits: drawn as one column of dots (see `LayoutOptions.unlinked`). */
   unlinked: boolean
+  /** The search this list shows. */
+  search: string
   headSha: string | null
   nextCursor: string | null
   branchFilter: string[] | null
@@ -95,7 +99,9 @@ type UseHistoryArgs = {
   /** The view shown; a new repository keeps the working copy selected in Changes. */
   viewMode: ViewMode
   setBusy: (busy: boolean) => void
-  setError: (msg: string | null) => void
+  setError: (msg: string | null, source?: string) => void
+  /** Another repository was opened after this one. */
+  leaveRepository: (name: string) => void
   setSelection: React.Dispatch<React.SetStateAction<Selection | null>>
   setViewMode: React.Dispatch<React.SetStateAction<ViewMode>>
   setDetail: React.Dispatch<React.SetStateAction<CommitDetail | null>>
@@ -112,6 +118,7 @@ export function useHistory({
   viewMode,
   setBusy,
   setError,
+  leaveRepository,
   setSelection,
   setViewMode,
   setDetail,
@@ -127,6 +134,10 @@ export function useHistory({
   headSha: string | null
   nextCursor: string | null
   historyLoadingMore: boolean
+  /** The search the visible list shows, not unsubmitted text. */
+  appliedSearch: string
+  /** Whether a search is applied or still loading. */
+  isSearching: () => boolean
   /** Branches the applied `branch:` search selected; null without one. */
   branchFilter: string[] | null
   /** Why the list is empty or narrower than asked, when that needs saying. */
@@ -157,6 +168,8 @@ export function useHistory({
   const activePathRef = useLatestRef(activeRepo?.path ?? null)
   /** Search that produced the visible list. Paging and refreshes reuse it, not unsubmitted text. */
   const appliedSearchRef = useRef(search)
+  /** Search of the last load asked for, which may still be running or have failed. */
+  const requestedSearchRef = useRef(search)
   /** Orders the loads that replace the list (see createHistoryLoadTracker). */
   const [loads] = useState(createHistoryLoadTracker)
   /** Grows with every tip refresh: of two overlapping ones, only the later applies. */
@@ -182,6 +195,11 @@ export function useHistory({
     [listKeyRef]
   )
 
+  const isSearching = useCallback(
+    (): boolean => Boolean(appliedSearchRef.current.trim() || requestedSearchRef.current.trim()),
+    []
+  )
+
   const setNotice = useCallback(
     (notice: string | null): void => {
       const current = listRef.current
@@ -201,6 +219,7 @@ export function useHistory({
       const reveal = Boolean(options.revealSha)
       // A jump may find nothing and change nothing, so only its success replaces other loads.
       const seq = reveal ? loads.beginReveal() : loads.begin(key)
+      if (!reveal) requestedSearchRef.current = searchText
       try {
         return await runWithBusy(
           async () => {
@@ -220,6 +239,7 @@ export function useHistory({
             if (!loads.isLatest(seq)) return undefined
             if (reveal) loads.supersede()
             appliedSearchRef.current = searchText
+            requestedSearchRef.current = searchText
             const unlinked = searchSkipsCommits(searchText)
             const laidOut = layoutCommitGraphWithCheckpoint(page.commits, { unlinked })
             writeList({
@@ -229,6 +249,7 @@ export function useHistory({
               layoutCheckpoint: laidOut.checkpoint,
               maxLane: laidOut.maxLane,
               unlinked,
+              search: searchText,
               headSha: page.headSha,
               nextCursor: page.nextCursor,
               branchFilter: page.branches ?? null,
@@ -241,10 +262,16 @@ export function useHistory({
               return first ? { kind: 'commit', sha: first } : { kind: 'working-copy' }
             })
             if (!page.headSha && page.commits.length === 0) setViewMode('changes')
-            if (!options.background) setError(null)
+            // The list is loaded: an earlier background load that failed no longer matters.
+            setError(null, errorSource('history-refresh', repo.path))
             return page
           },
-          { setBusy, setError, clearError: !options.background }
+          {
+            setBusy,
+            setError,
+            clearError: !options.background,
+            source: errorSource(options.background ? 'history-refresh' : 'history', repo.path)
+          }
         )
       } finally {
         if (!reveal) loads.finish(key, seq)
@@ -288,8 +315,8 @@ export function useHistory({
           nextCursor: page.nextCursor
         })
       },
-      // Paging is not an action of its own: it leaves the error of the last one shown.
-      { setBusy: setHistoryLoadingMore, setError, clearError: false }
+      // Paging is not an action of its own: it leaves the other errors shown.
+      { setBusy: setHistoryLoadingMore, setError, clearError: false, source: viewErrorSource('history-more', repoPath) }
     )
   }, [activeRepo, listKey, historyLoadingMore, historyFilter, isCurrentRepo, setError, writeList])
 
@@ -337,6 +364,7 @@ export function useHistory({
         // A load or a later tip refresh that started meanwhile has fresher results.
         if (!isCurrentRepo(repo.path) || !loads.isLatest(seq) || tip !== tipSeqRef.current) return
 
+        setError(null, errorSource('history-refresh', repo.path))
         // Never splice another repository's or branch's tips into the visible history.
         const current = listRef.current
         const loaded = current?.key === key ? current.commits : []
@@ -371,6 +399,7 @@ export function useHistory({
             layoutCheckpoint: laidOut.checkpoint,
             maxLane: laidOut.maxLane,
             unlinked,
+            search: appliedSearchRef.current,
             headSha: page.headSha,
             branchFilter: page.branches ?? null,
             notice: page.notice ?? null,
@@ -385,7 +414,7 @@ export function useHistory({
         })
       } catch (err) {
         if (!isCurrentRepo(repo.path)) return
-        setError(toErrorMessage(err))
+        setError(toErrorMessage(err), errorSource('history-refresh', repo.path))
       }
     },
     [historyFilter, isCurrentRepo, loads, revealDepth, setError, setSelection, writeList]
@@ -394,14 +423,14 @@ export function useHistory({
   // Loads the list of a new key: another repository, another filter, or (filtered) another branch.
   const onListKeyChange = useEffectEvent((key: string | null): void => {
     if (!activeRepo || !key) {
+      if (!activeRepo && metaPathRef.current) leaveRepository(folderName(metaPathRef.current))
       metaPathRef.current = null
       return
     }
     if (!sameRepoPath(metaPathRef.current, activeRepo.path)) {
+      if (metaPathRef.current) leaveRepository(folderName(metaPathRef.current))
       // Nothing selected in the previous repository exists in this one.
       metaPathRef.current = activeRepo.path
-      // Another repository's error no longer applies; this list's loads leave errors alone.
-      setError(null)
       setSelection(selectionForNewRepository(viewMode))
       setDetail(null)
       setSelectedFile(null)
@@ -432,6 +461,8 @@ export function useHistory({
     headSha: shown?.headSha ?? null,
     nextCursor: shown?.nextCursor ?? null,
     historyLoadingMore,
+    appliedSearch: shown?.search ?? '',
+    isSearching,
     branchFilter: shown?.branchFilter ?? null,
     notice: shown?.notice ?? null,
     setNotice,

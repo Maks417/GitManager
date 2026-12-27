@@ -19,6 +19,7 @@ import { gitTooOldMessage, isGitTooOld } from '@shared/git-messages'
 import { toErrorMessage } from '../lib/errors'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
+import { appErrorSource, errorSource } from '../logic/error-queue'
 import { createLatestGate } from '../logic/latest-gate'
 import { keepIfSame } from '../logic/same-data'
 import type { StartupStatus } from '../logic/startup-view'
@@ -31,13 +32,15 @@ import {
 import type { HistoryRefreshMode, Selection, StatusChange, ViewMode } from './selection'
 import { useLatestRef } from './useLatestRef'
 
+const STARTUP_ERROR = appErrorSource('startup')
+
 export type HistoryFns = {
   reloadHistoryKeepingDepth: (repo: Repository) => Promise<void>
   refreshHistoryTip: (repo: Repository) => Promise<void>
 }
 
 type UseRepoSessionArgs = {
-  setError: (msg: string | null) => void
+  setError: (msg: string | null, source?: string) => void
   setNotice: (id: string, message: string | null) => void
   hydrateFromPrefs: (p: AppPreferences) => void
   setAccounts: React.Dispatch<React.SetStateAction<ProviderAccount[]>>
@@ -82,6 +85,8 @@ export function useRepoSession({
   repos: Repository[]
   startupStatus: StartupStatus
   retryStartup: () => void
+  /** Looks for Git again and, when it is there now, opens the repositories. False while it is still missing. */
+  checkGit: () => Promise<boolean>
   activeRepo: Repository | null
   setActiveRepo: React.Dispatch<React.SetStateAction<Repository | null>>
   /** The active repository at call time, for actions that outlive the render they were created in. */
@@ -157,10 +162,9 @@ export function useRepoSession({
 
   const getActiveRepo = useCallback((): Repository | null => activeRepoRef.current, [activeRepoRef])
   const retryStartup = useCallback((): void => {
-    setError(null)
     setStartupStatus('loading')
     setBootAttempt((attempt) => attempt + 1)
-  }, [setError])
+  }, [])
 
   const refreshRepos = useCallback(
     async (opts?: { activateFirst?: boolean }) => {
@@ -317,17 +321,43 @@ export function useRepoSession({
             setViewMode('history')
           }
         },
-        {
-          setBusy: setRepoRemoveBusy,
-          setError: (msg) => {
-            setRepoRemoveError(msg)
-            setError(msg)
-          }
-        }
+        // The dialog stays open after a failure and shows it; the app's banner would only repeat it.
+        { setBusy: setRepoRemoveBusy, setError: (msg) => setRepoRemoveError(msg) }
       )
     },
-    [activeRepoRef, reposRef, setError, setSelection, setViewMode]
+    [activeRepoRef, reposRef, setSelection, setViewMode]
   )
+
+  const applyGitProbe = useCallback(
+    async (probe: GitProbeResult): Promise<void> => {
+      if (!probe.available) {
+        setGitMissing(true)
+        setError(probe.message ?? 'Git was not found on this computer.', STARTUP_ERROR)
+        setActiveRepo(null)
+        await refreshRepos({ activateFirst: false })
+        return
+      }
+      setGitMissing(false)
+      // An older Git still runs: the notice says what will not work. Not an error: nothing has failed.
+      setNotice('git-too-old', probe.version && isGitTooOld(probe.version) ? gitTooOldMessage(probe.version) : null)
+      await refreshRepos()
+    },
+    [refreshRepos, setError, setNotice]
+  )
+
+  const checkGit = useCallback(async (): Promise<boolean> => {
+    try {
+      const probe = await window.gitManager.git.probe()
+      if (probe.available) setError(null)
+      await applyGitProbe(probe)
+      return probe.available
+    } catch (err) {
+      // The same screen as a failed start, which offers Retry.
+      setError(toErrorMessage(err))
+      setStartupStatus('failed')
+      return false
+    }
+  }, [applyGitProbe, setError])
 
   // Applies what the app loads once when it starts, then lists the repositories.
   const finishBoot = useEffectEvent(
@@ -335,18 +365,7 @@ export function useRepoSession({
       hydrateFromPrefs(p)
       setAccounts(a)
       setUpdateStatus(u)
-      if (!probe.available) {
-        setGitMissing(true)
-        setError(probe.message ?? 'Git was not found on this computer.')
-        setActiveRepo(null)
-        await refreshRepos({ activateFirst: false })
-        return
-      }
-      setGitMissing(false)
-      // An older Git still runs: the notice says what will not work. Not an error, which opening the first
-      // repository would clear.
-      setNotice('git-too-old', probe.version && isGitTooOld(probe.version) ? gitTooOldMessage(probe.version) : null)
-      await refreshRepos()
+      await applyGitProbe(probe)
     }
   )
 
@@ -362,11 +381,13 @@ export function useRepoSession({
       ])
       if (cancelled) return
       await finishBoot(loaded)
-      if (!cancelled) setStartupStatus('ready')
+      if (cancelled) return
+      if (loaded[3].available) setError(null, STARTUP_ERROR)
+      setStartupStatus('ready')
     }
     void start().catch((err) => {
       if (!cancelled) {
-        setError(toErrorMessage(err))
+        setError(toErrorMessage(err), STARTUP_ERROR)
         setStartupStatus('failed')
       }
     })
@@ -439,8 +460,9 @@ export function useRepoSession({
           changedPaths = new Set()
           await refreshStatus(repo, paths)
         }
+        setError(null, errorSource('refresh', repoPath))
       } catch (err) {
-        if (sameRepoPath(activeRepoRef.current?.path, repoPath)) setError(toErrorMessage(err))
+        if (sameRepoPath(activeRepoRef.current?.path, repoPath)) setError(toErrorMessage(err), errorSource('refresh', repoPath))
       } finally {
         const next = watchScheduler.complete(generation)
         if (next.run) void runWatchRefresh(next.scope, next.generation)
@@ -501,6 +523,7 @@ export function useRepoSession({
     repos,
     startupStatus,
     retryStartup,
+    checkGit,
     activeRepo,
     setActiveRepo,
     getActiveRepo,

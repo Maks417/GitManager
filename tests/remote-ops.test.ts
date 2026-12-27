@@ -124,6 +124,7 @@ describe('fetchRemote', () => {
     expect(await fetchRemote(clone, { onProgress: (p) => phases.add(p.phase) })).toEqual({ outcome: 'done' })
     expect([...phases].some((phase) => /objects/.test(phase))).toBe(true)
     expect((await git(clone, 'log', '-1', '--format=%s', 'origin/main')).trim()).toBe('from other')
+    expect(await fetchRemote(clone)).toEqual({ outcome: 'done', upToDate: true })
   }, 60000)
 })
 
@@ -135,6 +136,7 @@ describe('pullRemote', () => {
     expect(await pullRemote(clone, { onProgress: (p) => cancellable.push(p.cancellable) })).toEqual({ outcome: 'done' })
     expect((await git(clone, 'log', '-1', '--format=%s')).trim()).toBe('from other')
     expect(cancellable).toContain(false)
+    expect(await pullRemote(clone)).toEqual({ outcome: 'done', upToDate: true })
   }, 60000)
 
   it('explains a branch without an upstream', async () => {
@@ -161,6 +163,7 @@ describe('pushRemote', () => {
     expect(await pushRemote(clone, { onProgress: () => undefined })).toEqual({ outcome: 'done' })
     const [remoteTip] = (await git(clone, 'ls-remote', 'origin', 'refs/heads/main')).trim().split(/\s+/)
     expect(remoteTip).toBe((await git(clone, 'rev-parse', 'HEAD')).trim())
+    expect(await pushRemote(clone)).toEqual({ outcome: 'done', upToDate: true })
   }, 60000)
 
   it('reports a push that exits cleanly without reaching the upstream', async () => {

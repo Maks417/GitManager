@@ -1,10 +1,16 @@
 import { BrowserWindow, Menu, app } from 'electron'
-import { MenuChannels } from '@shared/ipc'
+import { IpcChannels, MenuChannels } from '@shared/ipc'
 import { copyDiagnostics, openLogsFolder } from './diagnostics'
 import { checkForUpdates } from './updater'
 
 function sendMenu(channel: string): void {
   BrowserWindow.getFocusedWindow()?.webContents.send(channel)
+}
+
+/** Every window: none may have the focus by the time Git has answered. */
+async function copyDiagnosticsAndTell(): Promise<void> {
+  await copyDiagnostics()
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IpcChannels.app.onDiagnosticsCopied)
 }
 
 export function buildAppMenu(): void {
@@ -76,7 +82,7 @@ export function buildAppMenu(): void {
         },
         { type: 'separator' },
         {
-          label: 'Focus History Search',
+          label: 'Find in History or Changes',
           accelerator: 'CmdOrCtrl+F',
           click: () => sendMenu(MenuChannels.focusSearch)
         },
@@ -168,7 +174,7 @@ export function buildAppMenu(): void {
         },
         { type: 'separator' },
         { label: 'Open Logs Folder', click: () => void openLogsFolder() },
-        { label: 'Copy Diagnostics', click: () => void copyDiagnostics() },
+        { label: 'Copy Diagnostics', click: () => void copyDiagnosticsAndTell() },
         ...(!isMac
           ? [
               { type: 'separator' as const },

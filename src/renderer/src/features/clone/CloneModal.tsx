@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import type React from 'react'
 import { repoNameFromUrl } from '@shared/clone-target'
 import type { Repository } from '@shared/ipc'
-import { Banner, Button, Field, Input, Modal } from '../../components/ui'
+import { Banner, Button, ErrorText, Field, Input, Modal } from '../../components/ui'
 import { CLONE_URL_SESSION_KEY } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
 import { joinDisplayPath } from '../../lib/paths'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 
 interface Props {
   onClose: () => void
@@ -57,6 +58,7 @@ export function CloneModal({ onClose, onCloned }: Props): React.JSX.Element {
   }
 
   const start = async (): Promise<void> => {
+    if (clone) return
     const source = url.trim()
     const parent = targetDir.trim()
     if (!source || !parent) {
@@ -97,6 +99,7 @@ export function CloneModal({ onClose, onCloned }: Props): React.JSX.Element {
       onClose={onClose}
       // A running clone ends through Cancel clone, which also removes its folder.
       dismissible={!cloning}
+      onDialogKeyDown={submitOnEnter(() => void start())}
       footer={
         <div className="modal-actions">
           {cloning ? (
@@ -116,7 +119,7 @@ export function CloneModal({ onClose, onCloned }: Props): React.JSX.Element {
         Paste an HTTPS or SSH URL from GitHub, GitLab, Bitbucket, or any Git host. HTTPS uses your Git
         credential helper; SSH uses your SSH agent and keys.
       </p>
-      {error && <Banner>{error}</Banner>}
+      {error && <Banner><ErrorText message={error} /></Banner>}
       {notice && <Banner tone="info">{notice}</Banner>}
       <Field label="Repository URL">
         <Input className="w-full" value={url} disabled={cloning} onChange={(e) => setUrl(e.target.value)} />

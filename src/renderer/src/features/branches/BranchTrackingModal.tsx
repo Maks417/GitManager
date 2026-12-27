@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type React from 'react'
 import type { BranchInfo, RemoteBranchInfo, Repository } from '@shared/ipc'
-import { Banner, Button, Field, Modal, Select } from '../../components/ui'
+import { Banner, Button, ErrorText, Field, Modal, Select } from '../../components/ui'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { useAppStatus } from '../../state/AppStatusProvider'
 import { useDialogActions } from '../../state/DialogsProvider'
@@ -41,7 +41,7 @@ export function BranchTrackingModal({ repo, branch, remoteBranches, onClose }: P
       </div>}
     >
       <div className="remote-source"><span className="muted">{repo.name}</span><strong>{branch.name}</strong></div>
-      {error && <Banner>{error}</Banner>}
+      {error && <Banner><ErrorText message={error} /></Banner>}
       <RemoteOperationStatus />
       <Field label="Upstream branch">
         <Select value={upstream} disabled={blocked || !branch.sha} onChange={(e) => setDraft({ base: tracked, value: e.target.value })}>

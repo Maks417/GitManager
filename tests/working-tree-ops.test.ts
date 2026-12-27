@@ -56,6 +56,28 @@ describe('bulk staging', () => {
   }, 180000)
 })
 
+describe('unstaging a rename', () => {
+  it('takes the old name back into the index too, so nothing stays staged', async () => {
+    const dir = await initRepo(tempDir('gm-unstage-rename-'))
+    writeFileSync(join(dir, 'old.txt'), 'one\ntwo\nthree\nfour\n')
+    writeFileSync(join(dir, 'other.txt'), 'other\n')
+    await git(dir, 'add', '.')
+    await git(dir, 'commit', '-q', '-m', 'files')
+    await git(dir, 'mv', 'old.txt', 'new.txt')
+    writeFileSync(join(dir, 'other.txt'), 'other\nedited\n')
+    await git(dir, 'add', 'other.txt')
+    const staged = (await getStatus(dir)).filter((s) => s.staged)
+    expect(staged.find((s) => s.path === 'new.txt')?.oldPath).toBe('old.txt')
+
+    await unstagePaths(dir, ['new.txt'])
+
+    const after = await getStatus(dir)
+    expect(after.filter((s) => s.staged).map((s) => s.path)).toEqual(['other.txt'])
+    expect((await git(dir, 'ls-files', 'old.txt')).trim()).toBe('old.txt')
+    expect(existsSync(join(dir, 'new.txt'))).toBe(true)
+  })
+})
+
 describe('status of new files', () => {
   it('lists new files one by one, also inside new folders', async () => {
     const dir = await initRepo(tempDir('gm-untracked-'))

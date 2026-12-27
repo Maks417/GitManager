@@ -39,6 +39,22 @@ const LABELS: Record<FileStatusKind, string> = {
   unmerged: 'Conflicted'
 }
 
+const LETTERS: Record<FileStatusKind, string> = {
+  added: 'A',
+  untracked: '?',
+  modified: 'M',
+  typechange: 'T',
+  deleted: 'D',
+  renamed: 'R',
+  copied: 'C',
+  unmerged: 'U'
+}
+
+/** The letter Git uses for the status. */
+export function fileStatusLetter(kind: FileStatusKind): string {
+  return LETTERS[kind]
+}
+
 /** The status in words, for tooltips and screen readers; a rename or copy also names the path it came from. */
 export function fileStatusLabel(kind: FileStatusKind, oldPath?: string): string {
   const label = LABELS[kind]

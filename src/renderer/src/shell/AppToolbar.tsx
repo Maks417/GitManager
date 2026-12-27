@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react'
 import { Button, IconButton, SegmentedControl } from '../components/ui'
+import { hintAttributes } from '../logic/hint-attributes'
 import { nextListIndex } from '../logic/list-nav'
 import { useAppStatus } from '../state/AppStatusProvider'
 import { useDialogActions } from '../state/DialogsProvider'
@@ -170,8 +171,7 @@ export function AppToolbar(): React.JSX.Element {
               .filter(Boolean)
               .join(' ')}
             onClick={() => setSyncMenuOpen((o) => !o)}
-            title="Fetch, pull, or push"
-            data-hint="Fetch, pull, or push"
+            {...hintAttributes('Fetch, pull, or push', !hasRepo || busy)}
           >
             <RefreshCw size={16} strokeWidth={1.75} />
             Sync{syncBadge ? <> {syncBadge}</> : null}
@@ -189,8 +189,7 @@ export function AppToolbar(): React.JSX.Element {
                 role="menuitem"
                 disabled={busy || !activeRepo?.remotes.length}
                 className="btn-icon has-hint has-hint-above"
-                title="Fetch remotes"
-                data-hint="Fetch remotes"
+                {...hintAttributes('Fetch remotes', busy || !activeRepo?.remotes.length)}
                 onClick={() => {
                   setSyncMenuOpen(false)
                   syncTriggerRef.current?.focus()
@@ -205,8 +204,7 @@ export function AppToolbar(): React.JSX.Element {
                 role="menuitem"
                 disabled={busy || !currentBranch?.upstream}
                 className="btn-icon has-hint has-hint-above"
-                title="Pull from upstream"
-                data-hint="Pull from upstream"
+                {...hintAttributes('Pull from upstream', busy || !currentBranch?.upstream)}
                 onClick={() => {
                   setSyncMenuOpen(false)
                   syncTriggerRef.current?.focus()
@@ -221,8 +219,7 @@ export function AppToolbar(): React.JSX.Element {
                 role="menuitem"
                 disabled={busy}
                 className="btn-icon has-hint has-hint-above"
-                title={currentBranch?.upstream ? 'Push to upstream' : 'Review where to publish this branch'}
-                data-hint={currentBranch?.upstream ? 'Push to upstream' : 'Review where to publish this branch'}
+                {...hintAttributes(currentBranch?.upstream ? 'Push to upstream' : 'Review where to publish this branch', busy)}
                 onClick={() => {
                   setSyncMenuOpen(false)
                   syncTriggerRef.current?.focus()

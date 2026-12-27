@@ -24,11 +24,13 @@ import {
 } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
 import * as monaco from '../../lib/monaco-api'
+import { IS_MAC, SAVE_KEYS } from '../../lib/platform'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { syntaxLanguageFor } from '../../lib/syntax'
 import { monacoThemeFor, useResolvedTheme } from '../../lib/theme'
 import { takeBom, type EditableSides } from '../../logic/merge-bom'
 import { baseLinePairs, mapLine, sideLinePairs } from '../../logic/merge-scroll'
+import { isSaveShortcut } from '../../logic/shortcuts'
 import { tooLargeToHighlight } from '../../logic/syntax-language'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { useConfirm } from '../../state/ConfirmProvider'
@@ -348,8 +350,9 @@ export function MergeEditorModal(): React.JSX.Element {
     if (remaining.length === 0 && !rebaseInProgress && !sequencerOp) onClose()
   }
 
+  const canSave = !busy && !sidesLoading && activePath !== null && textEditable
   const save = (): void => {
-    if (!activePath || !textEditable) return
+    if (!canSave || !activePath) return
     if (hasUnresolvedMarkers(result)) {
       setError('Resolve all conflict markers before saving.')
       return
@@ -365,6 +368,7 @@ export function MergeEditorModal(): React.JSX.Element {
   const takeSide = async (side: ConflictSide): Promise<void> => {
     if (!activePath) return
     const path = activePath
+    if (!(await mayDiscardEdits())) return
     const deletes = side === 'ours' ? !activeFile?.hasOurs : !activeFile?.hasTheirs
     if (deletes && !(await confirm(confirmResolveByDeleting(path)))) return
     void run(async () => {
@@ -494,17 +498,18 @@ export function MergeEditorModal(): React.JSX.Element {
     return () => subscriptions.forEach((s) => s.dispose())
   }, [syncScroll, showBase, mounts])
 
-  // F7 / Shift+F7: next / previous conflict, wherever the focus is in the dialog.
-  const onNavigationKey = useEffectEvent((e: KeyboardEvent) => {
+  // Wherever the focus is in the dialog. F7 / Shift+F7: next / previous conflict. Ctrl+S: the Save button.
+  const onShortcut = (e: KeyboardEvent): void => {
+    if (isSaveShortcut(e, IS_MAC)) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat) save()
+      return
+    }
     if (e.key !== 'F7' || e.ctrlKey || e.altKey || e.metaKey) return
     e.preventDefault()
     goToConflict(activeIndex + (e.shiftKey ? -1 : 1))
-  })
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => onNavigationKey(e)
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
+  }
 
   const editorOpts: monaco.editor.IStandaloneEditorConstructionOptions = {
     minimap: { enabled: false },
@@ -567,6 +572,7 @@ export function MergeEditorModal(): React.JSX.Element {
       onClose={() => void requestClose()}
       // Escape or a stray click must not throw away unsaved edits in the result.
       dismissible={false}
+      onShortcut={onShortcut}
       className="merge-editor-modal"
       bodyClassName="merge-editor-body"
       style={dialogStyle}
@@ -582,7 +588,9 @@ export function MergeEditorModal(): React.JSX.Element {
           <Button onClick={() => void requestClose()}>Close</Button>
           <Button
             variant="primary"
-            disabled={busy || sidesLoading || !activePath || !textEditable}
+            hint={`Save and stage the result (${SAVE_KEYS})`}
+            className="has-hint-above has-hint-end"
+            disabled={!canSave}
             onClick={save}
           >
             Save &amp; stage
@@ -729,6 +737,7 @@ export function MergeEditorModal(): React.JSX.Element {
         )}
         <IconButton
           label="How this works"
+          className="has-hint-end"
           hint="The result starts from Git's merge: changes that don't overlap are already combined, and markers remain only where both sides changed the same lines. Colored lines in ours and theirs are what each side changed."
         >
           <Info size={14} strokeWidth={1.75} />

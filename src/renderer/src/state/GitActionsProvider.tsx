@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
-import type { AddWorktreeRequest, RemoteOpKind, RemoteOpRequest, RemoteOpResult, Repository, ResetMode, SequencerStep } from '@shared/ipc'
+import type { AddWorktreeRequest, BranchInfo, RemoteOpKind, RemoteOpRequest, RemoteOpResult, Repository, ResetMode, SequencerStep } from '@shared/ipc'
 import { worktreeConflictPath } from '@shared/git-messages'
 import { useLatestRef } from '../hooks/useLatestRef'
 import {
@@ -15,6 +15,8 @@ import {
 import { toErrorMessage } from '../lib/errors'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
+import { appErrorSource, errorSource } from '../logic/error-queue'
+import { remoteDoneText } from '../logic/remote-done'
 import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
 import { useChoose, useConfirm } from './ConfirmProvider'
 import { useRequiredContext } from './context'
@@ -106,8 +108,8 @@ function remoteOpRunningMessage(op: RemoteOpState): string {
  */
 export function GitActionsProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { busy } = useAppStatus()
-  const { setBusy, setError } = useAppStatusActions()
-  const { gitMissing } = useSession()
+  const { setBusy, setError, notify } = useAppStatusActions()
+  const { gitMissing, currentBranch } = useSession()
   const {
     setActiveRepo,
     getActiveRepo,
@@ -122,6 +124,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
   const choose = useChoose()
   // Guards read the latest value without re-creating every action whenever `busy` toggles.
   const busyRef = useLatestRef(busy)
+  const currentBranchRef = useLatestRef(currentBranch)
   const [remoteOp, setRemoteOp] = useState<RemoteOpState | null>(null)
   // Set the moment an operation starts, before any render, so a second one cannot start alongside it.
   const remoteOpRef = useRef<RemoteOpState | null>(null)
@@ -142,7 +145,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
 
   const requireGit = useCallback((): boolean => {
     if (!gitMissing) return true
-    setError((prev) => prev || GIT_MISSING_MESSAGE)
+    setError(GIT_MISSING_MESSAGE, appErrorSource('startup'))
     return false
   }, [gitMissing, setError])
 
@@ -168,7 +171,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
         await refreshRepos()
         selectRepo(repo)
       },
-      { setError }
+      { setError, source: appErrorSource('add-repo') }
     )
   }, [requireGit, refreshRepos, selectRepo, setError, confirm])
 
@@ -189,7 +192,11 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
   )
 
   const runRemote = useCallback(
-    async (kind: RemoteOpKind, options: RemoteOpOptions = {}): Promise<RemoteOpResult> => {
+    async (
+      kind: RemoteOpKind,
+      options: RemoteOpOptions = {},
+      branch: BranchInfo | null = currentBranchRef.current
+    ): Promise<RemoteOpResult> => {
       const repo = getActiveRepo()
       if (!repo) throw new Error('No repository is open.')
       const running = remoteOpRef.current
@@ -197,12 +204,30 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       const opId = crypto.randomUUID()
       publishRemoteOp({ opId, kind, repoName: repo.name, phase: null, percent: null, cancellable: true, cancelling: false })
       try {
-        return await window.gitManager.git[kind]({ repoPath: repo.path, opId, ...options })
+        const result = await window.gitManager.git[kind]({ repoPath: repo.path, opId, ...options })
+        if (result.outcome !== 'cancelled') {
+          // Also after a rejected push or a diverged pull, which ask what to do next: the earlier failure is over.
+          setError(null, errorSource(kind, repo.path))
+          // A pull starts with a fetch.
+          if (kind === 'pull') setError(null, errorSource('fetch', repo.path))
+        }
+        if (result.outcome === 'done') {
+          const { remote, targetBranch } = options
+          const text = remoteDoneText({
+            kind,
+            result,
+            remotes: repo.remotes.map((item) => item.name),
+            branch,
+            destination: remote && targetBranch ? { remote, branch: targetBranch } : undefined
+          })
+          notify(sameRepoPath(getActiveRepo()?.path, repo.path) ? text : `${repo.name}: ${text}`)
+        }
+        return result
       } finally {
         if (remoteOpRef.current?.opId === opId) publishRemoteOp(null)
       }
     },
-    [getActiveRepo, publishRemoteOp]
+    [getActiveRepo, publishRemoteOp, currentBranchRef, setError, notify]
   )
 
   const cancelRemote = useCallback((): void => {
@@ -228,13 +253,14 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       openBranchDialog({ kind: 'publish', repoPath: repo.path, branchName: branch.name })
       return undefined
     }
-    return runRemote('push')
+    return runRemote('push', {}, branch)
   }, [getActiveRepo, openBranchDialog, runRemote, afterGitMutation])
 
   /** One remote operation with the busy state and banner; resolves its result, or undefined after an error. */
   const syncOnce = useCallback(
     async (kind: RemoteOpKind, force = false): Promise<RemoteOpResult | undefined> => {
-      if (!getActiveRepo()) return undefined
+      const repo = getActiveRepo()
+      if (!repo) return undefined
       const running = remoteOpRef.current
       if (running) {
         setError(remoteOpRunningMessage(running))
@@ -250,7 +276,8 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
             await afterGitMutation({ history: 'tip' }).catch(() => undefined)
           }
         },
-        { setBusy, setError }
+        // `runRemote` ends an earlier error itself: here a cancel, or the publish dialog, is no success.
+        { setBusy, setError, source: errorSource(kind, repo.path), succeeded: () => false }
       )
     },
     [getActiveRepo, runRemote, pushCurrentBranch, afterGitMutation, setBusy, setError]
@@ -271,7 +298,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
             throw err
           }
         },
-        { setBusy, setError }
+        { setBusy, setError, source: errorSource(op, repo.path, ref) }
       )
     },
     [getActiveRepo, afterGitMutation, openDialog, setBusy, setError]
@@ -330,7 +357,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
           await refreshRepos()
           selectRepo(repo)
         },
-        { setError }
+        { setError, source: appErrorSource(`open-worktree ${path}`) }
       )
     },
     [requireGit, getActiveRepo, refreshRepos, selectRepo, setError]
@@ -353,7 +380,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
           }
           await afterGitMutation({ history: 'full' })
         },
-        { setBusy, setError }
+        { setBusy, setError, source: errorSource('checkout', repo.path, branch), succeeded: () => heldAt === null }
       )
       const path: string | null = heldAt
       if (path && (await confirm(confirmOpenWorktree(branch, path)))) await openWorktree(path)
@@ -404,7 +431,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
           }
           await afterGitMutation({ history: 'full' })
         },
-        { setBusy, setError }
+        { setBusy, setError, source: errorSource('delete-branch', repo.path, name) }
       )
     },
     [getActiveRepo, afterGitMutation, confirm, setBusy, setError]
@@ -452,7 +479,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
           await window.gitManager.git.deleteTag(repo.path, name)
           await afterGitMutation({ history: 'full' })
         },
-        { setBusy, setError }
+        { setBusy, setError, source: errorSource('delete-tag', repo.path, name) }
       )
     },
     [getActiveRepo, afterGitMutation, setBusy, setError]
@@ -472,16 +499,23 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
           const opId = crypto.randomUUID()
           publishRemoteOp({ opId, kind: 'push', repoName: repo.name, phase: null, percent: null, cancellable: true, cancelling: false })
           try {
-            await window.gitManager.git.pushTag({ repoPath: repo.path, opId, tag: name, remove })
+            const result = await window.gitManager.git.pushTag({ repoPath: repo.path, opId, tag: name, remove })
+            if (result.outcome === 'done') notify(remove ? `Deleted tag ${name} on the remote` : `Pushed tag ${name}`)
+            return result
           } finally {
             if (remoteOpRef.current?.opId === opId) publishRemoteOp(null)
             await afterGitMutation({ history: 'none' }).catch(() => undefined)
           }
         },
-        { setBusy, setError }
+        {
+          setBusy,
+          setError,
+          source: errorSource(remove ? 'delete-remote-tag' : 'push-tag', repo.path, name),
+          succeeded: (result) => result.outcome === 'done'
+        }
       )
     },
-    [getActiveRepo, publishRemoteOp, afterGitMutation, setBusy, setError]
+    [getActiveRepo, publishRemoteOp, afterGitMutation, setBusy, setError, notify]
   )
 
   const sequencerStep = useCallback(

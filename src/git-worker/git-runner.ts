@@ -7,6 +7,7 @@ import { GitCancelledError } from './git-cancelled'
 import { noteGitStopped, watchGitCommand } from './git-log'
 import { isPathInside } from './path-utils'
 import { killProcessTree, treeSpawnOptions } from './process-tree'
+import { findWindowsGit } from './windows-git'
 import { isInsideWrite } from './write-tracker'
 import {
   createLineSplitter,
@@ -52,7 +53,7 @@ export interface GitProbeResult {
 export { GitCancelledError } from './git-cancelled'
 
 export const GIT_NOT_FOUND_MESSAGE =
-  'Git was not found on this computer. Install Git from https://git-scm.com/downloads, then restart Git Manager.'
+  'Git was not found on this computer. Install Git from https://git-scm.com/downloads, then try again.'
 
 const GIT_NOT_FOUND_MESSAGE_DARWIN = `${GIT_NOT_FOUND_MESSAGE} On macOS you can also install Xcode Command Line Tools or Homebrew Git.`
 
@@ -84,10 +85,15 @@ function track(cwd: string, child: ChildProcessWithoutNullStreams, tree = false)
   return id
 }
 
+/** The Git found on Windows. Looked up again for every command until there is one. */
+let windowsGit: string | null = null
+
 export function resolveGitBinary(): string {
   const bundled = process.env.GIT_MANAGER_GIT_PATH?.trim()
   if (bundled) return bundled
-  return process.platform === 'win32' ? 'git.exe' : 'git'
+  if (process.platform !== 'win32') return 'git'
+  windowsGit ??= findWindowsGit(process.env, existsSync)
+  return windowsGit ?? 'git.exe'
 }
 
 export function gitNotFoundMessage(): string {

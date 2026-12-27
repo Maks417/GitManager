@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type React from 'react'
 import { Banner, Button, Field, Input, Modal } from '../../components/ui'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 
 interface Props {
@@ -17,6 +18,7 @@ export function CreateBranchModal({ onClose, onCreate, lead, initialCheckout = t
   const { busy, error, setError, run } = useAsyncAction()
 
   const submit = (): void => {
+    if (busy) return
     const trimmed = name.trim()
     if (!trimmed) {
       setError('Branch name is required')
@@ -32,6 +34,7 @@ export function CreateBranchModal({ onClose, onCreate, lead, initialCheckout = t
     <Modal
       title="New branch"
       onClose={onClose}
+      onDialogKeyDown={submitOnEnter(submit)}
       footer={
         <div className="modal-actions">
           <Button onClick={onClose} disabled={busy}>
@@ -52,9 +55,6 @@ export function CreateBranchModal({ onClose, onCreate, lead, initialCheckout = t
           onChange={(e) => setName(e.target.value)}
           placeholder="feature/my-change"
           autoFocus
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') submit()
-          }}
         />
       </Field>
       <label className="row-inline">

@@ -74,7 +74,7 @@ export function useLayoutPrefs(): {
   )
 
   const sidebarCollapsed = Boolean(prefs?.sidebarCollapsed)
-  const branchesExpanded = Boolean(prefs?.branchesExpanded)
+  const branchesExpanded = prefs?.branchesExpanded !== false
   const remoteBranchesExpanded = Boolean(prefs?.remoteBranchesExpanded)
   const worktreesExpanded = Boolean(prefs?.worktreesExpanded)
   const detailDock = prefs?.detailDock === 'right' ? 'right' : 'bottom'

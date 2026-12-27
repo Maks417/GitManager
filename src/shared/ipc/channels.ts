@@ -141,7 +141,8 @@ export const IpcChannels = {
   app: {
     getInfo: 'app:get-info',
     reloadWindow: 'app:reload-window',
-    reportError: 'app:report-error'
+    reportError: 'app:report-error',
+    onDiagnosticsCopied: 'app:on-diagnostics-copied'
   },
   shell: {
     openExternal: 'shell:open-external',

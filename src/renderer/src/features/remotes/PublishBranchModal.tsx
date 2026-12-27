@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type React from 'react'
 import type { BranchInfo, Repository, SaveRemoteRequest } from '@shared/ipc'
-import { Banner, Button, Field, Input, Modal, Select } from '../../components/ui'
+import { Banner, Button, ErrorText, Field, Input, Modal, Select } from '../../components/ui'
 import { sameRepoPath } from '../../lib/paths'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { useAppStatus } from '../../state/AppStatusProvider'
@@ -67,7 +67,7 @@ export function PublishBranchModal({ repo, branch, onClose }: Props): React.JSX.
       </div>}
     >
       <div className="remote-source"><span className="muted">{repo.name}</span><strong>{branch.name}</strong></div>
-      {(error || loadError) && <Banner>{error || loadError}</Banner>}
+      {(error || loadError) && <Banner><ErrorText message={error || loadError || ''} /></Banner>}
       <RemoteOperationStatus />
       {loading ? <p className="muted modal-lead">Loading remotes…</p> : addingRemote ? (
         <RemoteForm repoPath={repo.path} remotes={remotes} disabled={blocked} onSave={saveRemote} onCancel={() => setAddingRemote(false)} />

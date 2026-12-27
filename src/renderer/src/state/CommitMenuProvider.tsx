@@ -14,7 +14,7 @@ import {
   confirmRebase,
   confirmRevert
 } from '../lib/copy'
-import { useAppStatus } from './AppStatusProvider'
+import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
 import { useConfirm } from './ConfirmProvider'
 import { useRequiredContext } from './context'
 import { useDialogActions } from './DialogsProvider'
@@ -37,6 +37,7 @@ const CommitMenuContext = createContext<CommitMenu | null>(null)
  */
 export function CommitMenuProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { busy } = useAppStatus()
+  const { copyText } = useAppStatusActions()
   const { activeRepo, currentBranch, rebaseInProgress, mergeInProgress, sequencerOp } = useSession()
   const { status } = useStatus()
   const { headSha } = useHistoryState()
@@ -145,12 +146,12 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
       {
         label: 'Copy SHA',
         separatorBefore: true,
-        onSelect: () => void navigator.clipboard.writeText(commit.sha)
+        onSelect: () => copyText(commit.sha, 'SHA copied')
       },
       {
         label: 'Copy message',
         onSelect: () =>
-          void navigator.clipboard.writeText(commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject)
+          copyText(commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject, 'Message copied')
       }
     )
     return items

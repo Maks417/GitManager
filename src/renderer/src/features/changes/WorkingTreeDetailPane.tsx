@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import {
   Archive,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { GitIdentity, PartialAction, PartialSelection, StashEntry } from '@shared/ipc'
 import { ChangesFileList } from './ChangesFileList'
+import { ChangesFilterBox } from './ChangesFilterBox'
 import { CommitForm } from './CommitForm'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
@@ -22,8 +23,23 @@ import { FileDiffViewer } from '../diff/FileDiffViewer'
 import { OperationBar } from '../../components/OperationBar'
 import { Splitter } from '../../components/Splitter'
 import { Button, IconButton, SegmentedControl } from '../../components/ui'
-import { CONFIRM_DISCARD, confirmDiscardPart, confirmDropStash } from '../../lib/copy'
+import { useLatestRef } from '../../hooks/useLatestRef'
+import { confirmDiscard, confirmDiscardPart, confirmDropStash } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
+import {
+  actionLabel,
+  actionScope,
+  actionSide,
+  bulkLabel,
+  focusAfterAction,
+  isChanged,
+  isStaged,
+  shownCount,
+  type FileAction
+} from '../../logic/changes-scope'
+import { pathFilter } from '../../logic/path-filter'
+import { createDiffNavigation } from '../../logic/diff-navigation'
+import { errorSource } from '../../logic/error-queue'
 import { useAppStatusActions } from '../../state/AppStatusProvider'
 import { useConfirm } from '../../state/ConfirmProvider'
 import { useDialogActions } from '../../state/DialogsProvider'
@@ -60,7 +76,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   const { afterGitMutation } = useSessionActions()
   const { focusedStatusPath: focusedPath, diffSide } = useSelectionFocus()
   const { diff, diffLoading } = useSelectionDiffContent()
-  const { setDiffSide } = useSelectionActions()
+  const { setFocusedStatusPath, setDiffSide } = useSelectionActions()
   const { headSha } = useHistoryState()
   const { setError: onError } = useAppStatusActions()
   const { goHistory } = useWorkingTreeActions()
@@ -74,7 +90,10 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   const confirm = useConfirm()
   const canAmend = Boolean(headSha)
 
+  const [diffNavigation] = useState(createDiffNavigation)
   const [checked, setChecked] = useState<ReadonlySet<string>>(NONE_CHECKED)
+  const [filter, setFilter] = useState('')
+  const fileListRef = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
   /**
    * The diff a hunk or line action was applied to. Its toolbar stays hidden until the reloaded diff arrives:
@@ -87,13 +106,18 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   const focused = useMemo(() => status.find((s) => s.path === focusedPath), [status, focusedPath])
   const bothSides = Boolean(focused?.staged && focused?.unstaged)
   const identityReady = Boolean(identity?.name && identity?.email)
-  const stagedEntries = useMemo(() => status.filter((s) => s.staged), [status])
-  const changesEntries = useMemo(
-    () => status.filter((s) => s.unstaged || s.untracked),
-    [status]
-  )
-  const stageablePaths = useMemo(() => changesEntries.map((s) => s.path), [changesEntries])
-  const unstageablePaths = useMemo(() => stagedEntries.map((s) => s.path), [stagedEntries])
+  // A clean tree has no filter box, so a filter must not wait there for the next changes.
+  if (filter && status.length === 0) setFilter('')
+  const matches = useMemo(() => pathFilter(filter), [filter])
+  const filtering = matches !== null
+  /** The files the filter lets through. Every action below works on these only. */
+  const shown = useMemo(() => (matches ? status.filter((s) => matches(s.path)) : status), [status, matches])
+  const stagedShown = useMemo(() => shown.filter(isStaged), [shown])
+  const changesShown = useMemo(() => shown.filter(isChanged), [shown])
+  const stagedCount = useMemo(() => status.filter(isStaged).length, [status])
+  const changesCount = useMemo(() => status.filter(isChanged).length, [status])
+  const checkedCount = useMemo(() => status.filter((s) => checked.has(s.path)).length, [status, checked])
+  const checkedShownCount = useMemo(() => shown.filter((s) => checked.has(s.path)).length, [shown, checked])
 
   const loadStashes = useCallback(async (): Promise<void> => {
     try {
@@ -119,13 +143,16 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     }
   }, [repoPath, status.length])
 
-  const run = async (fn: () => Promise<void>): Promise<void> => {
+  /** `action` names what is done, so that its error goes when the same action succeeds later. */
+  const run = async (fn: () => Promise<void>, action?: string): Promise<void> => {
+    const source = action ? errorSource(action, repoPath) : undefined
     setBusy(true)
     onError(null)
     try {
       await fn()
+      if (source) onError(null, source)
     } catch (err) {
-      onError(toErrorMessage(err))
+      onError(toErrorMessage(err), source)
     } finally {
       // Refresh after failures too: a failed step (a push after a successful commit, a stash pop
       // with conflicts) can still have changed the repository.
@@ -174,7 +201,89 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
 
   const clearChecked = useCallback((): void => setChecked(NONE_CHECKED), [])
 
-  const targets = useMemo(() => [...checked], [checked])
+  /**
+   * Stage, unstage or discard whole files. `uncheck` are the checks to clear afterwards. When the focused
+   * file leaves its list, the next one there takes the focus, so a list can be worked through.
+   */
+  const applyToFiles = async (action: FileAction, paths: string[], uncheck: string[]): Promise<void> => {
+    if (busy || paths.length === 0) return
+    if (action === 'discard' && !(await confirm(confirmDiscard(paths)))) return
+    const side = actionSide(action)
+    const next =
+      diffSide === side
+        ? focusAfterAction(side === 'staged' ? stagedShown : changesShown, focusedPath, paths)
+        : null
+    if (next) setFocusedStatusPath(next)
+    await run(async () => {
+      try {
+        await window.gitManager.git[action](repoPath, paths)
+      } catch (err) {
+        if (next) setFocusedStatusPath((current) => (current === next ? focusedPath : current))
+        throw err
+      }
+      setGroupChecked(uncheck, false)
+    }, action)
+  }
+
+  // The rows are memoized, so their callback stays the same.
+  const applyRef = useLatestRef(applyToFiles)
+  const onFileAction = useCallback(
+    (action: FileAction, path: string): void => void applyRef.current(action, [path], [path]),
+    [applyRef]
+  )
+
+  /** From the filter box to the list, on a file the filter shows. */
+  const focusFileList = (): void => {
+    const visible = diffSide === 'staged' ? stagedShown : changesShown
+    const first = stagedShown[0] ?? changesShown[0]
+    if (first && !visible.some((s) => s.path === focusedPath)) {
+      setFocusedStatusPath(first.path)
+      setDiffSide(stagedShown.length > 0 ? 'staged' : 'unstaged')
+    }
+    fileListRef.current?.focus()
+  }
+
+  const actionButton = (action: FileAction, icon: React.ReactNode): React.JSX.Element => {
+    const scope = actionScope(action, shown, checked, { path: focusedPath, side: diffSide })
+    const { text, hint, title } = actionLabel(action, scope)
+    return (
+      <Button
+        icon={icon}
+        hint={hint}
+        title={title}
+        data-file-action={action}
+        disabled={busy || scope.paths.length === 0}
+        onClick={() =>
+          void applyToFiles(action, scope.paths, scope.source === 'checked' ? shown.map((s) => s.path) : scope.paths)
+        }
+      >
+        {text}
+      </Button>
+    )
+  }
+
+  const bulkButton = (action: 'stage' | 'unstage', icon: React.ReactNode): React.JSX.Element => {
+    const entries = action === 'stage' ? changesShown : stagedShown
+    const { text, hint, title } = bulkLabel(action, entries.length, filtering)
+    return (
+      <Button
+        icon={icon}
+        hint={hint}
+        title={title}
+        data-file-action={`${action}-all`}
+        disabled={busy || entries.length === 0}
+        onClick={() =>
+          void applyToFiles(
+            action,
+            entries.map((s) => s.path),
+            shown.map((s) => s.path)
+          )
+        }
+      >
+        {text}
+      </Button>
+    )
+  }
 
   const identityBar = (
     <div className="identity-bar">
@@ -236,7 +345,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
         <IconButton
           label={stashActionLabel}
           disabled={busy || status.length === 0 || !canAmend}
-          onClick={() => void run(() => window.gitManager.git.stash(repoPath))}
+          onClick={() => void run(() => window.gitManager.git.stash(repoPath), 'stash')}
         >
           <Archive size={16} strokeWidth={1.75} />
         </IconButton>
@@ -258,7 +367,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       disabled={busy}
                       hint="Apply stash (keep entry)"
                       title="Apply stash (keep entry)"
-                      onClick={() => void run(() => window.gitManager.git.stashApply(repoPath, s.reflogSelector, s.sha))}
+                      onClick={() => void run(() => window.gitManager.git.stashApply(repoPath, s.reflogSelector, s.sha), 'stash-apply')}
                     >
                       Apply
                     </Button>
@@ -267,7 +376,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       disabled={busy}
                       hint="Pop stash (apply and drop)"
                       title="Pop stash (apply and drop)"
-                      onClick={() => void run(() => window.gitManager.git.stashPop(repoPath, s.reflogSelector, s.sha))}
+                      onClick={() => void run(() => window.gitManager.git.stashPop(repoPath, s.reflogSelector, s.sha), 'stash-pop')}
                     >
                       Pop
                     </Button>
@@ -332,114 +441,56 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
             <label className="row-inline changes-select-all">
               <input
                 type="checkbox"
-                checked={status.length > 0 && status.every((s) => checked.has(s.path))}
-                disabled={busy || status.length === 0}
+                checked={shown.length > 0 && checkedShownCount === shown.length}
+                disabled={busy || shown.length === 0}
                 onChange={(e) => {
-                  setChecked(e.target.checked ? new Set(status.map((s) => s.path)) : NONE_CHECKED)
+                  setGroupChecked(
+                    shown.map((s) => s.path),
+                    e.target.checked
+                  )
                 }}
-                title="Select all files"
+                title={filtering ? 'Select all shown files' : 'Select all files'}
               />
               <span>Files</span>
             </label>
           </div>
           <span className="muted text-sm changes-files-meta">
-            {status.length} file{status.length === 1 ? '' : 's'}
+            {shownCount(shown.length, status.length, filtering)} file{status.length === 1 ? '' : 's'}
             {status.length > 0 && (
               <>
                 {' · '}
-                <span className="changes-count-staged">{stagedEntries.length}</span> staged
+                <span className="changes-count-staged">{shownCount(stagedShown.length, stagedCount, filtering)}</span> staged
                 {' · '}
-                <span className="changes-count-unstaged">{changesEntries.length}</span> unstaged
+                <span className="changes-count-unstaged">
+                  {shownCount(changesShown.length, changesCount, filtering)}
+                </span>{' '}
+                unstaged
               </>
             )}
-            {checked.size > 0 ? ` · ${checked.size} selected` : ''}
+            {checkedCount > 0 ? ` · ${checkedCount} checked` : ''}
+            {checkedCount > checkedShownCount ? ` (${checkedCount - checkedShownCount} hidden)` : ''}
           </span>
           <LongRunningNotice busy={busy && !remoteOp} repoPath={repoPath} />
           {operationBar}
           <div className="changes-actions">
-            <Button
-              icon={<Plus size={16} strokeWidth={1.75} />}
-              hint="Stage selected files"
-              title="Stage selected files"
-              disabled={busy || !targets.length}
-              onClick={() =>
-                void run(async () => {
-                  await window.gitManager.git.stage(repoPath, targets)
-                  setChecked(NONE_CHECKED)
-                })
-              }
-            >
-              Stage
-            </Button>
-            <Button
-              icon={<ListPlus size={16} strokeWidth={1.75} />}
-              hint="Stage every unstaged and untracked file"
-              title="Stage every unstaged and untracked file"
-              disabled={busy || !stageablePaths.length}
-              onClick={() => {
-                const paths = stageablePaths
-                void run(async () => {
-                  await window.gitManager.git.stage(repoPath, paths)
-                  setChecked(NONE_CHECKED)
-                })
-              }}
-            >
-              Stage all
-            </Button>
-            <Button
-              icon={<Minus size={16} strokeWidth={1.75} />}
-              hint="Unstage selected files"
-              title="Unstage selected files"
-              disabled={busy || !targets.length}
-              onClick={() =>
-                void run(async () => {
-                  await window.gitManager.git.unstage(repoPath, targets)
-                  setChecked(NONE_CHECKED)
-                })
-              }
-            >
-              Unstage
-            </Button>
-            <Button
-              icon={<ListMinus size={16} strokeWidth={1.75} />}
-              hint="Unstage every staged file"
-              title="Unstage every staged file"
-              disabled={busy || !unstageablePaths.length}
-              onClick={() => {
-                const paths = unstageablePaths
-                void run(async () => {
-                  await window.gitManager.git.unstage(repoPath, paths)
-                  setChecked(NONE_CHECKED)
-                })
-              }}
-            >
-              Unstage all
-            </Button>
-            <Button
-              icon={<Trash2 size={16} strokeWidth={1.75} />}
-              hint="Discard local changes for selected files"
-              title="Discard local changes for selected files"
-              disabled={busy || !targets.length}
-              onClick={() => {
-                const paths = targets
-                void confirm(CONFIRM_DISCARD).then((ok) => {
-                  if (!ok) return
-                  void run(async () => {
-                    await window.gitManager.git.discard(repoPath, paths)
-                    setChecked(NONE_CHECKED)
-                  })
-                })
-              }}
-            >
-              Discard
-            </Button>
+            {actionButton('stage', <Plus size={16} strokeWidth={1.75} />)}
+            {bulkButton('stage', <ListPlus size={16} strokeWidth={1.75} />)}
+            {actionButton('unstage', <Minus size={16} strokeWidth={1.75} />)}
+            {bulkButton('unstage', <ListMinus size={16} strokeWidth={1.75} />)}
+            {actionButton('discard', <Trash2 size={16} strokeWidth={1.75} />)}
           </div>
+          <ChangesFilterBox value={filter} onChange={setFilter} onLeave={focusFileList} />
         </div>
         <ChangesFileList
-          stagedEntries={stagedEntries}
-          changesEntries={changesEntries}
+          listRef={fileListRef}
+          stagedEntries={stagedShown}
+          changesEntries={changesShown}
+          stagedTotal={stagedCount}
+          changesTotal={changesCount}
+          filtering={filtering}
           checked={checked}
           busy={busy}
+          onFileAction={onFileAction}
           onToggleChecked={toggleChecked}
           onSetGroupChecked={setGroupChecked}
         />
@@ -449,11 +500,11 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
           key={repoPath}
           repoPath={repoPath}
           busy={busy}
-          canAmend={canAmend}
+          headSha={headSha}
           identityReady={identityReady}
           identityBar={identityBar}
-          stagedCount={stagedEntries.length}
-          changesCount={changesEntries.length}
+          stagedCount={stagedCount}
+          changesCount={changesCount}
           mergeInProgress={mergeInProgress}
           run={run}
           onCommitted={clearChecked}
@@ -487,7 +538,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
           )}
           <div className="diff-toolbar-end">
             <SyntaxHighlightToggle />
-            <DiffViewSwitch />
+            <DiffViewSwitch navigation={diffNavigation} />
           </div>
         </div>
         <div className={`diff-editor-slot${diffLoading && diff ? ' is-stale' : ''}`}>
@@ -497,6 +548,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
               editorKey={`${diff.path}:${diffSide}`}
               sideBySide={diffView === 'side-by-side'}
               syntaxHighlighting={syntaxHighlighting}
+              navigation={diffNavigation}
               hunkActions={
                 busy || diffLoading || awaitingReload || focused?.conflicted
                   ? undefined

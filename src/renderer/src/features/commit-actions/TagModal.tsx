@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type React from 'react'
 import type { Commit } from '@shared/ipc'
 import { Banner, Button, Field, Input, Modal, Textarea } from '../../components/ui'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 
 interface Props {
@@ -18,7 +19,7 @@ export function TagModal({ commit, onClose, onCreate }: Props): React.JSX.Elemen
   const trimmed = name.trim()
 
   const submit = (): void => {
-    if (!trimmed) return
+    if (busy || !trimmed) return
     void run(async () => {
       await onCreate(trimmed, message)
       onClose()
@@ -29,6 +30,7 @@ export function TagModal({ commit, onClose, onCreate }: Props): React.JSX.Elemen
     <Modal
       title="New tag"
       onClose={onClose}
+      onDialogKeyDown={submitOnEnter(submit)}
       footer={
         <div className="modal-actions">
           <Button onClick={onClose} disabled={busy}>
@@ -51,9 +53,6 @@ export function TagModal({ commit, onClose, onCreate }: Props): React.JSX.Elemen
           onChange={(e) => setName(e.target.value)}
           placeholder="v1.2.0"
           autoFocus
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') submit()
-          }}
         />
       </Field>
       <Field label="Message (optional: makes an annotated tag)">

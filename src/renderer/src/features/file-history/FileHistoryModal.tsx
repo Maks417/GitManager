@@ -5,6 +5,7 @@ import { Banner, Button, FileStatusDot, Modal } from '../../components/ui'
 import { toErrorMessage } from '../../lib/errors'
 import { formatRelativeDate } from '../../lib/format'
 import { nextListIndex } from '../../logic/list-nav'
+import { createDiffNavigation } from '../../logic/diff-navigation'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { FileDiffViewer } from '../diff/FileDiffViewer'
@@ -30,6 +31,7 @@ const optionId = (index: number): string => `file-history-${index}`
 /** Every commit that changed a file, across renames, with the file's diff in the selected one. */
 export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onBlame }: Props): React.JSX.Element {
   const { diffView, syntaxHighlighting } = useLayoutPrefsState()
+  const [diffNavigation] = useState(createDiffNavigation)
   const [entries, setEntries] = useState<FileHistoryEntry[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -184,7 +186,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
             )}
             <div className="diff-toolbar-end">
               <SyntaxHighlightToggle />
-              <DiffViewSwitch />
+              <DiffViewSwitch navigation={diffNavigation} />
             </div>
           </div>
           <div className="diff-editor-slot">
@@ -194,6 +196,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
                 editorKey={`file-history:${entrySha}`}
                 sideBySide={diffView === 'side-by-side'}
                 syntaxHighlighting={syntaxHighlighting}
+                navigation={diffNavigation}
               />
             ) : (
               <div className="empty-state muted">{entry ? 'Loading diff…' : ''}</div>

@@ -1,18 +1,20 @@
 import type React from 'react'
-import { Download, ExternalLink, FolderPlus, Link, Plus } from 'lucide-react'
+import { Download, ExternalLink, FolderPlus, Link, Plus, RefreshCw } from 'lucide-react'
+import { GIT_STILL_MISSING } from '../lib/copy'
 import { GIT_DOWNLOAD_URL } from '../lib/git-install'
-import { Banner, Button } from '../components/ui'
-import { useAppStatus } from '../state/AppStatusProvider'
+import { Button } from '../components/ui'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
 import { useSession } from '../state/RepoSessionProvider'
+import { ErrorQueue } from './ErrorQueue'
 import { StickyNotices } from './StickyNotices'
+import { useGitCheck } from './useGitCheck'
 
 export function WelcomeScreen(): React.JSX.Element {
-  const { error } = useAppStatus()
   const { gitMissing } = useSession()
   const { addRepo, openClone, openNewRepo } = useGitActions()
   const { openDialog } = useDialogActions()
+  const { checking, stillMissing, check } = useGitCheck()
 
   const openGitDownload = (): void => {
     void window.gitManager.shell.openExternal(GIT_DOWNLOAD_URL)
@@ -21,14 +23,14 @@ export function WelcomeScreen(): React.JSX.Element {
   return (
     <div className="welcome">
       <StickyNotices />
-      {error && <Banner>{error}</Banner>}
+      <ErrorQueue />
       <div className="welcome-card">
         <h1 className="welcome-brand">Git Manager</h1>
         <p className="welcome-kicker">History-first Git for the desktop</p>
         {gitMissing ? (
           <p className="muted welcome-hint">
-            Git Manager needs the Git command-line tools on this computer. Install Git, restart the
-            app, then add or clone a repository.
+            Git Manager needs the Git command-line tools on this computer. Install Git, check
+            again, then add or clone a repository.
           </p>
         ) : (
           <p className="muted welcome-hint">
@@ -39,15 +41,28 @@ export function WelcomeScreen(): React.JSX.Element {
         )}
         <div className="welcome-actions">
           {gitMissing ? (
-            <Button
-              variant="primary"
-              icon={<ExternalLink size={16} strokeWidth={1.75} />}
-              hint="Open the official Git download page"
-              title="Open the official Git download page"
-              onClick={openGitDownload}
-            >
-              Install Git
-            </Button>
+            <>
+              <Button
+                variant="primary"
+                icon={<ExternalLink size={16} strokeWidth={1.75} />}
+                hint="Open the official Git download page"
+                title="Open the official Git download page"
+                onClick={openGitDownload}
+              >
+                Install Git
+              </Button>
+              <Button
+                className="git-check-btn"
+                icon={<RefreshCw size={16} strokeWidth={1.75} />}
+                hint="Look for Git again after installing it"
+                title="Look for Git again after installing it"
+                aria-disabled={checking}
+                onClick={check}
+              >
+                {checking ? 'Checking…' : 'Check again'}
+              </Button>
+              <p className="git-check-status" role="status">{stillMissing ? GIT_STILL_MISSING : ''}</p>
+            </>
           ) : null}
           <Button
             variant={gitMissing ? 'default' : 'primary'}

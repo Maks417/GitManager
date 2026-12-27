@@ -2,6 +2,9 @@ import type { RepoCommandSetting } from '@shared/ipc'
 import type { ConfirmRequest } from '../logic/confirm-queue'
 import { describeRepoSettings } from '../logic/repo-settings'
 
+/** Ends the question before an operation that saves the commit it moves away from (`saveCommitRecovery`). */
+export const RECOVERY_NOTE = 'You can bring the previous state back from Repository → Recovery.'
+
 export const CONFIRM_ABORT_REBASE: ConfirmRequest = {
   title: 'Abort rebase',
   message: 'Abort the in-progress rebase? The branch returns to where it was before the rebase started.',
@@ -17,13 +20,12 @@ export const CONFIRM_ABORT_MERGE: ConfirmRequest = {
   danger: true
 }
 
-export const CONFIRM_DISCARD: ConfirmRequest = {
+export const confirmDiscard = (paths: readonly string[]): ConfirmRequest => ({
   title: 'Discard changes',
-  message:
-    'Discard changes in the selected files?\n\nModified files go back to their staged or committed version. A tracked-file backup is saved in Repository → Recovery. Untracked files are moved to the Trash.',
+  message: `Discard changes in ${paths.length === 1 ? paths[0] : `${paths.length} files`}?\n\nModified files go back to their staged or committed version. A tracked-file backup is saved in Repository → Recovery. Untracked files are moved to the Trash.`,
   confirmLabel: 'Discard',
   danger: true
-}
+})
 
 export const confirmDiscardPart = (what: 'hunk' | 'lines', path: string): ConfirmRequest => ({
   title: what === 'hunk' ? 'Discard hunk' : 'Discard lines',
@@ -79,7 +81,7 @@ export const choosePullOrForcePush = (branch: string): ConfirmRequest => ({
 /** After a diverged pull: confirm merges, the alternative rebases. */
 export const chooseMergeOrRebase = (branch: string, upstream: string): ConfirmRequest => ({
   title: 'Branches have diverged',
-  message: `${branch} and ${upstream} each have commits the other doesn't.\n\nMerge ${upstream} into ${branch}, or rebase ${branch} onto it to keep the history linear. Push afterwards to publish the result.`,
+  message: `${branch} and ${upstream} each have commits the other doesn't.\n\nMerge ${upstream} into ${branch}, or rebase ${branch} onto it to keep the history linear. Push afterwards to publish the result. Before a rebase, a backup is saved. ${RECOVERY_NOTE}`,
   confirmLabel: 'Merge',
   alternative: { label: 'Rebase' }
 })
@@ -92,13 +94,13 @@ export const confirmMerge = (ref: string): ConfirmRequest => ({
 
 export const confirmRebase = (ref: string): ConfirmRequest => ({
   title: 'Rebase',
-  message: `Rebase the current branch onto ${ref}?`,
+  message: `Rebase the current branch onto ${ref}? ${RECOVERY_NOTE}`,
   confirmLabel: 'Rebase'
 })
 
 export const confirmDeleteBranch = (name: string): ConfirmRequest => ({
   title: 'Delete branch',
-  message: `Delete branch "${name}"?`,
+  message: `Delete branch "${name}"? ${RECOVERY_NOTE}`,
   confirmLabel: 'Delete',
   danger: true
 })
@@ -129,7 +131,7 @@ export const confirmForceRemoveWorktree = (path: string): ConfirmRequest => ({
 
 export const confirmForceDeleteBranch = (name: string, reason: string): ConfirmRequest => ({
   title: 'Force delete branch',
-  message: `${reason}\n\nForce delete branch "${name}"? Commits that exist only on this branch will no longer be on any branch.`,
+  message: `${reason}\n\nForce delete branch "${name}"? Commits that exist only on this branch will no longer be on any branch. ${RECOVERY_NOTE}`,
   confirmLabel: 'Force delete',
   danger: true
 })
@@ -184,7 +186,10 @@ export const branchNotOnCurrentBranch = (branch: string): string =>
   `The tip of ${branch} is not in the current branch's history, so only ${branch} is shown.`
 
 export const GIT_MISSING_MESSAGE =
-  'Git was not found on this computer. Install Git from https://git-scm.com/downloads, then restart Git Manager.'
+  'Git was not found on this computer. Install Git from https://git-scm.com/downloads, then try again.'
+
+/** Under "Check again", when another look did not find Git either. */
+export const GIT_STILL_MISSING = 'Git is still not found. Finish installing it, then check again.'
 
 export const CLONE_URL_SESSION_KEY = 'gm.cloneUrl'
 

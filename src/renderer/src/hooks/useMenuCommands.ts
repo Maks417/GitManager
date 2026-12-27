@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent } from 'react'
 import { MenuChannels, type MenuChannel } from '@shared/ipc'
 import { canRunMenuCommand } from '../logic/menu-command-guard'
 import { openModals } from '../logic/modal-stack'
+import { focusChangesFilter } from '../features/changes/ChangesFilterBox'
 import { focusBranchFilter } from '../shell/BranchFilterBox'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
@@ -35,7 +36,10 @@ export function useMenuCommands(): void {
       [MenuChannels.createBranch]: () => openDialog('createBranch'),
       [MenuChannels.merge]: () => openDialog('mergePick'),
       [MenuChannels.rebase]: () => openDialog('rebasePick'),
-      [MenuChannels.focusSearch]: () => searchInputRef.current?.focus(),
+      [MenuChannels.focusSearch]: () => {
+        // The Changes view has its own filter; with nothing to filter, the history search takes focus.
+        if (!focusChangesFilter()) searchInputRef.current?.focus()
+      },
       [MenuChannels.fetch]: () => void runSync('fetch'),
       [MenuChannels.pull]: () => void runSync('pull'),
       [MenuChannels.push]: () => void runSync('push'),

@@ -155,7 +155,12 @@ const api = {
   app: {
     getInfo: () => ipcRenderer.invoke(IpcChannels.app.getInfo),
     reloadWindow: () => ipcRenderer.invoke(IpcChannels.app.reloadWindow),
-    reportError: (report: unknown) => ipcRenderer.send(IpcChannels.app.reportError, report)
+    reportError: (report: unknown) => ipcRenderer.send(IpcChannels.app.reportError, report),
+    onDiagnosticsCopied: (callback: () => void) => {
+      const listener = (): void => callback()
+      ipcRenderer.on(IpcChannels.app.onDiagnosticsCopied, listener)
+      return () => ipcRenderer.removeListener(IpcChannels.app.onDiagnosticsCopied, listener)
+    }
   },
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.shell.openExternal, url),

@@ -42,17 +42,23 @@ export async function runWithBusy<T>(
   fn: () => Promise<T>,
   opts: {
     setBusy?: (busy: boolean) => void
-    setError: (msg: string | null) => void
-    /** When false, an earlier error stays shown unless this action fails too (default true). */
+    setError: (msg: string | null, source?: string) => void
+    /** When false, this action counts as background work and its start clears nothing (default true). */
     clearError?: boolean
+    /** Names the action (see logic/error-queue): its error goes once the same action succeeds. */
+    source?: string
+    /** Whether the result is a success that ends an earlier error of `source` (default: any result). */
+    succeeded?: (result: T) => boolean
   }
 ): Promise<T | undefined> {
   opts.setBusy?.(true)
   if (opts.clearError !== false) opts.setError(null)
   try {
-    return await fn()
+    const result = await fn()
+    if (opts.source && (opts.succeeded?.(result) ?? true)) opts.setError(null, opts.source)
+    return result
   } catch (err) {
-    opts.setError(toErrorMessage(err))
+    opts.setError(toErrorMessage(err), opts.source)
     return undefined
   } finally {
     opts.setBusy?.(false)

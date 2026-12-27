@@ -6,6 +6,7 @@ import { useAsyncAction } from '../../lib/useAsyncAction'
 import { toErrorMessage } from '../../lib/errors'
 import { omittedFilesNote } from '../../lib/copy'
 import { nextListIndex } from '../../logic/list-nav'
+import { createDiffNavigation } from '../../logic/diff-navigation'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { FileDiffViewer } from '../diff/FileDiffViewer'
@@ -24,6 +25,7 @@ export function CompareModal({ repoPath, refs, initialBase, initialTarget, snaps
   const [base, setBase] = useState(initialBase ?? (refs.includes('main') ? 'main' : refs[0] ?? 'HEAD'))
   const [target, setTarget] = useState(initialTarget ?? 'HEAD')
   const [mergeBase, setMergeBase] = useState(!snapshots)
+  const [diffNavigation] = useState(createDiffNavigation)
   const [comparison, setComparison] = useState<Comparison | null>(null)
   const [selected, setSelected] = useState(0)
   const [diff, setDiff] = useState<{ key: string; result: DiffResult } | null>(null)
@@ -89,9 +91,9 @@ export function CompareModal({ repoPath, refs, initialBase, initialTarget, snaps
           {(!comparison || comparison.files.length === 0) && <li role="presentation" className="muted">{!comparison ? 'Choose references and compare.' : 'No file differences.'}</li>}
         </ul>
         <div className="diff-host">
-          <div className="diff-toolbar"><span className="cell-ellipsis muted">{file?.path}</span><div className="diff-toolbar-end"><SyntaxHighlightToggle /><DiffViewSwitch /></div></div>
+          <div className="diff-toolbar"><span className="cell-ellipsis muted">{file?.path}</span><div className="diff-toolbar-end"><SyntaxHighlightToggle /><DiffViewSwitch navigation={diffNavigation} /></div></div>
           <div className="diff-editor-slot">
-            {diffError?.key === diffKey ? <Banner>{diffError.message}</Banner> : diff?.key === diffKey ? <FileDiffViewer diff={diff.result} editorKey={`compare:${diffKey}`} sideBySide={diffView === 'side-by-side'} syntaxHighlighting={syntaxHighlighting} /> : <div className="empty-state muted">{file ? 'Loading diff…' : ''}</div>}
+            {diffError?.key === diffKey ? <Banner>{diffError.message}</Banner> : diff?.key === diffKey ? <FileDiffViewer diff={diff.result} editorKey={`compare:${diffKey}`} sideBySide={diffView === 'side-by-side'} syntaxHighlighting={syntaxHighlighting} navigation={diffNavigation} /> : <div className="empty-state muted">{file ? 'Loading diff…' : ''}</div>}
           </div>
         </div>
       </div>

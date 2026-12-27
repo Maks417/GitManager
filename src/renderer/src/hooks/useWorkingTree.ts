@@ -9,6 +9,7 @@ import type {
 } from '@shared/ipc'
 import { isSha } from '@shared/sha'
 import { toErrorMessage } from '../lib/errors'
+import { viewErrorSource } from '../logic/error-queue'
 import { statusChangeTouches, workingTreeDiffDelayMs } from '../logic/working-tree-diff-refresh'
 import { defaultSideFor, type DiffSide, type Selection, type StatusChange, type ViewMode } from './selection'
 import { useLatestRef } from './useLatestRef'
@@ -84,7 +85,7 @@ type UseWorkingTreeArgs = Omit<ReturnType<typeof useWorkingTreeState>, 'diff' | 
   statusChange: StatusChange
   commits: Commit[]
   headSha: string | null
-  setError: (msg: string | null) => void
+  setError: (msg: string | null, source?: string) => void
 }
 
 /**
@@ -174,6 +175,7 @@ export function useWorkingTree({
           if (cancelled) return
           setDetail(d)
           setSelectedFile(d.files[0] || null)
+          setError(null, viewErrorSource('commit', repoPath, sha))
         } catch (err) {
           if (cancelled) return
           const message = toErrorMessage(err)
@@ -184,7 +186,7 @@ export function useWorkingTree({
           if (/bad object|invalid commit|unknown revision|commit not found/i.test(message)) {
             return
           }
-          setError(message)
+          setError(message, viewErrorSource('commit', repoPath, sha))
         }
       })()
     }, DETAIL_DELAY_MS)
@@ -222,6 +224,7 @@ export function useWorkingTree({
       setDiffLoading(false)
       return
     }
+    const source = viewErrorSource('file-diff', repoPath, `${selectedSha}\0${selectedPath}`)
     let cancelled = false
     // The diff shown stays until the next one arrives; the pane dims it meanwhile.
     setDiffLoading(true)
@@ -238,11 +241,12 @@ export function useWorkingTree({
         if (cancelled) return
         diffShaRef.current = selectedSha
         setDiff(d)
+        setError(null, source)
       } catch (err) {
         if (cancelled) return
         // The diff kept on screen belongs to another file.
         setDiff(null)
-        setError(toErrorMessage(err))
+        setError(toErrorMessage(err), source)
       } finally {
         if (!cancelled) setDiffLoading(false)
       }
@@ -304,11 +308,12 @@ export function useWorkingTree({
         if (cancelled) return
         shownDiffKeyRef.current = key
         setDiff(d)
+        setError(null, viewErrorSource('work-diff', key))
       } catch (err) {
         if (cancelled) return
         // The diff kept on screen belongs to another file or side; it must not stay as if it were this one.
         if (shownDiffKeyRef.current !== key) setDiff(null)
-        setError(toErrorMessage(err))
+        setError(toErrorMessage(err), viewErrorSource('work-diff', key))
       } finally {
         if (!cancelled) setDiffLoading(false)
       }

@@ -1,6 +1,7 @@
 import type React from 'react'
+import { hintAttributes } from '../../logic/hint-attributes'
 
-interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> {
   label: string
   /** Focus/hover hint; defaults to `label`. */
   hint?: string
@@ -12,16 +13,13 @@ export function IconButton({
   className = '',
   type = 'button',
   children,
-  title,
   ...rest
 }: IconButtonProps): React.JSX.Element {
-  const hintText = hint ?? label
   return (
     <button
       type={type}
       aria-label={label}
-      title={title ?? label}
-      data-hint={hintText}
+      {...hintAttributes(hint ?? label, rest.disabled, label)}
       className={['icon-btn', 'has-hint', className].filter(Boolean).join(' ')}
       {...rest}
     >

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type React from 'react'
 import type { AddWorktreeRequest, BranchInfo, RemoteBranchInfo, Repository } from '@shared/ipc'
 import { Banner, Button, Field, Input, Modal, SegmentedControl, Select } from '../../components/ui'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { defaultWorktreeFolder } from '../../logic/worktree-paths'
 import type { WorktreeSource } from '../../logic/repo-dialogs'
@@ -62,6 +63,7 @@ export function CreateWorktreeModal({ repo, branches, remoteBranches, source, on
   const ready = Boolean(folder.trim()) && (mode === 'existing' ? Boolean(branch) : mode === 'new' ? Boolean(newName.trim()) : Boolean(commit))
 
   const submit = (): void => {
+    if (busy) return
     if (!ready) {
       setError(mode === 'new' ? 'Name the new branch.' : 'Pick a branch.')
       return
@@ -90,6 +92,7 @@ export function CreateWorktreeModal({ repo, branches, remoteBranches, source, on
     <Modal
       title="New worktree"
       onClose={onClose}
+      onDialogKeyDown={submitOnEnter(submit)}
       footer={
         <div className="modal-actions">
           <Button onClick={onClose} disabled={busy}>
@@ -147,9 +150,6 @@ export function CreateWorktreeModal({ repo, branches, remoteBranches, source, on
             onChange={(e) => setTypedFolder(e.target.value)}
             spellCheck={false}
             disabled={busy}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') submit()
-            }}
           />
           <Button
             disabled={busy}

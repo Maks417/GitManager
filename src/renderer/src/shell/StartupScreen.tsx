@@ -1,22 +1,35 @@
 import type React from 'react'
-import { Banner, Button } from '../components/ui'
+import { Button } from '../components/ui'
+import { GIT_STILL_MISSING } from '../lib/copy'
 import { GIT_DOWNLOAD_URL } from '../lib/git-install'
-import { useAppStatus } from '../state/AppStatusProvider'
 import { useSession, useSessionActions } from '../state/RepoSessionProvider'
+import { ErrorQueue } from './ErrorQueue'
+import { useGitCheck } from './useGitCheck'
 
 export function StartupScreen(): React.JSX.Element {
   const { startupStatus, gitMissing } = useSession()
   const { retryStartup } = useSessionActions()
-  const { error } = useAppStatus()
+  const { checking, stillMissing, check } = useGitCheck()
+  const failed = startupStatus === 'failed'
   return (
     <div className="empty-state" data-testid="startup-screen">
       <div>
-        {error && <Banner>{error}</Banner>}
-        <p role="status">{startupStatus === 'failed'
+        <ErrorQueue />
+        <p role="status">{failed
           ? 'Could not open your saved repositories.'
           : gitMissing ? 'Install Git to open your saved repositories.' : 'Opening repositories…'}</p>
-        {gitMissing && <Button onClick={() => void window.gitManager.shell.openExternal(GIT_DOWNLOAD_URL)}>Install Git</Button>}
-        {(startupStatus === 'failed' || gitMissing) && <Button onClick={retryStartup}>Retry</Button>}
+        <div className="startup-actions">
+          {gitMissing && <Button onClick={() => void window.gitManager.shell.openExternal(GIT_DOWNLOAD_URL)}>Install Git</Button>}
+          {failed && <Button onClick={retryStartup}>Retry</Button>}
+          {gitMissing && !failed && (
+            <Button className="git-check-btn" aria-disabled={checking} onClick={check}>
+              {checking ? 'Checking…' : 'Check again'}
+            </Button>
+          )}
+        </div>
+        {gitMissing && !failed && (
+          <p className="git-check-status" role="status">{stillMissing ? GIT_STILL_MISSING : ''}</p>
+        )}
       </div>
     </div>
   )

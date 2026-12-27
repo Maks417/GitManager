@@ -81,7 +81,7 @@ In dark, only the selected commit or file gets the ember wash. Where you are (th
 
 ### File status
 
-File lists (Changes and a commit's files) mark each file with an 8px dot, `FileStatusDot`, instead of Git's status letters. The status in words is the dot's tooltip and its screen-reader name; conflicts also keep their `conflict` pill.
+File lists (Changes and a commit's files) mark each file with a 14px badge, `FileStatusDot`, that holds Git's status letter on the status colour: `A` added, `M` modified, `T` type changed, `D` deleted, `R` renamed, `C` copied, `U` conflicted, `?` untracked. The letter uses `--text-inverse`, and the status in words is the badge's tooltip and its screen-reader name; conflicts also keep their `conflict` pill.
 
 | Token | Status | Dark | Light |
 |---|---|---|---|
@@ -91,10 +91,10 @@ File lists (Changes and a commit's files) mark each file with an 8px dot, `FileS
 | `--status-renamed` | Renamed, copied | `--info` | `--info` |
 | `--status-conflicted` | Conflicted | `--danger` | `--danger` |
 
-- Modified is amber, never ember: ember marks selected and checked rows, where an ember dot would disappear.
-- Each dot keeps at least 3:1 contrast against panel, hover, selected and checked rows in both themes. Light `--warning` does not, hence its own value.
+- Modified is amber, never ember: ember marks selected and checked rows, where an ember badge would disappear.
+- Each badge keeps at least 3:1 contrast against panel, hover, selected and checked rows in both themes. Light `--warning` does not, hence its own value.
 - In Changes a row shows the change of its own section: the index side under Staged, the work-tree side under Changes.
-- Windows contrast themes keep the dot colours (`forced-color-adjust: none`); forced colours would otherwise erase them.
+- Windows contrast themes keep the badge colours (`forced-color-adjust: none`); forced colours would otherwise erase them.
 
 ## Typography
 
@@ -128,7 +128,8 @@ Layout prefs remain: `--sidebar-width`, `--inspector-height`, `--detail-width`, 
 
 - **Label + leading icon** for primary actions (`Button` with `icon`).
 - **Icon-only** (`IconButton`) for dense chrome: sidebar toggle, new branch, branch Merge/Rebase/Del, inspector dock.
-- **Focus/hover hints:** every icon control sets `data-hint` (and `title` / `aria-label`). CSS `.has-hint` shows a tooltip on `:hover` and `:focus-visible` so keyboard users get the same affordance as pointer users. Use `.has-hint-above` when the control sits at the bottom edge of a clipped region (e.g. toolbar tabs). Use `.has-hint-leading` (or row-action scoped rules) when the control sits in an `overflow: auto` list so the hint does not force a scrollbar.
+- **Focus/hover hints:** every icon control sets `data-hint` and `aria-label` through [`hintAttributes`](../src/renderer/src/logic/hint-attributes.ts), which leaves the native `title` empty so two tooltips never show; a disabled control, where the CSS hint stays hidden, gets the text as `title`. CSS `.has-hint` shows a tooltip on `:hover` and `:focus-visible` so keyboard users get the same affordance as pointer users. Long hints wrap at 240px. Use `.has-hint-above` when the control sits at the bottom edge of a clipped region (e.g. toolbar tabs). Use `.has-hint-leading` (or row-action scoped rules) when the control sits in an `overflow: auto` list so the hint does not force a scrollbar.
+- **Enter in dialogs:** a confirmation that is not destructive opens on its primary button and Enter confirms it from anywhere but another button, a link or a multi-line field. A destructive one opens on Cancel and is confirmed only from its own button. In form dialogs Enter in a single-line field submits (`submitOnEnter`). The rules are in [`dialog-enter.ts`](../src/renderer/src/logic/dialog-enter.ts).
 
 ### Chrome inventory
 
@@ -157,6 +158,7 @@ Primitives in [`src/renderer/src/components/ui/`](../src/renderer/src/components
 | `Input` / `Select` / `Field` | Forms |
 | `Modal` | Backdrop + chrome |
 | `Banner` | Error / warning / info |
+| `ErrorText` | Error message in a `Banner`: a plain sentence for known Git errors, with Git's text behind **Details** |
 | `ErrorBoundary` | Message with Try again and Copy details in place of a pane, dialog or window that failed to render |
 | `Badge` / `RefPill` | Status and refs |
 | `FileStatusDot` | Git status of a file in a list ([File status](#file-status)) |

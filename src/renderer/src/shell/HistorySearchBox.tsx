@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type React from 'react'
-import { GitBranch, Search } from 'lucide-react'
+import { GitBranch, Search, X } from 'lucide-react'
+import { IconButton } from '../components/ui'
 import { branchQueryAt, suggestBranches, withBranchFilter } from '../logic/branch-suggest'
 import { useHistoryActions, useHistoryState } from '../state/HistoryProvider'
 import { useSession } from '../state/RepoSessionProvider'
@@ -18,10 +19,11 @@ interface BranchSuggestion {
 /**
  * The history search box. Its last word suggests matching branches: Enter turns the highlighted one
  * into a `branch:` filter, Alt+Enter jumps to its tip, and Enter without a highlight searches as typed.
+ * Escape closes the suggestions, then clears the search.
  */
 export function HistorySearchBox({ disabled }: { disabled: boolean }): React.JSX.Element {
-  const { search } = useHistoryState()
-  const { setSearch, submitSearch, revealCommit, searchInputRef } = useHistoryActions()
+  const { search, appliedSearch } = useHistoryState()
+  const { setSearch, submitSearch, clearSearch, revealCommit, searchInputRef } = useHistoryActions()
   const { branches, remoteBranches } = useSession()
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(-1)
@@ -40,6 +42,8 @@ export function HistorySearchBox({ disabled }: { disabled: boolean }): React.JSX
   )
   const expanded = open && suggestions.length > 0
   const active = expanded ? (suggestions[highlight] ?? null) : null
+
+  const clearable = Boolean(search || appliedSearch)
 
   const close = (): void => {
     setOpen(false)
@@ -74,9 +78,10 @@ export function HistorySearchBox({ disabled }: { disabled: boolean }): React.JSX
       e.preventDefault()
       if (e.altKey) jumpToTip(active)
       else showBranch(active)
-    } else if (e.key === 'Escape' && expanded) {
+    } else if (e.key === 'Escape' && (expanded || clearable)) {
       e.preventDefault()
       close()
+      if (!expanded) clearSearch()
     }
   }
 
@@ -116,6 +121,19 @@ export function HistorySearchBox({ disabled }: { disabled: boolean }): React.JSX
           autoComplete="off"
           spellCheck={false}
         />
+        {clearable && !disabled && (
+          <IconButton
+            label="Clear search"
+            className="search-clear"
+            onClick={() => {
+              close()
+              clearSearch()
+              searchInputRef.current?.focus()
+            }}
+          >
+            <X size={14} strokeWidth={1.75} />
+          </IconButton>
+        )}
         {expanded && (
           <div className="search-suggestions">
             <ul id={LISTBOX_ID} role="listbox" aria-label="Branches">

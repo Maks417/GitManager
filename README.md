@@ -156,18 +156,23 @@ The app remembers its last maximized/full-screen mode. On startup, it opens save
 | <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd> | Move between the sidebar, history or changes, the inspector, and the search box |
 | <kbd>F11</kbd> | Toggle full-screen mode (also in the View menu) |
 | <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>PageUp</kbd> / <kbd>PageDown</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Move through commits, changed files, repositories and branches |
-| <kbd>Enter</kbd> | Commit list: go to the commit's files. Sidebar: open the repository or check out the branch |
-| <kbd>Esc</kbd> | Commit files: back to the commit list. Menus and suggestions: close them |
+| <kbd>Enter</kbd> | Commit list: go to the commit's files. Changes: stage or unstage the file. Sidebar: open the repository or check out the branch |
+| <kbd>Esc</kbd> | Commit files: back to the commit list. Menus and suggestions: close them. History search and filter boxes: clear them |
 | <kbd>Space</kbd> | Changes: check or uncheck the file |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Changes: discard the file's unstaged changes, after a confirmation |
+| <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Diff: go to the next / previous change (<kbd>Option</kbd> on macOS) |
+| <kbd>F7</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd> | Merge editor: go to the next / previous conflict |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Merge editor: save and stage the result (<kbd>⌘</kbd>+<kbd>S</kbd> on macOS) |
 | <kbd>Tab</kbd> | Leave a read-only diff |
 | Arrow keys on a divider or column edge | Resize it (<kbd>Shift</kbd>: bigger steps; <kbd>Home</kbd> / <kbd>End</kbd>: smallest / largest) |
 
-Menu shortcuts use <kbd>Ctrl</kbd> on Windows and <kbd>⌘</kbd> on macOS:
+Shortcuts use <kbd>Ctrl</kbd> on Windows and <kbd>⌘</kbd> on macOS:
 
 | Shortcut | Does |
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>Ctrl</kbd>+<kbd>2</kbd> | Show History / Changes |
-| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Focus the history search |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Commit, from the commit message box |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Focus the history search; in Changes, the file filter |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> | Show or hide the sidebar |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Filter branches |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Dock the inspector at the bottom or on the right |
@@ -178,7 +183,7 @@ Menu shortcuts use <kbd>Ctrl</kbd> on Windows and <kbd>⌘</kbd> on macOS:
 
 Git Manager keeps a log of errors, failed or slow Git commands and crashes. For a bug report:
 
-- **Help → Copy Diagnostics** copies the app, system and Git versions with the last 200 log lines, ready to paste. Your home folder is written as `~` there.
+- **Help → Copy Diagnostics** copies the app, system and Git versions with the last 200 log lines, ready to paste. Your home folder is written as `~` there. "Diagnostics copied" confirms it.
 - **Help → Open Logs Folder** opens the folder with the full log, `git-manager.log`, and up to two older files.
 
 The app sends no telemetry: the log stays on your computer unless you share it. Commit messages, passwords in addresses and the usual kinds of access tokens are left out. Repository paths, branch and file names and remote addresses are not, so read it through before posting it.

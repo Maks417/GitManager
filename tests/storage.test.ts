@@ -69,6 +69,12 @@ describe('preferences schema', () => {
     expect(AppPreferencesSchema.parse({ syntaxHighlighting: false }).syntaxHighlighting).toBe(false)
   })
 
+  it('opens the local branches unless they were closed', () => {
+    expect(AppPreferencesSchema.parse({}).branchesExpanded).toBe(true)
+    expect(AppPreferencesSchema.parse({ branchesExpanded: false }).branchesExpanded).toBe(false)
+    expect(AppPreferencesSchema.parse({}).remoteBranchesExpanded).toBe(false)
+  })
+
   it('lays out the merge editor in columns unless stacked was chosen', () => {
     expect(AppPreferencesSchema.parse({}).mergeEditorLayout).toBe('columns')
     expect(AppPreferencesSchema.parse({ mergeEditorLayout: 'rows' }).mergeEditorLayout).toBe('columns')

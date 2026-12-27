@@ -208,6 +208,8 @@ export interface GitManagerApi {
     reloadWindow: () => Promise<void>
     /** Write an error to the log file. One way: nothing comes back, and too many are dropped. */
     reportError: (report: RendererErrorReport) => void
+    /** Help → Copy Diagnostics has put the text on the clipboard. */
+    onDiagnosticsCopied: (callback: () => void) => () => void
   }
   shell: {
     openExternal: (url: string) => Promise<void>

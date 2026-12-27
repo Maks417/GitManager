@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StatusEntry } from '../src/shared/ipc'
-import { fileStatusLabel, statusKindFor } from '../src/renderer/src/logic/file-status'
+import { fileStatusLabel, fileStatusLetter, statusKindFor } from '../src/renderer/src/logic/file-status'
 
 /** A tracked file's entry from its porcelain `XY` pair, e.g. `.M` or `AM`. */
 function tracked(xy: string): StatusEntry {
@@ -51,4 +51,9 @@ describe('fileStatusLabel', () => {
     expect(fileStatusLabel('typechange')).toBe('Type changed')
     expect(fileStatusLabel('unmerged')).toBe('Conflicted')
   })
+})
+
+it('fileStatusLetter uses the letters Git does', () => {
+  const kinds = ['added', 'modified', 'deleted', 'renamed', 'copied', 'typechange', 'unmerged', 'untracked'] as const
+  expect(kinds.map(fileStatusLetter).join('')).toBe('AMDRCTU?')
 })

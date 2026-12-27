@@ -558,7 +558,8 @@ export const AppPreferencesSchema = z.object({
   mergeEditorLayout: z.enum(['columns', 'stacked']).default('columns').catch('columns'),
   historyFilter: z.enum(['all', 'current']).default('all').catch('all'),
   sidebarCollapsed: z.boolean().default(false).catch(false),
-  branchesExpanded: z.boolean().default(false).catch(false),
+  /** The sidebar's local branches; open until the user closes them. */
+  branchesExpanded: z.boolean().default(true).catch(true),
   remoteBranchesExpanded: z.boolean().default(false).catch(false),
   worktreesExpanded: z.boolean().default(false).catch(false),
   sidebarWidth: sizePref(140, 480, LAYOUT_DEFAULTS.sidebarWidth),
@@ -686,7 +687,9 @@ export const RemoteOpResultSchema = z.object({
   /** For `rejected` and `diverged`: the branch. */
   branch: z.string().optional(),
   /** For `diverged`: its upstream, as a full ref name (refs/remotes/origin/main). */
-  upstream: z.string().optional()
+  upstream: z.string().optional(),
+  /** For `done`: set when there was nothing to fetch, pull or push. */
+  upToDate: z.literal(true).optional()
 })
 export type RemoteOpResult = z.infer<typeof RemoteOpResultSchema>
 

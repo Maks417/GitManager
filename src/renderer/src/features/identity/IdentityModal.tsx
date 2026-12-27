@@ -3,6 +3,7 @@ import type React from 'react'
 import type { GitIdentity } from '@shared/ipc'
 import { Banner, Button, Field, Input, Modal } from '../../components/ui'
 import { toErrorMessage } from '../../lib/errors'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 
 interface Props {
@@ -43,7 +44,10 @@ export function IdentityModal({ repoPath, onClose, onSaved }: Props): React.JSX.
     }
   }, [repoPath, setError])
 
+  const canSave = !busy && !loading && Boolean(name.trim() && email.trim())
+
   const save = (): void => {
+    if (!canSave) return
     void run(async () => {
       const next = await window.gitManager.git.setIdentity({
         repoPath,
@@ -60,6 +64,7 @@ export function IdentityModal({ repoPath, onClose, onSaved }: Props): React.JSX.
     <Modal
       title="Git identity"
       onClose={onClose}
+      onDialogKeyDown={submitOnEnter(save)}
       footer={
         <div className="modal-actions">
           <Button onClick={onClose} disabled={busy}>
@@ -67,7 +72,7 @@ export function IdentityModal({ repoPath, onClose, onSaved }: Props): React.JSX.
           </Button>
           <Button
             variant="primary"
-            disabled={busy || loading || !name.trim() || !email.trim()}
+            disabled={!canSave}
             onClick={save}
           >
             {busy ? 'Saving' : 'Save'}

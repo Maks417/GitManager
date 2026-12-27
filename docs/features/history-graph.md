@@ -8,8 +8,10 @@ History-first view of commits: a multi-lane topology graph, searchable log, and 
 
 1. Open a repo → History mode loads the first page (~200 commits). Scroll near the bottom to load older pages: each page is an offset (`--skip`) into one `git log --date-order` walk, so commits of every branch appear, in order.
 2. Search runs in Git, not only against the loaded page. Plain text is matched literally and case-insensitively in commit messages (`--fixed-strings --grep`), `author:name` filters by author, and 7–40 hex digits jump to that commit. Submitting a search resets paging; paging and live refreshes keep using the submitted search, not unsubmitted text in the box.
-3. `branch:name` limits the list to matching branches and combines with the rest of the search (`branch:main fix login`). A name matches exactly, where `main` also selects `origin/main` and other remotes' `main`; when no branch has that name, every branch whose name contains it matches. `*` and `?` make it a glob (`branch:feature/*`), and several `branch:` words add up. The header names the branches shown; when none matches, the list says so.
+3. `branch:name` limits the list to matching branches and combines with the rest of the search (`branch:main fix login`). A name matches exactly, where `main` also selects `origin/main` and other remotes' `main`; when no branch has that name, every branch whose name contains it matches. `*` and `?` make it a glob (`branch:feature/*`), and several `branch:` words add up. When none matches, the list says so.
 4. While typing, the last word of the search suggests matching local and remote branches: ↑/↓ highlight one, Enter shows that branch (`branch:name`), Alt+Enter (Option+Enter on macOS) jumps to its tip, and Escape closes the list. Enter without a highlight searches for the text as typed.
+   - **Leaving a search:** the × in the box, or Escape once the suggestions are closed, empties the box and returns to the full history. The header counts the results of the search shown (`12 matches for “fix login”`).
+   - **Leaving a branch:** when a `branch:` search or the **Current branch** filter limits the list, the header shows a chip such as **On feature/login ×**. Its × removes that limit only: the rest of a search stays, and a **Current branch** filter that a `branch:` search had replaced applies again, with its own chip.
 5. Each branch in the sidebar has **Show only this branch** and **Jump to tip**. A jump selects the tip commit and scrolls it into view, loading older pages when needed; the search is cleared first, since it may hide the tip. **Jump to HEAD** in the header does the same for HEAD.
 6. Preference `historyFilter` can limit to the current branch (branch pages use portable `git log --skip`). An applied `branch:` search replaces that filter.
 7. Click a commit → detail pane lists files and loads the commit body; pick a file → its diff, inline or side by side as in Changes ([Diff view](working-tree.md#diff-view); blob size probed, text capped for Monaco).
@@ -17,7 +19,7 @@ History-first view of commits: a multi-lane topology graph, searchable log, and 
 9. **Compare…** reviews two branches, tags or commits as exact snapshots or changes since their common ancestor ([Reference comparison](reference-comparison.md)). A commit's actions menu has **Compare with HEAD…**.
 10. **Recovery…** lists saved backups and recent HEAD history. Recovery refs are excluded from the normal all-branches graph ([Recovery](recovery.md)).
 
-Lightweight and annotated tags appear as named badges with a tag icon beside the commit message. Rows show up to two tag badges and a `+N tags` count for additional tags; hover the badges or count for full names. Long names truncate to keep the message readable. Other references retain their compact count, with names on hover. Both All branches and Current branch show tags attached to their displayed commits.
+Commit rows name their refs in pills before the message: the current branch (check icon, or `HEAD` when detached), then local branches (branch icon), remote branches (cloud icon, dashed border) and tags (tag icon). A branch and its namesake on a remote at the same commit share one pill, `main` with the remote's name after it; with several remotes, `origin` joins and the others keep their own pill. Rows show up to three pills and a `+N` pill for the rest; hover any of them for full names. Long names are cut first, and the pills never take more than 60% of the message column. A remote's `HEAD` pointer gets no pill. Both All branches and Current branch show the refs of their displayed commits.
 
 ## Keyboard
 
@@ -27,6 +29,8 @@ Lightweight and annotated tags appear as named badges with a tag icon beside the
 | Enter | Commit list | Go to the commit's file list |
 | ↑ / ↓, PageUp / PageDown, Home / End | File list | Show another file's diff |
 | Escape | File list | Back to the commit list |
+| Escape | Search box | Close the suggestions; pressed again, clear the search |
+| Alt+↓ / Alt+↑ | Diff | Go to the next / previous change |
 | Tab / Shift+Tab | Diff | Leave the read-only diff, like any other control |
 | F6 / Shift+F6 | Outside dialogs | Move between the sidebar, the list, the inspector and the search box |
 | ← / → | Column edge in the header | Resize the column (Shift: 50 px; Home / End: narrowest / widest) |
@@ -54,6 +58,8 @@ Search suggestions have their own keys (step 4 above). The commit list and the f
 | Graph UI (virtualized) | [`src/renderer/src/features/history-graph/HistoryGraph.tsx`](../../src/renderer/src/features/history-graph/HistoryGraph.tsx) |
 | Graph cell SVG | [`src/renderer/src/features/history-graph/GraphCell.tsx`](../../src/renderer/src/features/history-graph/GraphCell.tsx) |
 | Search box and branch suggestions | [`src/renderer/src/shell/HistorySearchBox.tsx`](../../src/renderer/src/shell/HistorySearchBox.tsx), [`src/renderer/src/logic/branch-suggest.ts`](../../src/renderer/src/logic/branch-suggest.ts) |
+| Ref pills of a row | [`src/renderer/src/logic/ref-pills.ts`](../../src/renderer/src/logic/ref-pills.ts) |
+| Header count and branch chip | [`src/renderer/src/logic/history-scope.ts`](../../src/renderer/src/logic/history-scope.ts) |
 | `branch:` parsing and matching | [`src/shared/branch-search.ts`](../../src/shared/branch-search.ts) |
 | Commit detail | [`src/renderer/src/features/commit-detail/CommitDetailPane.tsx`](../../src/renderer/src/features/commit-detail/CommitDetailPane.tsx) |
 | Diff viewer, Inline / Side by side switch and syntax colors | [`src/renderer/src/features/diff/FileDiffViewer.tsx`](../../src/renderer/src/features/diff/FileDiffViewer.tsx), [`src/renderer/src/features/diff/DiffViewSwitch.tsx`](../../src/renderer/src/features/diff/DiffViewSwitch.tsx), [`src/renderer/src/features/diff/SyntaxHighlightToggle.tsx`](../../src/renderer/src/features/diff/SyntaxHighlightToggle.tsx) |
@@ -75,7 +81,7 @@ Search suggestions have their own keys (step 4 above). The commit list and the f
 - Lane layout frees every lane that ends at a commit, so the graph is only as wide as the number of branches open at a row. Each `GraphNode` lists the lines passing through, joining at, and leaving its row.
 - Stash entries are not shown under All branches (`--exclude=refs/stash`).
 - The first commit lists its files; renames show their old path and are diffed against it.
-- Each file has a status dot coloured as in Changes ([Brandbook](../brandbook.md#file-status)); hover it for the status and, for a rename or copy, the path it came from.
+- Each file has a status letter coloured as in Changes ([Brandbook](../brandbook.md#file-status)); hover it for the status and, for a rename or copy, the path it came from.
 - When history was rewritten (amend, rebase, reset, pruned branches), a tip refresh replaces the list instead of splicing new commits above stale ones.
 - With **Current branch**, switching branches reloads the list once. Each list belongs to its repository and filter: results that arrive after a switch are dropped, and a list that is already loading is not requested again.
 - The branches a `branch:` search matches are passed to `git log --stdin` by full ref name, so a pattern that matches thousands of branches stays within command-line limits, and a local branch named like a remote one (`origin/x`) is not confused with it. A remote's `HEAD` pointer is never matched.

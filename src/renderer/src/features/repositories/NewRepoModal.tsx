@@ -4,6 +4,7 @@ import type { NewRepoTarget, Repository } from '@shared/ipc'
 import { repoFolderNameProblem } from '@shared/repo-name'
 import { Banner, Button, Field, Input, Modal } from '../../components/ui'
 import { toErrorMessage } from '../../lib/errors'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 
 interface Props {
   onClose: () => void
@@ -91,6 +92,7 @@ export function NewRepoModal({ onClose, onCreated, onSetIdentity }: Props): Reac
       title="New repository"
       onClose={onClose}
       dismissible={!busy}
+      onDialogKeyDown={submitOnEnter(() => void create())}
       footer={
         <div className="modal-actions">
           {created ? (
@@ -123,9 +125,6 @@ export function NewRepoModal({ onClose, onCreated, onSetIdentity }: Props): Reac
           autoFocus
           disabled={busy || created}
           onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void create()
-          }}
         />
       </Field>
       <Field label="Location">

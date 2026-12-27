@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type React from 'react'
 import type { Commit, ResetMode } from '@shared/ipc'
 import { Banner, Button, Modal } from '../../components/ui'
+import { RECOVERY_NOTE } from '../../lib/copy'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 
 interface Props {
@@ -90,8 +91,8 @@ export function ResetModal({ commit, repoPath, branch, changedFiles, onClose, on
       {losses.length > 0 && (
         <Banner tone={mode === 'hard' ? 'warning' : 'info'}>
           {losses.join('; ').replace(/^./, (c) => c.toUpperCase())}.
-          {commitsAfter ? ' The previous commit is saved in Repository → Recovery.' : ''}
-          {mode === 'hard' && changedFiles > 0 ? ' Tracked changes are backed up there before reset; untracked files are not included.' : ''}
+          {` ${RECOVERY_NOTE}`}
+          {mode === 'hard' && changedFiles > 0 ? ' That backup does not include untracked files.' : ''}
         </Banner>
       )}
     </Modal>

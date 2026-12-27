@@ -1,7 +1,7 @@
 import type React from 'react'
 import { PanelBottom, PanelRight } from 'lucide-react'
 import { Splitter } from '../components/Splitter'
-import { Banner, ErrorBoundary, IconButton } from '../components/ui'
+import { ErrorBoundary, IconButton } from '../components/ui'
 import { WorkingTreeDetailPane } from '../features/changes/WorkingTreeDetailPane'
 import { CommitDetailPane } from '../features/commit-detail/CommitDetailPane'
 import { HistoryGraph } from '../features/history-graph/HistoryGraph'
@@ -14,6 +14,7 @@ import {
 import { useRemoteOp } from '../state/GitActionsProvider'
 import { useActiveRepo } from '../state/RepoSessionProvider'
 import { useSelectionCore } from '../state/SelectionProvider'
+import { ErrorQueue } from './ErrorQueue'
 import { RepoSidebar } from './RepoSidebar'
 import { LongRunningNotice } from './LongRunningNotice'
 import { StickyNotices } from './StickyNotices'
@@ -24,7 +25,7 @@ import { WatchNotice } from './WatchNotice'
  * props and are memoized, so a splitter drag or a refresh that re-renders this shell skips them.
  */
 export function WorkspaceShell(): React.JSX.Element {
-  const { error, busy } = useAppStatus()
+  const { busy } = useAppStatus()
   // Fetch, pull and push show their own progress and Cancel.
   const remoteOp = useRemoteOp()
   const activeRepo = useActiveRepo()
@@ -86,7 +87,7 @@ export function WorkspaceShell(): React.JSX.Element {
           <section className="history-pane" data-pane="main">
             <ErrorBoundary area="history" resetKey={activeRepo.path}>
               <StickyNotices />
-              {error && <Banner>{error}</Banner>}
+              <ErrorQueue />
               {longRunning}
               <WatchNotice />
               <HistoryGraph />
@@ -144,7 +145,7 @@ export function WorkspaceShell(): React.JSX.Element {
         <section className="changes-pane" data-pane="main">
           <ErrorBoundary area="changes" resetKey={activeRepo.path}>
             <StickyNotices />
-            {error && <Banner>{error}</Banner>}
+            <ErrorQueue />
             {longRunning}
             <WatchNotice />
             {/* Each repository restores its own saved draft; file selection stays local to this view. */}

@@ -1,11 +1,12 @@
 import type React from 'react'
+import { hintAttributes } from '../../logic/hint-attributes'
 
 type Variant = 'default' | 'primary' | 'ghost' | 'danger'
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
   icon?: React.ReactNode
-  /** Focus/hover hint; defaults to `title` when set. */
+  /** Focus/hover hint; defaults to `title` when set, and replaces the browser's own tooltip. */
   hint?: string
 }
 
@@ -36,8 +37,7 @@ export function Button({
     <button
       type={type}
       className={classes}
-      title={title}
-      data-hint={hintText || undefined}
+      {...hintAttributes(hintText, rest.disabled, typeof children === 'string' ? children : undefined)}
       {...rest}
     >
       {icon}

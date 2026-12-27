@@ -26,6 +26,8 @@ export interface HistoryState {
   historyLoadingMore: boolean
   /** Text in the search box; it applies only once submitted. */
   search: string
+  /** The search the list shows, not unsubmitted text. */
+  appliedSearch: string
   /** Branches the applied `branch:` search selected; null without one. */
   branchFilter: string[] | null
   /** Why the list is empty or narrower than asked, when that needs saying. */
@@ -41,6 +43,8 @@ export interface HistoryActions {
   setSearch: (text: string) => void
   /** Search the active repository's history for `text`, by default the text in the search box. */
   submitSearch: (text?: string) => void
+  /** Empty the search box and, when a search is applied or loading, go back to the unsearched history. */
+  clearSearch: () => void
   /** Show only the history of one local or remote-tracking branch, with its tip selected. */
   showBranchHistory: (name: string, tipSha?: string | null) => Promise<void>
   /**
@@ -60,7 +64,7 @@ const HistoryActionsContext = createContext<HistoryActions | null>(null)
 
 export function HistoryProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { busy } = useAppStatus()
-  const { setBusy, setError } = useAppStatusActions()
+  const { setBusy, setError, leaveRepository } = useAppStatusActions()
   const { prefs } = useLayoutPrefsState()
   const { activeRepo } = useSession()
   const { selection, viewMode } = useSelectionCore()
@@ -82,6 +86,8 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
     headSha,
     nextCursor,
     historyLoadingMore,
+    appliedSearch,
+    isSearching,
     branchFilter,
     notice,
     setNotice,
@@ -97,6 +103,7 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
     viewMode,
     setBusy,
     setError,
+    leaveRepository,
     setSelection,
     setViewMode,
     setDetail,
@@ -117,6 +124,11 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
     },
     [activeRepo, loadHistory, search]
   )
+
+  const clearSearch = useCallback((): void => {
+    setSearch('')
+    if (isSearching()) submitSearch('')
+  }, [isSearching, submitSearch])
 
   /** Select a loaded commit in the history view and ask the list to scroll to it. */
   const showCommit = useCallback(
@@ -202,6 +214,7 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
       nextCursor,
       historyLoadingMore,
       search,
+      appliedSearch,
       branchFilter,
       notice,
       revealRequest
@@ -214,6 +227,7 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
       nextCursor,
       historyLoadingMore,
       search,
+      appliedSearch,
       branchFilter,
       notice,
       revealRequest
@@ -227,13 +241,14 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
       refreshHistoryTip,
       setSearch,
       submitSearch,
+      clearSearch,
       showBranchHistory,
       revealCommit,
       inspectCommit,
       finishReveal,
       searchInputRef
     }),
-    [loadHistory, loadMoreHistory, refreshHistoryTip, submitSearch, showBranchHistory, revealCommit, inspectCommit, finishReveal]
+    [loadHistory, loadMoreHistory, refreshHistoryTip, submitSearch, clearSearch, showBranchHistory, revealCommit, inspectCommit, finishReveal]
   )
 
   return (

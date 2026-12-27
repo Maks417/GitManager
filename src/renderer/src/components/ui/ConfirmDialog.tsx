@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type React from 'react'
+import { dialogKey } from '../../lib/submit-on-enter'
+import { enterInConfirmation } from '../../logic/dialog-enter'
 import { Banner } from './Banner'
 import { Button } from './Button'
 import { Modal } from './Modal'
@@ -41,12 +43,21 @@ export function ConfirmDialog({
 }: ConfirmDialogProps): React.JSX.Element {
   const [checked, setChecked] = useState(false)
   const actionLabel = checked && confirmLabelChecked ? confirmLabelChecked : confirmLabel
+  const destructive = danger || checked
+
+  const onEnter = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    const action = enterInConfirmation(dialogKey(e), e.target as HTMLElement, destructive)
+    if (action === 'leave') return
+    e.preventDefault()
+    if (action === 'confirm' && !busy) onConfirm({ checked })
+  }
 
   return (
     <Modal
       title={title}
       onClose={busy ? () => undefined : onCancel}
       className="confirm-dialog"
+      onDialogKeyDown={onEnter}
       footer={
         <div className="modal-actions">
           <Button disabled={busy} onClick={onCancel}>
@@ -58,7 +69,9 @@ export function ConfirmDialog({
             </Button>
           )}
           <Button
-            variant={danger || checked ? 'danger' : 'primary'}
+            variant={destructive ? 'danger' : 'primary'}
+            // A destructive confirmation opens on its first control instead: Cancel, or the extra choice.
+            autoFocus={!danger}
             disabled={busy}
             onClick={() => onConfirm({ checked })}
           >
