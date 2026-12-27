@@ -5,6 +5,7 @@ import { basename, dirname, join, normalize } from 'path'
 import type { CloneResult, CreateRepoResult, Repository } from '@shared/ipc'
 import { GitCancelledError, isGitRepo, runGit, type GitRunResult } from '../git-runner'
 import { throttleProgress } from '../progress'
+import { runWithSignIn } from '../credentials/sign-in'
 import { NETWORK_IDLE_TIMEOUT_MS, type RemoteOpContext } from './branches'
 import { parseRemotes } from './remotes'
 import { currentBranchName, gitOk } from './shared'
@@ -133,14 +134,18 @@ export async function cloneRepository(
   const report = ctx.onProgress ? throttleProgress(ctx.onProgress) : undefined
   let result: GitRunResult
   try {
-    result = await runGit({
-      // Not the parent folder: a running process locks its working folder on Windows.
-      cwd: tmpdir(),
-      args: ['clone', '--progress', '--', url, targetDir],
-      signal: ctx.signal,
-      idleTimeoutMs: ctx.idleTimeoutMs ?? NETWORK_IDLE_TIMEOUT_MS,
-      onProgress: (line) => report?.({ phase: line.phase, percent: line.percent, cancellable: true })
-    })
+    // Not the parent folder: a running process locks its working folder on Windows.
+    const cwd = tmpdir()
+    result = await runWithSignIn(cwd, ctx.credentials, (extra) =>
+      runGit({
+        cwd,
+        args: ['clone', '--progress', '--', url, targetDir],
+        signal: ctx.signal,
+        idleTimeoutMs: ctx.idleTimeoutMs ?? NETWORK_IDLE_TIMEOUT_MS,
+        onProgress: (line) => report?.({ phase: line.phase, percent: line.percent, cancellable: true }),
+        ...extra
+      })
+    )
   } catch (err) {
     // Git removes a failed clone's folder only when it exits on its own.
     await removeLeftovers(targetDir, existedBefore)

@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal access token, or Bitbucket with an Atlassian API token and account email; list remote repositories and feed clone URLs into the clone flow. An optional separate OAuth broker exists for confidential-client flows; the desktop app connects via `providers:save-token`.
+Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal access token, or Bitbucket with an Atlassian API token and account email; list remote repositories and feed clone URLs into the clone flow. Git can sign in with the token too, on that host only ([Sign-in for Git](credentials.md)). An optional separate OAuth broker exists for confidential-client flows; the desktop app connects via `providers:save-token`.
 
 ## User flow
 
 1. Open **File → Accounts** (or **Connect GitHub / GitLab / Bitbucket** on the welcome screen), choose a provider and paste a token. For a self-managed GitLab, also enter its address (for example `https://gitlab.example.com`); leave it empty for GitLab.com. Bitbucket also needs the Atlassian account email; API calls use HTTP Basic auth with email + API token.
 2. Token is validated against the host `/user` API (`<address>/api/v4/user` for GitLab); account metadata is stored; token encrypted at rest.
 3. Connecting an account lists its repositories, and so does clicking it under **Connected**; pick one to clone (HTTPS or SSH URL).
-4. Disconnect removes the account record (and encrypted token).
+4. Disconnect removes the account record (and encrypted token). A credential helper of Git that saved the token after a sign-in keeps its copy.
 
 ## Key modules & files
 
@@ -40,6 +40,7 @@ Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal
 - Requests use the system's proxy settings (including PAC files) and certificate store, through Electron's `net.request`. A self-managed GitLab behind a company proxy, or with a certificate from an internal authority that the system trusts, needs no setting in the app. Git has its own proxy and certificate settings.
 - Redirects are followed only on the same origin, up to 5 per request and within the same 20 seconds. Any other redirect fails with "<host> redirected the request to another site; the token was not sent there." If an instance has moved, reconnect it with its new address.
 - Responses are checked for the fields the app uses. A web page instead of JSON (typically a sign-in page in front of the host) or a missing field is reported with the host's name.
+- Clone, fetch and push need a token that may read or write repositories, which listing alone does not (`read_repository` and `write_repository` on GitLab, for example). A refused token leads to the sign-in dialog.
 - Bitbucket accounts saved without an email (app-password era) must be reconnected.
 - Without OS encryption (`safeStorage` unavailable, or the Linux `basic_text` backend), tokens are stored base64-encoded and the account is marked "token stored without OS encryption" in the Accounts dialog.
 - Broker does not store long-lived user tokens; it only exchanges codes.

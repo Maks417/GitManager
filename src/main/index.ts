@@ -4,7 +4,7 @@ import { join } from 'path'
 import { getDevServerUrl, getRendererEntryFile, isTrustedAppUrl } from './app-url'
 import { startDiagnostics } from './diagnostics'
 import { registerIpcHandlers } from './ipc'
-import { startGitWorker } from '../git-worker/client'
+import { setGitAskpassFolder, startGitWorker } from '../git-worker/client'
 import { buildAppMenu, resetMenuState } from './menu'
 import { quitGuard } from './quit'
 import { restrictPermissions } from './permissions'
@@ -144,6 +144,7 @@ void app.whenReady().then(() => {
   // CSP is a <meta> tag generated per build mode (see electron.vite.config.ts): response-header
   // injection does not apply to the file:// page of packaged builds.
   registerIpcHandlers()
+  setGitAskpassFolder(join(app.getPath('userData'), 'askpass'))
   // Forked while the window loads, not on the first Git call.
   startGitWorker()
   // Before any window exists, so its frame and menu bar start in the saved theme.

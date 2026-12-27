@@ -29,8 +29,32 @@ export interface GitRunOptions {
   signal?: AbortSignal
   /** Stop the command after this long without any output on stdout or stderr. */
   idleTimeoutMs?: number
+  /** Holds the idle timeout while the user is asked something. */
+  idlePause?: IdlePause
   /** Git `--progress` updates. Progress lines are then left out of `stderr`, which keeps its last 64 KB. */
   onProgress?: (progress: GitProgressLine) => void
+}
+
+/** While `while` runs, silence is expected: Git waits for an answer. The idle time starts over afterwards. */
+export class IdlePause {
+  private waiting = 0
+  /** Set by the run this belongs to. */
+  onChange: () => void = () => undefined
+
+  get active(): boolean {
+    return this.waiting > 0
+  }
+
+  async while<T>(run: () => Promise<T>): Promise<T> {
+    this.waiting++
+    this.onChange()
+    try {
+      return await run()
+    } finally {
+      this.waiting--
+      this.onChange()
+    }
+  }
 }
 
 export interface GitRunResult {
@@ -276,6 +300,7 @@ export async function runGit(opts: GitRunOptions): Promise<GitRunResult> {
     const touch = (): void => {
       if (!opts.idleTimeoutMs || settled) return
       if (idleTimer) clearTimeout(idleTimer)
+      if (opts.idlePause?.active) return
       const limit = opts.idleTimeoutMs
       idleTimer = setTimeout(
         () =>
@@ -299,6 +324,7 @@ export async function runGit(opts: GitRunOptions): Promise<GitRunResult> {
     if (opts.timeoutMs) {
       timer = setTimeout(() => stop(new Error(`git ${opts.args[0]} timed out after ${opts.timeoutMs}ms`)), opts.timeoutMs)
     }
+    if (opts.idlePause) opts.idlePause.onChange = touch
     touch()
     opts.signal?.addEventListener('abort', onAbort, { once: true })
 

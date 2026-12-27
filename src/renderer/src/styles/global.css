@@ -2174,6 +2174,62 @@ mark.branch-match {
   cursor: pointer;
 }
 
+.credential-dialog {
+  width: min(460px, 92vw);
+}
+
+/* Rows keep their height and the body scrolls, or the quote would shrink to a line. */
+.credential-dialog .modal-body {
+  grid-auto-rows: max-content;
+}
+
+.credential-dialog .banner {
+  margin: 0;
+}
+
+.credential-dialog h3 {
+  overflow-wrap: anywhere;
+}
+
+.credential-subject {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.credential-subject dt {
+  color: var(--text-muted);
+}
+
+.credential-subject dd {
+  display: grid;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.credential-subject dd .muted {
+  font-size: var(--text-sm);
+}
+
+/* Words of Git, SSH or a server: plainly not the app's own. */
+.credential-quote {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.credential-hint {
+  margin: 0;
+}
+
 .new-repo-problem {
   margin: 0;
   color: var(--danger);

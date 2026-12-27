@@ -74,6 +74,7 @@
 | **Your editor & terminal** | Open files and repositories in the editor and terminal you choose in Preferences |
 | **Any window size** | Reopens where you left it, and works from a full screen down to a 760×520 window |
 | **Host accounts** | GitHub, GitLab (including self-managed instances), and Bitbucket for browsing and cloning |
+| **Sign-in** | Asks for passwords, tokens, and SSH passphrases when Git needs them, or uses your connected account |
 | **Add repositories** | Pick a local folder, or drop one or more on the window |
 | **New repository** | Create a repository with its initial branch and a first README commit |
 | **Clone** | HTTPS or SSH from URL or linked host listings, with progress and cancel |
@@ -139,7 +140,7 @@ Use **File → Accounts**, or **Connect GitHub / GitLab / Bitbucket** on the wel
 | **GitLab** | [Personal access token](https://gitlab.com/-/user_settings/personal_access_tokens) | Needs API access to read your user and projects (e.g. `read_api`). For a self-managed instance, create the token there and enter the instance's HTTPS address, e.g. `https://gitlab.example.com`; leave the address empty for `gitlab.com`. |
 | **Bitbucket** | [API token](https://id.atlassian.com/manage-profile/security/api-tokens) | Enter your Atlassian account **email** plus the API token (Bitbucket app passwords were retired). Needs read access to your account and repositories. |
 
-Clone, fetch, and push still use your normal Git credentials: **HTTPS** through the credential helper Git is set up with (Git Credential Manager, say), **SSH** through your agent and keys. The app cannot ask for a password or passphrase itself ([Troubleshooting](docs/troubleshooting.md#sign-in-and-ssh-keys)). Connecting an account only unlocks browsing and one-click clone from the host listing.
+Clone, fetch, and push use the sign-in Git already has: **HTTPS** through its credential helper, **SSH** through your agent and keys. When that is not enough, the app signs in with the connected account's token (HTTPS, that host only) or asks you ([Sign-in for Git](docs/features/credentials.md)). For that, give the token the right to read and write repositories.
 
 More detail: [`docs/features/host-accounts.md`](docs/features/host-accounts.md).
 

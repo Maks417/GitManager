@@ -1,4 +1,5 @@
 import type React from 'react'
+import { CredentialPrompts } from '../features/credentials/CredentialPrompts'
 import { AppStatusProvider } from './AppStatusProvider'
 import { CommitMenuProvider } from './CommitMenuProvider'
 import { FileMenuProvider } from './FileMenuProvider'
@@ -32,6 +33,8 @@ export function AppProviders({ children }: { children: React.ReactNode }): React
               </RepoSessionProvider>
             </SelectionProvider>
           </ConfirmProvider>
+          {/* After everything else, so a question of Git paints over the dialog that started the operation. */}
+          <CredentialPrompts />
         </DialogsProvider>
       </LayoutProvider>
     </AppStatusProvider>

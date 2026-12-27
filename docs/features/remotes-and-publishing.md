@@ -13,7 +13,7 @@ Connect a local repository to an existing remote repository, choose where to pub
 5. Push a branch without an upstream using **Sync → Publish branch**, the current-branch summary, **Repository → Push**, or the commit form’s **Push to remote** option. Each opens the same destination review before sending anything. Select a remote and destination branch, then **Publish** to push and establish tracking. A repository without remotes can add one inside this flow.
 6. A tracked branch uses **Sync → Push** for its ordinary push. **Sync → Push to** or the current branch’s **⋯ → Push to** reviews another destination. Existing upstream configuration stays unless **Use this destination as upstream** is checked. The final **Push** button, or Enter in the destination branch field, executes without another confirmation; it never forces. Failures keep the draft open; progress and cancellation appear in the dialog and toolbar.
 
-The server repository must already exist. This feature does not create a repository on GitHub, GitLab or Bitbucket. Authentication continues to use the system Git credential helper or SSH agent ([Host accounts](host-accounts.md)).
+The server repository must already exist. This feature does not create a repository on GitHub, GitLab or Bitbucket. Sign-in works as for every other remote action ([Sign-in for Git](credentials.md)).
 
 ## Key modules & files
 

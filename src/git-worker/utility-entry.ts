@@ -3,9 +3,13 @@
  * Receives `{ id, method, args }` and replies `{ id, ok, result | error }`. Network operations sent with
  * `cancellable` also stream `{ type: 'progress', id, progress }` and stop on `{ type: 'cancel', id }`.
  * Log entries go to main as `{ type: 'log', entry }`; main owns the log file.
+ * A sign-in question of a network operation goes to main as `{ type: 'ask', id, askId, question }`, is answered by
+ * `{ type: 'answer', askId, reply }` and withdrawn with `{ type: 'ask-over', id, askId }`. Neither is ever logged.
  */
+import type { CredentialQuestion, CredentialReply } from '@shared/credentials'
 import { describeThrown, log, logThreshold, setLogSink } from '@shared/log'
 import { logFailedRequest } from './git-log'
+import { setAskpassFolder } from './credentials/sign-in'
 import { CANCELLABLE_GIT_METHODS, GIT_METHODS } from './method-registry'
 import { cancelAllGit, cancelGitIn, GitCancelledError } from './git-runner'
 import { holdReadersIn } from './object-reader'
@@ -15,8 +19,9 @@ import { QUIT_CONTROLS } from './quit-control'
 import { failCurrentRequest, guardRequest } from './request-guard'
 import { gitRepoScheduler } from './scheduler-instance'
 
-type RpcRequest = { id: number; method: string; args?: unknown[]; cancellable?: boolean }
+type RpcRequest = { id: number; method: string; args?: unknown[]; cancellable?: boolean; interactive?: boolean }
 type RpcCancel = { type: 'cancel'; id: number }
+type RpcAnswer = { type: 'answer'; askId: number; reply: CredentialReply }
 
 const CANCELLABLE_METHODS = new Set<string>(CANCELLABLE_GIT_METHODS)
 
@@ -40,10 +45,39 @@ const CONTROL_METHODS = new Set(['cancelAllGit', 'cancelGitIn', 'stopLongGit', .
 
 const running = new Map<number, AbortController>()
 
+/** Questions waiting for main's answer. */
+const asked = new Map<number, (reply: CredentialReply) => void>()
+let nextAskId = 1
+
+function askMain(
+  port: Electron.ParentPort,
+  id: number,
+  question: CredentialQuestion,
+  signal: AbortSignal
+): Promise<CredentialReply> {
+  return new Promise((resolve) => {
+    const askId = nextAskId++
+    const withdraw = (): void => {
+      if (!asked.delete(askId)) return
+      port.postMessage({ type: 'ask-over', id, askId })
+      resolve({ from: 'nobody' })
+    }
+    asked.set(askId, (reply) => {
+      asked.delete(askId)
+      signal.removeEventListener('abort', withdraw)
+      resolve(reply)
+    })
+    signal.addEventListener('abort', withdraw, { once: true })
+    port.postMessage({ type: 'ask', id, askId, question })
+  })
+}
+
 const port = process.parentPort
 if (!port) {
   console.error('git-utility: no parentPort — not running as utilityProcess')
 } else {
+  // Main names the folder in the only argument.
+  if (process.argv[2]) setAskpassFolder(process.argv[2])
   setLogSink('worker', (entry) => port.postMessage({ type: 'log', entry }), logThreshold(process.env.GIT_MANAGER_LOG))
   // One request that throws, even from a later stream or timer callback, must not take the others down with it.
   process.on('uncaughtException', (err) => {
@@ -53,14 +87,18 @@ if (!port) {
   process.on('unhandledRejection', (reason) => {
     log('error', 'Unhandled rejection', { ...describeThrown(reason) })
   })
-  port.on('message', (event: { data: RpcRequest | RpcCancel }) => {
+  port.on('message', (event: { data: RpcRequest | RpcCancel | RpcAnswer }) => {
     const msg = event.data
+    if ('type' in msg && msg.type === 'answer') {
+      asked.get(msg.askId)?.(msg.reply)
+      return
+    }
     if ('type' in msg && msg.type === 'cancel') {
       gitRepoScheduler.cancelRequest(msg.id)
       running.get(msg.id)?.abort()
       return
     }
-    const request = msg as RpcRequest
+    const request = msg
     void (async () => {
       try {
         const fn = handlers[request.method]
@@ -78,7 +116,16 @@ if (!port) {
           running.set(request.id, controller)
           const context: RemoteOpContext = {
             signal: controller.signal,
-            onProgress: (progress) => port.postMessage({ type: 'progress', id: request.id, progress })
+            onProgress: (progress) => port.postMessage({ type: 'progress', id: request.id, progress }),
+            // Absent when the caller has nobody to answer.
+            ...(request.interactive === undefined
+              ? {}
+              : {
+                  credentials: {
+                    interactive: request.interactive,
+                    ask: (question, signal) => askMain(port, request.id, question, signal)
+                  }
+                })
           }
           args.push(context)
         }

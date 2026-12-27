@@ -22,13 +22,16 @@ On macOS the app cannot update itself for the same reason. It tells you about a 
 
 ## Sign-in and SSH keys
 
-Git runs in the background, where it cannot ask questions in a terminal, and the app has no password dialog yet. Host accounts do not help here: they only list repositories to clone.
+When Git has no saved sign-in, the app uses the token of a connected account on that host, or asks you ([Sign-in for Git](features/credentials.md)).
 
-- **HTTPS:** Git needs a credential helper that has your sign-in or can ask for it in a window of its own. Git for Windows comes with [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager), which also runs on macOS and Linux. Fetch once in a terminal to save the sign-in.
-- **SSH:** the key must be loaded in your SSH agent (`ssh-add`), or have no passphrase.
-- **"This computer does not know the SSH key of this server yet":** connect once in a terminal, for example `ssh -T git@github.com`, check the key and accept it.
+- **"… did not accept the token of your connected account":** the token expired, was revoked, or may not read or write repositories. Create a new one and connect the account again in **File → Accounts**.
+- **The account's password is refused:** GitHub and Bitbucket want an access token instead, and so does GitLab with two-factor sign-in.
+- **Asked every time:** the app keeps nothing you enter. Connect an account, or set up a credential helper such as [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager), which comes with Git for Windows. For SSH, load the key into your agent (`ssh-add`).
+- **An old password is used without asking:** it comes from your credential helper. Remove it there, for example in Windows' Credential Manager or the macOS Keychain.
+- **Windows' own OpenSSH** (set with `core.sshCommand` or `GIT_SSH`) cannot ask through the app. Load the key into the Windows SSH agent, or remove that setting to use the SSH that comes with Git.
+- **"This computer does not know the SSH key of this server yet":** if no dialog asked, connect once in a terminal, for example `ssh -T git@github.com`, check the key and accept it.
 
-A fetch, pull, push or clone without any output for 5 minutes is stopped. A prompt that nobody can see is a common reason.
+A fetch, pull, push or clone without any output for 5 minutes is stopped. The time a sign-in dialog of the app is open does not count; it closes after 10 minutes.
 
 ## Git LFS is not installed
 

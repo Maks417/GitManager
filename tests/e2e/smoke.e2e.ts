@@ -3,6 +3,7 @@ import { join } from 'path'
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import { MenuChannels } from '@shared/ipc'
+import { findHttpBackend, gitHttpServer } from '../helpers/git-http-server'
 import { git, initRepo, lfsPointer, mergeWithConflicts, repoWithSubmodule } from '../helpers/git-fixture'
 import { gatedRemote } from '../helpers/gated-remote'
 import { idle, launchApp, tempFolder } from './helpers/launch'
@@ -318,6 +319,43 @@ describe('Git Manager', () => {
 
     expect(read(repo, 'menu.txt')).toBe('cortado\n')
     expect(await git(repo, 'ls-files', '--unmerged')).toBe('')
+  })
+
+  // Some systems package http-backend apart from Git; without it there is no server to sign in to.
+  it.skipIf(!findHttpBackend())('asks for the sign-in a remote wants, fetches with it, and takes Cancel for an answer', async () => {
+    const root = tempFolder('served')
+    const repo = await coffeeRepo()
+    await git(root, 'clone', '-q', '--bare', repo, 'team.git')
+    const server = await gitHttpServer({ root, accept: ['alice:s3cret'] })
+    try {
+      await git(repo, 'remote', 'add', 'origin', `${server.origin}/team.git`)
+      const { app, page, profile, menu } = await launchApp({ repos: [repo] })
+
+      await menu(MenuChannels.fetch)
+      const name = page.getByRole('dialog', { name: `User name for ${server.host}` })
+      await name.getByText('origin', { exact: true }).waitFor()
+      const canCreateBranch = await app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled, MenuChannels.createBranch)
+      expect(canCreateBranch).toBe(false)
+      await page.keyboard.press('Escape')
+      await page.locator('.error-queue').getByText('Sign-in was cancelled.').waitFor()
+      await name.waitFor({ state: 'detached' })
+      expect(server.received).toEqual([])
+
+      await idle(page)
+      await menu(MenuChannels.fetch)
+      await name.getByLabel('User name').fill('alice')
+      await page.keyboard.press('Enter')
+      const password = page.getByRole('dialog', { name: `Password or token for ${server.host}` })
+      await password.getByLabel('Password or token').fill('s3cret')
+      await page.keyboard.press('Enter')
+      await expect.poll(() => git(repo, 'branch', '-r'), { timeout: 15_000 }).toContain('origin/main')
+      await idle(page)
+      expect(await page.locator('.error-queue').count()).toBe(0)
+      expect(server.received).toEqual(['alice:s3cret'])
+      expect(readFileSync(join(profile, 'logs', 'git-manager.log'), 'utf8')).not.toMatch(/s3cret|alice|Password for/)
+    } finally {
+      await server.close()
+    }
   })
 
   it('runs commands of the application menu, but none that needs the window behind a dialog', async () => {

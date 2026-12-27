@@ -116,8 +116,8 @@ export function CloneModal({ onClose, onCloned }: Props): React.JSX.Element {
       }
     >
       <p className="muted" style={{ margin: 0 }}>
-        Paste an HTTPS or SSH URL from GitHub, GitLab, Bitbucket, or any Git host. HTTPS uses your Git
-        credential helper; SSH uses your SSH agent and keys.
+        Paste an HTTPS or SSH URL from GitHub, GitLab, Bitbucket, or any Git host. If the
+        host wants a sign-in that Git does not have saved, you are asked for it.
       </p>
       {error && <Banner><ErrorText message={error} /></Banner>}
       {notice && <Banner tone="info">{notice}</Banner>}

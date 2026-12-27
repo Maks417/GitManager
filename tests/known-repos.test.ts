@@ -135,7 +135,7 @@ describe('IPC handlers', () => {
     const others = [
       r.list, r.add, r.remove, r.openDialog, r.addDropped, r.create, r.inspectNewRepo, r.clone, r.get, r.pickDirectory, r.unwatch,
       r.onChanged, r.onWatchState, r.onListRefreshed, r.removalInfo, r.worktreeInfo,
-      g.probe, g.cancelOperation, g.onProgress, s.openExternal, s.listTools, s.pickProgram
+      g.probe, g.cancelOperation, g.onProgress, g.onCredentialPrompt, g.onCredentialDone, g.answerCredential, s.openExternal, s.listTools, s.pickProgram
     ]
     const covered = new Set<string>([...first.map(([c]) => c), ...objects.map(([c]) => c), ...others])
     const all = [r, h, g, m, s].flatMap((group) => Object.values(group))

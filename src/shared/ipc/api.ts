@@ -14,6 +14,8 @@ import type {
   ConflictSide,
   CreateRepoRequest,
   CreateRepoResult,
+  CredentialAnswer,
+  CredentialPrompt,
   DiffRequest,
   DiffResult,
   ExternalTool,
@@ -146,6 +148,11 @@ export interface GitManagerApi {
      */
     stopLong: (repoPath: string) => Promise<{ stopped: boolean; removedLock: boolean }>
     onProgress: (callback: (progress: GitProgress) => void) => () => void
+    /** Git or SSH needs a sign-in for a running operation; answer each prompt with `answerCredential`. */
+    onCredentialPrompt: (callback: (prompt: CredentialPrompt) => void) => () => void
+    /** The prompt with this id needs no answer any more: its operation ended or was cancelled. */
+    onCredentialDone: (callback: (id: string) => void) => () => void
+    answerCredential: (answer: CredentialAnswer) => Promise<void>
     checkout: (repoPath: string, ref: string) => Promise<void>
     checkoutRemoteBranch: (repoPath: string, remoteRef: string) => Promise<void>
     /** At HEAD, or at `startPoint` when given. */

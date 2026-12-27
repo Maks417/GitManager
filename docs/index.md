@@ -42,6 +42,7 @@ Start at the root [README](../README.md).
 | Submodules & Git LFS | [submodules-and-lfs](features/submodules-and-lfs.md) |
 | Merge editor | [merge-editor](features/merge-editor.md) |
 | Host accounts | [host-accounts](features/host-accounts.md) |
+| Sign-in for Git | [credentials](features/credentials.md) |
 | Preferences, editor and terminal | [preferences](features/preferences.md) |
 | Auto-updates | [auto-updates](features/auto-updates.md) |
 

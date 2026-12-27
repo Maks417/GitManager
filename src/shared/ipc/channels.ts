@@ -124,7 +124,10 @@ export const IpcChannels = {
     setIdentity: 'git:set-identity',
     cancelOperation: 'git:cancel-operation',
     stopLong: 'git:stop-long',
-    onProgress: 'git:on-progress'
+    onProgress: 'git:on-progress',
+    onCredentialPrompt: 'git:on-credential-prompt',
+    onCredentialDone: 'git:on-credential-done',
+    answerCredential: 'git:answer-credential'
   },
   merge: {
     listConflicts: 'merge:list-conflicts',

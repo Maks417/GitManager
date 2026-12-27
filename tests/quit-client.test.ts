@@ -85,6 +85,31 @@ describe('quitting with the git worker', () => {
     await Promise.all([checkoutFailed, waitFailed])
   })
 
+  it('does not hold the quit for a fetch that waits for a sign-in, and withdraws its question', async () => {
+    const client = await import('../src/git-worker/client')
+    client.startGitWorker()
+    worker.emit('message', { type: 'ready' })
+    const signals: AbortSignal[] = []
+    const ask = vi.fn((_question: unknown, signal: AbortSignal) => {
+      signals.push(signal)
+      return new Promise<never>(() => undefined)
+    })
+    const fetching = client.runCancellableOp('fetchRemote', ['C:/repo'], () => undefined, { interactive: true, ask })
+    await vi.waitFor(() => expect(worker.sent).toHaveLength(1))
+    const { id } = worker.sent[0]!
+    worker.emit('message', { type: 'ask', id, askId: 1, question: { kind: 'password' } })
+    worker.emit('message', { type: 'ask', id, askId: 2, question: { kind: 'password' } })
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(client.mayBeWriting()).toBe(false)
+
+    worker.emit('message', { type: 'ask-over', id, askId: 1 })
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false])
+    const failed = expect(fetching.promise).rejects.toThrow('Git worker exited')
+    worker.emit('exit', 0)
+    await failed
+    expect(signals[1]!.aborted).toBe(true)
+  })
+
   it('stops a worker that has not started yet', async () => {
     const client = await import('../src/git-worker/client')
     client.startGitWorker()

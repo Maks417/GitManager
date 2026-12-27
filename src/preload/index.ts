@@ -78,6 +78,17 @@ const api = {
       ipcRenderer.on(IpcChannels.git.onProgress, listener)
       return () => ipcRenderer.removeListener(IpcChannels.git.onProgress, listener)
     },
+    onCredentialPrompt: (callback: (prompt: unknown) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, prompt: unknown): void => callback(prompt)
+      ipcRenderer.on(IpcChannels.git.onCredentialPrompt, listener)
+      return () => ipcRenderer.removeListener(IpcChannels.git.onCredentialPrompt, listener)
+    },
+    onCredentialDone: (callback: (id: string) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, id: string): void => callback(id)
+      ipcRenderer.on(IpcChannels.git.onCredentialDone, listener)
+      return () => ipcRenderer.removeListener(IpcChannels.git.onCredentialDone, listener)
+    },
+    answerCredential: (answer: unknown) => ipcRenderer.invoke(IpcChannels.git.answerCredential, answer),
     checkout: (repoPath: string, ref: string) => ipcRenderer.invoke(IpcChannels.git.checkout, repoPath, ref),
     checkoutRemoteBranch: (repoPath: string, remoteRef: string) =>
       ipcRenderer.invoke(IpcChannels.git.checkoutRemoteBranch, repoPath, remoteRef),

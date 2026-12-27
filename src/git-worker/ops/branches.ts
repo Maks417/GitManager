@@ -2,6 +2,7 @@ import type { BranchInfo, RemoteBranchInfo, RemoteOpResult, RemoteProgress } fro
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
 import { isAbsolute, join, normalize } from 'path'
+import { runWithSignIn, type OperationCredentials } from '../credentials/sign-in'
 import { GitCancelledError, type GitRunResult } from '../git-runner'
 import { throttleProgress } from '../progress'
 import { whileWriting } from '../write-tracker'
@@ -23,6 +24,8 @@ export interface RemoteOpContext {
   onProgress?: (progress: RemoteProgress) => void
   /** Overrides NETWORK_IDLE_TIMEOUT_MS (tests). */
   idleTimeoutMs?: number
+  /** Who answers when Git or SSH asks for a sign-in; without it such a question fails the operation. */
+  credentials?: OperationCredentials
 }
 
 /** The branches, remote branches and a fingerprint of every ref, from one listing of the refs. */
@@ -168,13 +171,16 @@ export async function getRemoteBranches(repoPath: string): Promise<RemoteBranchI
 /** Runs a command that talks to a remote: stoppable, with an idle timeout and throttled progress. */
 async function runNetwork(repoPath: string, args: string[], ctx: RemoteOpContext): Promise<GitRunResult> {
   const report = ctx.onProgress ? throttleProgress(ctx.onProgress) : undefined
-  return runGit({
-    cwd: repoPath,
-    args,
-    signal: ctx.signal,
-    idleTimeoutMs: ctx.idleTimeoutMs ?? NETWORK_IDLE_TIMEOUT_MS,
-    onProgress: (line) => report?.({ phase: line.phase, percent: line.percent, cancellable: true })
-  })
+  return runWithSignIn(repoPath, ctx.credentials, (extra) =>
+    runGit({
+      cwd: repoPath,
+      args,
+      signal: ctx.signal,
+      idleTimeoutMs: ctx.idleTimeoutMs ?? NETWORK_IDLE_TIMEOUT_MS,
+      onProgress: (line) => report?.({ phase: line.phase, percent: line.percent, cancellable: true }),
+      ...extra
+    })
+  )
 }
 
 async function upstreamOf(repoPath: string): Promise<{ branch: string; hasUpstream: boolean }> {

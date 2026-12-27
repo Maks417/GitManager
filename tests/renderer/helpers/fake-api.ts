@@ -2,6 +2,7 @@ import { vi, type Mock } from 'vitest'
 import {
   AppPreferencesSchema,
   type AppPreferences,
+  type CredentialPrompt,
   type GitManagerApi,
   type GitProgress,
   type Repository,
@@ -36,6 +37,8 @@ export interface FakeEvents {
   watchState: (state: RepoWatchState | null) => void
   listRefreshed: (repos: Repository[]) => void
   progress: (progress: GitProgress) => void
+  credentialPrompt: (prompt: CredentialPrompt) => void
+  credentialDone: (id: string) => void
   updateStatus: (status: UpdateStatus) => void
   diagnosticsCopied: (failure: string | null) => void
 }
@@ -77,6 +80,8 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
   const watchState = eventSource<[RepoWatchState | null]>()
   const listRefreshed = eventSource<[Repository[]]>()
   const progress = eventSource<[GitProgress]>()
+  const credentialPrompt = eventSource<[CredentialPrompt]>()
+  const credentialDone = eventSource<[string]>()
   const updateStatus = eventSource<[UpdateStatus]>()
   const diagnosticsCopied = eventSource<[string | null]>()
 
@@ -151,6 +156,9 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       cancelOperation: done,
       stopLong: async () => ({ stopped: false, removedLock: false }),
       onProgress: progress.subscribe,
+      onCredentialPrompt: credentialPrompt.subscribe,
+      onCredentialDone: credentialDone.subscribe,
+      answerCredential: done,
       checkout: done,
       checkoutRemoteBranch: done,
       createBranch: done,
@@ -257,6 +265,8 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       watchState: watchState.emit,
       listRefreshed: listRefreshed.emit,
       progress: progress.emit,
+      credentialPrompt: credentialPrompt.emit,
+      credentialDone: credentialDone.emit,
       updateStatus: updateStatus.emit,
       diagnosticsCopied: diagnosticsCopied.emit
     }

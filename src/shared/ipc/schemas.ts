@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_ANSWER_CHARS } from '../credentials'
 import { PROVIDER_IDS } from '../providers'
 import { SHA_RE } from '../sha'
 import { HISTORY_PAGE_SIZE, LAYOUT_DEFAULTS } from '../layout-defaults'
@@ -758,6 +759,44 @@ export const GitProgressSchema = RemoteProgressSchema.extend({
   kind: z.enum(['fetch', 'pull', 'push', 'clone'])
 })
 export type GitProgress = z.infer<typeof GitProgressSchema>
+
+/** A question of Git or SSH for the user. Everything but `text` and the names in it comes from the app's own knowledge. */
+export const CredentialPromptSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['username', 'password', 'passphrase', 'ssh-password', 'host-key', 'other']),
+  operation: GitProgressSchema.shape.kind,
+  /** The repository, or for a clone the folder it clones into. */
+  repoPath: z.string(),
+  /** Remotes of the repository on the host that asks; for a clone, the address without a user name and password. */
+  remotes: z.array(z.string()),
+  /** False when Git asks for a host that is neither a remote's of this repository nor that of the cloned address. */
+  knownHost: z.boolean(),
+  host: z.string().nullable(),
+  username: z.string().nullable(),
+  keyPath: z.string().nullable(),
+  /** Git's or SSH's own words; may hold anything a server sent. */
+  text: z.string(),
+  /** Over plain HTTP the answer travels readable. */
+  insecure: z.boolean(),
+  /** Why this is asked although it was answered: the connected account's token, or the last entry, was refused. */
+  rejected: z.enum(['token', 'answer']).nullable(),
+  /** User names of the connected accounts on this host. */
+  accounts: z.array(z.string()),
+  /** A connected account exists, but the certificate settings do not protect its token. */
+  tokenWithheld: z.boolean()
+})
+export type CredentialPrompt = z.infer<typeof CredentialPromptSchema>
+
+export const CredentialAnswerSchema = z.object({
+  id: z.string().min(1).max(64),
+  /** One line, or null for Cancel. */
+  answer: z
+    .string()
+    .max(MAX_ANSWER_CHARS)
+    .refine((value) => !/[\0\r\n]/.test(value), 'The answer must be one line')
+    .nullable()
+})
+export type CredentialAnswer = z.infer<typeof CredentialAnswerSchema>
 
 export const RemoteOpResultSchema = z.object({
   /**

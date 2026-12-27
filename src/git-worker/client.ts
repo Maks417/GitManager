@@ -6,7 +6,9 @@ import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import type { RemoteOpResult, RemoteProgress } from '@shared/ipc'
+import type { CredentialQuestion, CredentialReply } from '@shared/credentials'
 import { describeThrown, forwardLog, log, type LogEntry } from '@shared/log'
+import { setAskpassFolder, type OperationCredentials } from './credentials/sign-in'
 import { logFailedRequest } from './git-log'
 import type * as ops from './operations'
 import type { RemoteOpContext } from './ops/branches'
@@ -28,6 +30,9 @@ type Pending = {
   resolve: (value: unknown) => void
   reject: (err: Error) => void
   onProgress?: (progress: RemoteProgress) => void
+  credentials?: OperationCredentials
+  /** Sign-in questions of this request that are open, by the worker's id; aborted once it is over. */
+  asks?: Map<number, AbortController>
 }
 
 let child: UtilityProcess | null = null
@@ -74,6 +79,35 @@ function noteWorkerUse(): void {
   idleTimer.unref?.()
 }
 
+/** The operation is over, or its worker gone: nobody needs the answers any more. */
+function withdrawAsks(wait: Pending): void {
+  for (const open of wait.asks?.values() ?? []) open.abort()
+  wait.asks?.clear()
+}
+
+/** Has a sign-in question of the worker answered. The reply goes back only to the worker that asked. */
+async function answerAsk(proc: UtilityProcess, wait: Pending, askId: number, question: CredentialQuestion): Promise<void> {
+  const over = new AbortController()
+  wait.asks ??= new Map()
+  wait.asks.set(askId, over)
+  const reply = await (wait.credentials?.ask(question, over.signal) ?? Promise.resolve<CredentialReply>({ from: 'nobody' })).catch(
+    (err: unknown): CredentialReply => {
+      log('error', 'A sign-in question could not be shown', describeThrown(err))
+      return { from: 'nobody' }
+    }
+  )
+  if (wait.asks.delete(askId) && child === proc) proc.postMessage({ type: 'answer', askId, reply })
+}
+
+let askpassFolder: string | null = null
+
+/** Where the scripts that Git and SSH ask through are kept. Call before the worker starts. */
+export function setGitAskpassFolder(dir: string): void {
+  askpassFolder = dir
+  // For Git run in this process, without a worker.
+  setAskpassFolder(dir)
+}
+
 function workerScriptPath(): string {
   // electron-vite emits sibling `git-utility.js` next to main `index.js`
   const candidate = join(__dirname, 'git-utility.js')
@@ -99,6 +133,8 @@ function attachChild(proc: UtilityProcess): void {
       error?: string
       progress?: RemoteProgress
       entry?: LogEntry
+      askId?: number
+      question?: CredentialQuestion
     }
     if (m.type === 'log') {
       if (m.entry) forwardLog(m.entry)
@@ -117,7 +153,17 @@ function attachChild(proc: UtilityProcess): void {
       if (m.progress) wait.onProgress?.(m.progress)
       return
     }
+    if (m.type === 'ask' && m.askId !== undefined && m.question) {
+      void answerAsk(proc, wait, m.askId, m.question)
+      return
+    }
+    if (m.type === 'ask-over' && m.askId !== undefined) {
+      wait.asks?.get(m.askId)?.abort()
+      wait.asks?.delete(m.askId)
+      return
+    }
     pending.delete(m.id)
+    withdrawAsks(wait)
     noteWorkerUse()
     if (m.ok) wait.resolve(m.result)
     else wait.reject(new Error(m.error || 'Git worker error'))
@@ -139,6 +185,7 @@ function attachChild(proc: UtilityProcess): void {
     childReady = false
     settleReady(false)
     for (const [, wait] of pending) {
+      withdrawAsks(wait)
       wait.reject(new Error('Git worker exited'))
     }
     pending.clear()
@@ -153,7 +200,7 @@ function ensureWorker(): void {
       switchToInline('The worker script is missing')
       return
     }
-    const proc = utilityProcess.fork(script, [], {
+    const proc = utilityProcess.fork(script, askpassFolder === null ? [] : [askpassFolder], {
       serviceName: 'git-manager-git',
       // Nothing reads the worker's output; with 'pipe' a full pipe buffer could block it.
       stdio: 'inherit'
@@ -330,12 +377,13 @@ export function cancelGitIn(root: string): void {
 /**
  * Start an operation that reports progress and can be cancelled (fetch, pull, push, clone), in the git
  * worker when it is available and in this process otherwise. `cancel` may be called at any time, even
- * before it starts.
+ * before it starts. `credentials` answers when Git or SSH needs a sign-in; leave it out and such an operation fails.
  */
 export function runCancellableOp<T>(
   method: CancellableGitMethod,
   args: unknown[],
-  onProgress: (progress: RemoteProgress) => void
+  onProgress: (progress: RemoteProgress) => void,
+  credentials?: OperationCredentials
 ): { promise: Promise<T>; cancel: () => void } {
   let cancelRequested = false
   let cancel = (): void => {
@@ -353,7 +401,7 @@ export function runCancellableOp<T>(
       })
     }
     const fn = getGitMethod(method) as unknown as (...a: unknown[]) => Promise<T>
-    const context: RemoteOpContext = { signal: controller.signal, onProgress }
+    const context: RemoteOpContext = { signal: controller.signal, onProgress, credentials }
     return import('./scheduler-instance').then(async ({ gitRepoScheduler }) => {
       if (cancelRequested) return { outcome: 'cancelled' } as T
       try {
@@ -383,9 +431,9 @@ export function runCancellableOp<T>(
     const worker = child
     const id = nextId++
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject, onProgress })
+      pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject, onProgress, credentials })
       try {
-        worker.postMessage({ id, method, args, cancellable: true })
+        worker.postMessage({ id, method, args, cancellable: true, interactive: credentials?.interactive })
       } catch (err) {
         pending.delete(id)
         switchToInline('The worker could not be reached', err)
