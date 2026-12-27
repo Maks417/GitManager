@@ -21,6 +21,20 @@ import {
   RepoRelativePathSchema,
   StashRefSchema
 } from '../src/main/ipc/parse'
+import {
+  ApplyPartialRequestSchema,
+  CompareRequestSchema,
+  DiffRequestSchema,
+  HistoryQuerySchema,
+  RendererErrorReportSchema,
+  RepoRefreshRequestSchema,
+  SaveRemoteRequestSchema,
+  SetGitIdentityRequestSchema,
+  StashOptionsSchema,
+  TagPushRequestSchema
+} from '../src/shared/ipc'
+import { HISTORY_PAGE_SIZE } from '../src/shared/layout-defaults'
+import { unwrapIpcError } from '../src/renderer/src/logic/ipc-error'
 import { resolveRepoPath, resolveRepoPathForWrite } from '../src/git-worker/ops/guards'
 import { git, initRepo, trackTempDirs } from './helpers/git-fixture'
 
@@ -146,5 +160,85 @@ describe('IPC input schemas', () => {
     expect(RepoRelativePathSchema.safeParse('/etc/passwd').success).toBe(false)
     expect(RepoRelativePathSchema.safeParse('C:\\Windows\\win.ini').success).toBe(false)
     expect(PathsArraySchema.safeParse(['ok.txt', '../nope']).success).toBe(false)
+  })
+
+  const sha = 'a'.repeat(40)
+
+  it('fill in defaults, trim, and drop keys they do not know', () => {
+    expect(HistoryQuerySchema.parse({ repoPath: 'r', later: 1 })).toStrictEqual({ repoPath: 'r', limit: HISTORY_PAGE_SIZE })
+    expect(DiffRequestSchema.parse({ repoPath: 'r', sha, path: 'p' })).toStrictEqual({ repoPath: 'r', sha, path: 'p', parentIndex: 0 })
+    expect(CompareRequestSchema.parse({ repoPath: 'r', base: ' a ', target: 'b\n' })).toStrictEqual({
+      repoPath: 'r', base: 'a', target: 'b', mergeBase: true
+    })
+    expect(SaveRemoteRequestSchema.parse({ repoPath: 'r', name: ' o ', url: ' u ', pushUrl: '  ', create: true })).toStrictEqual({
+      repoPath: 'r', name: 'o', url: 'u', pushUrl: '', create: true
+    })
+    expect(TagPushRequestSchema.parse({ repoPath: 'r', opId: 'x'.repeat(8), tag: 't' })).toStrictEqual({
+      repoPath: 'r', opId: 'x'.repeat(8), tag: 't', remove: false
+    })
+    expect(RepoRefreshRequestSchema.parse({ repoPath: 'r', scope: 'meta' })).toStrictEqual({
+      repoPath: 'r', scope: 'meta', persistRepository: false
+    })
+    expect(StashOptionsSchema.optional().parse(undefined)).toBeUndefined()
+    expect(StashOptionsSchema.optional().parse({})).toStrictEqual({ includeUntracked: true, keepStaged: false })
+    expect(RendererErrorReportSchema.parse({ kind: 'react', message: 'm'.repeat(3000) })).toStrictEqual({
+      kind: 'react', message: 'm'.repeat(2000)
+    })
+  })
+
+  it('refuse wrong types, blank names and numbers out of range', () => {
+    const query = (extra: object): boolean => HistoryQuerySchema.safeParse({ repoPath: 'r', ...extra }).success
+    expect(query({ limit: 500, skip: 1_000_000, branch: 'main', revealSha: sha })).toBe(true)
+    for (const extra of [
+      { limit: 0 }, { limit: 501 }, { limit: '5' }, { limit: null }, { skip: -1 }, { skip: 0.5 }, { skip: 1_000_001 },
+      { skip: NaN }, { branch: '' }, { branch: '--all' }, { revealSha: 'abc' }, { search: null }, { repoPath: undefined }
+    ]) expect(query(extra), JSON.stringify(extra)).toBe(false)
+    expect(SaveRemoteRequestSchema.safeParse({ repoPath: 'r', name: '  ', url: 'u', create: true }).success).toBe(false)
+    for (const junk of [undefined, null, [], 'r', 1]) expect(HistoryQuerySchema.safeParse(junk).success).toBe(false)
+  })
+
+  it('take a partial selection as one hunk or as line numbers', () => {
+    const request = { repoPath: 'r', path: 'p', side: 'staged', action: 'unstage', fingerprint: 'f' }
+    const selected = (selection: unknown): unknown => ApplyPartialRequestSchema.safeParse({ ...request, selection }).data?.selection
+    expect(selected({ hunk: 0, later: 1 })).toStrictEqual({ hunk: 0 })
+    expect(selected({ oldLines: [1], newLines: [] })).toStrictEqual({ oldLines: [1], newLines: [] })
+    // The first form that fits wins.
+    expect(selected({ hunk: 2, oldLines: [1], newLines: [] })).toStrictEqual({ hunk: 2 })
+    expect(selected({ hunk: 'x', oldLines: [1], newLines: [2] })).toStrictEqual({ oldLines: [1], newLines: [2] })
+    for (const wrong of [{}, { hunk: -1 }, { oldLines: [1] }, { oldLines: [0], newLines: [] }, null]) {
+      expect(selected(wrong)).toBeUndefined()
+    }
+  })
+
+  it('accept the same email addresses in a Git identity as before', () => {
+    const email = (value: string): string | undefined =>
+      SetGitIdentityRequestSchema.safeParse({ repoPath: 'r', name: 'n', email: value }).data?.email
+    for (const ok of ['ada@example.com', "o'neil+git@sub.example.co", 'A_b-c.d@x-y.org', '1+me@users.noreply.example.com']) {
+      expect(email(` ${ok} `)).toBe(ok)
+    }
+    for (const bad of ['', 'ada', 'ada@host', '.a@example.com', 'a.@example.com', 'a..b@example.com', 'a b@example.com', 'a@-x.com', 'é@example.com', 'a@example.c']) {
+      expect(email(bad), bad).toBeUndefined()
+    }
+  })
+
+  it('fail with an error that says what is wrong, and shows no pattern, in the window', () => {
+    /** What the dialog shows: Electron passes the thrown error on as text. */
+    const shown = (parse: () => unknown): string => {
+      try {
+        parse()
+      } catch (err) {
+        expect(err).toBeInstanceOf(Error)
+        return unwrapIpcError(`Error invoking remote method 'git:x': ${String(err)}`)
+      }
+      throw new Error('nothing was thrown')
+    }
+    const identity = shown(() => SetGitIdentityRequestSchema.parse({ repoPath: 'r', name: 'n', email: 'ada@host' }))
+    expect(JSON.parse(identity)).toMatchObject([{ message: 'Invalid email', path: ['email'] }])
+    expect(identity).not.toContain('A-Z')
+    expect(JSON.parse(shown(() => RefSchema.parse('-x')))).toEqual([{ code: 'custom', message: 'Invalid reference', path: [] }])
+    expect(JSON.parse(shown(() => PathsArraySchema.parse(['ok', '../no'])))).toEqual([
+      { code: 'custom', message: 'Invalid repository path', path: [1] }
+    ])
+    expect(JSON.parse(shown(() => StashRefSchema.parse('x')))).toMatchObject([{ message: 'Invalid stash reference', path: [] }])
   })
 })

@@ -26,7 +26,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Entries that no longer match the schema are dropped instead of crashing callers. */
-function parseList<T>(raw: unknown, schema: z.ZodType<T, z.ZodTypeDef, unknown>): T[] {
+function parseList<T>(raw: unknown, schema: z.ZodType<T>): T[] {
   if (!Array.isArray(raw)) return []
   return raw.flatMap((item) => {
     const parsed = schema.safeParse(item)

@@ -1,4 +1,4 @@
-import type { ZodType, ZodTypeDef } from 'zod'
+import type { ZodType } from 'zod'
 import { electronFetch, type HostFetch } from './host-fetch'
 
 const TIMEOUT_MS = 20_000
@@ -53,7 +53,7 @@ export async function fetchJson<T>(
   url: string,
   headers: Record<string, string>,
   errorPrefix: string,
-  schema: ZodType<T, ZodTypeDef, unknown>
+  schema: ZodType<T>
 ): Promise<{ data: T; headers: Headers }> {
   const res = await fetchOnOrigin(url, headers)
   if (!res.ok) throw new Error(`${errorPrefix} (${res.status})`)

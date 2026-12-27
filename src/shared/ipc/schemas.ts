@@ -518,7 +518,7 @@ export const AppInfoSchema = z.object({
   name: z.string(),
   version: z.string(),
   architecture: z.string(),
-  homepage: z.string().url()
+  homepage: z.url()
 })
 export type AppInfo = z.infer<typeof AppInfoSchema>
 
@@ -824,7 +824,8 @@ export type GitProbeResult = z.infer<typeof GitProbeResultSchema>
 export const SetGitIdentityRequestSchema = z.object({
   repoPath: z.string().min(1),
   name: z.string().trim().min(1),
-  email: z.string().trim().email(),
+  // Not `z.email()`: the window shows the error as it is, and that one carries the whole pattern.
+  email: z.string().trim().refine((text) => z.regexes.email.test(text), 'Invalid email'),
   scope: z.enum(['local', 'global']).default('local')
 })
 export type SetGitIdentityRequest = z.infer<typeof SetGitIdentityRequestSchema>

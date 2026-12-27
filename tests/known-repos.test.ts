@@ -217,6 +217,25 @@ describe('IPC handlers', () => {
     expect(await call(IpcChannels.prefs.get)).toMatchObject({ detailDock: 'right', sidebarWidth: 300, diffWordWrap: true })
   })
 
+  it('leave every other preference in the file as it was', async () => {
+    const set = (prefs: unknown): Promise<unknown> => call(IpcChannels.prefs.set, prefs)
+    // None of these is its default.
+    const before = {
+      ...storage.loadPreferences(),
+      theme: 'light', diffView: 'side-by-side', syntaxHighlighting: false, branchesExpanded: false, inspectorHeight: 444
+    }
+    const file = join(electron.userData, 'state', 'preferences.json')
+    writeFileSync(file, JSON.stringify(before))
+    expect(await set({})).toStrictEqual(before)
+    expect(await set({ later: 1 })).toStrictEqual(before)
+    expect(await set({ historyFilter: 'current' })).toStrictEqual({ ...before, historyFilter: 'current' })
+    // A wrong type, or an explicit undefined, resets that preference only.
+    expect(await set({ historyFilter: 7 })).toStrictEqual({ ...before, historyFilter: 'all' })
+    expect(await set({ inspectorHeight: 1e6 })).toStrictEqual({ ...before, historyFilter: 'all', inspectorHeight: 900 })
+    expect(await set({ inspectorHeight: 444, theme: undefined })).toStrictEqual({ ...before, historyFilter: 'all', theme: 'system' })
+    for (const junk of [undefined, null, [], 3]) await expect(set(junk)).rejects.toThrow()
+  })
+
   it('never discard, or save over, what is in .git', async () => {
     const dir = await initRepo(tempDir('gm-gitdir-'))
     mkdirSync(join(dir, 'sub'))

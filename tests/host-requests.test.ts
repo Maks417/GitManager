@@ -95,6 +95,32 @@ describe('response validation', () => {
     await expect(listRemoteRepos(account('gitlab'), 't')).rejects.toThrow('(check "0.path_with_namespace")')
   })
 
+  it('names the first of several wrong fields', async () => {
+    setHostFetch(async () => json({ id: 'x', login: 1, name: 2 }))
+    await expect(connectWithToken('github', 'token')).rejects.toThrow('unexpected response (check "id").')
+    setHostFetch(async () => json({ id: 1, name: 2 }))
+    await expect(connectWithToken('github', 'token')).rejects.toThrow('unexpected response (check "login").')
+  })
+
+  it('accepts a Bitbucket answer without its optional parts', async () => {
+    setHostFetch(async (url) =>
+      url.endsWith('/user')
+        ? json({ uuid: '{u}', links: { avatar: null }, extra: 1 })
+        : json({
+            values: [{ uuid: '{r}', name: 'r', full_name: 't/r', is_private: false, links: { clone: [], html: { href: 'h' } }, mainbranch: null }]
+          })
+    )
+    const { account } = await connectWithToken('bitbucket', 'token', 'me@example.com')
+    expect(account).toMatchObject({ id: 'bitbucket:{u}', username: 'me@example.com', displayName: 'me@example.com' })
+    expect(account.avatarUrl).toBeUndefined()
+    expect(await listRemoteRepos(account, 'token', 'me@example.com')).toEqual([
+      {
+        id: '{r}', name: 'r', fullName: 't/r', description: null, private: false,
+        cloneUrlHttps: '', cloneUrlSsh: '', defaultBranch: 'main', webUrl: 'h'
+      }
+    ])
+  })
+
   it('accepts what hosts leave empty and ignores fields it does not know', async () => {
     setHostFetch(async (url) =>
       url.endsWith('/user')

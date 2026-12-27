@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ConflictSideSchema, type ConflictSide } from '@shared/ipc'
+import { AppPreferencesSchema, ConflictSideSchema, type AppPreferences, type ConflictSide } from '@shared/ipc'
 import { hasGitDirSegment } from '@shared/git-dir-path'
 import { SHA_RE } from '@shared/sha'
 
@@ -53,6 +53,12 @@ export function parseRepoRelativePath(raw: unknown): string {
 
 export function parseConflictSide(raw: unknown): ConflictSide {
   return ConflictSideSchema.parse(raw)
+}
+
+/** Only the preferences that were sent: a partial zod schema also fills in the defaults of the others. */
+export function parsePreferencesPatch(raw: unknown): Partial<AppPreferences> {
+  const parsed = AppPreferencesSchema.partial().parse(raw)
+  return Object.fromEntries(Object.entries(parsed).filter(([key]) => Object.hasOwn(raw as object, key)))
 }
 
 export function parsePaths(raw: unknown): string[] {

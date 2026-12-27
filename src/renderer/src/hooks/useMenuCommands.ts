@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
-import { MenuChannels, type MenuChannel } from '@shared/ipc'
+import { MenuChannels, type MenuChannel } from '@shared/ipc/channels'
 import { canRunMenuCommand } from '@shared/menu-command-guard'
 import { openModals } from '../logic/modal-stack'
 import { focusChangesFilter } from '../features/changes/ChangesFilterBox'
