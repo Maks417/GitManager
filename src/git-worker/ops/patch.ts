@@ -6,6 +6,7 @@
  */
 import { createHash } from 'crypto'
 import type { ApplyPartialRequest, DiffHunk, HunkSet } from '@shared/ipc'
+import { LFS_VERSION_LINE } from '@shared/lfs-pointer'
 import { runGit } from '../git-runner'
 import { resolveRepoPath } from './guards'
 import { saveWorktreeRecovery } from './recovery'
@@ -183,6 +184,8 @@ async function readFileDiff(repoPath: string, path: string, side: 'staged' | 'un
     '--no-color',
     '--no-ext-diff',
     '--no-textconv',
+    // `diff.submodule=diff` would run a diff in the submodule and show its hunks as this repository's.
+    '--submodule=short',
     '--src-prefix=a/',
     '--dst-prefix=b/',
     '--full-index',
@@ -202,12 +205,19 @@ function fingerprintOf(raw: string): string {
   return createHash('sha1').update(raw).digest('hex')
 }
 
+/** Part of a Git LFS pointer names no content: such a file is staged whole. Git compares pointers, as the filter makes them. */
+function isLfsPointerDiff(parsed: ParsedPatch): boolean {
+  return Boolean(
+    parsed.hunks[0]?.lines.some((line) => (line.oldLine === 1 || line.newLine === 1) && line.text.trimEnd() === LFS_VERSION_LINE)
+  )
+}
+
 /** Parse a diff that may be split; null for the ones only whole files can be staged from. */
 function splittable(raw: string): ParsedPatch | null {
   // U+FFFD: the file is not UTF-8, so a rebuilt patch would not match its bytes.
   if (!raw || raw.length > MAX_PARTIAL_DIFF_CHARS || raw.includes('�')) return null
   const parsed = parseUnifiedDiff(raw)
-  if (!parsed || parsed.hunks.length === 0) return null
+  if (!parsed || parsed.hunks.length === 0 || isLfsPointerDiff(parsed)) return null
   // A whole new or deleted file has one hunk; Stage / Unstage of the file already does that.
   if (parsed.header.some((l) => l.startsWith('new file mode') || l.startsWith('deleted file mode'))) return null
   return parsed

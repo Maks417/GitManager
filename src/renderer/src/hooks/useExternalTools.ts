@@ -6,7 +6,8 @@ import { useAppStatusActions } from '../state/AppStatusProvider'
 export interface ExternalToolActions {
   /** Opens a repository, or with `path` a file in it, in the editor chosen in the preferences. */
   openInEditor: (repoPath: string, path?: string) => void
-  openInTerminal: (repoPath: string) => void
+  /** Opens a repository, or with `path` a folder in it, in the terminal. */
+  openInTerminal: (repoPath: string, path?: string) => void
   /** Shows a repository file in Explorer / Finder / the file manager. */
   showInFolder: (repoPath: string, path: string) => void
   /** Shows a repository's folder in Explorer / Finder / the file manager. */
@@ -27,7 +28,7 @@ export function useExternalTools(): ExternalToolActions {
     }
     return {
       openInEditor: (repoPath, path) => run(appErrorSource('open-in-editor'), window.gitManager.shell.openInEditor(repoPath, path)),
-      openInTerminal: (repoPath) => run(appErrorSource('open-in-terminal'), window.gitManager.shell.openInTerminal(repoPath)),
+      openInTerminal: (repoPath, path) => run(appErrorSource('open-in-terminal'), window.gitManager.shell.openInTerminal(repoPath, path)),
       openFolder: (repoPath) => run(appErrorSource('open-folder'), window.gitManager.shell.openWorktreeFolder(repoPath, repoPath)),
       showInFolder: (repoPath, path) => run(appErrorSource('show-in-folder'), window.gitManager.shell.showInFolder(repoPath, path)),
       openLink: (url) => run(appErrorSource('open-link'), window.gitManager.shell.openExternal(url))

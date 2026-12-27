@@ -6,6 +6,7 @@ import { FileHistoryModal } from '../features/file-history/FileHistoryModal'
 import { useExternalTools } from '../hooks/useExternalTools'
 import { useAppStatusActions } from './AppStatusProvider'
 import { useRequiredContext } from './context'
+import { useGitActions } from './GitActionsProvider'
 import { useHistoryActions } from './HistoryProvider'
 import { useSession } from './RepoSessionProvider'
 
@@ -20,6 +21,8 @@ export interface FileTarget {
   inWorkTree: boolean
   /** Not committed yet: no history and no blame. */
   untracked?: boolean
+  /** A submodule or nested repository: a folder with a history of its own, so no file history and no blame. */
+  isRepository?: boolean
   /** What the list itself offers for the file (Changes: stage, unstage, discard), shown first. */
   actions?: MenuItem[]
 }
@@ -39,7 +42,8 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
   const { activeRepo } = useSession()
   const { revealCommit } = useHistoryActions()
   const { copyText } = useAppStatusActions()
-  const { openInEditor, showInFolder } = useExternalTools()
+  const { openInEditor, openInTerminal, showInFolder } = useExternalTools()
+  const { addNestedRepo } = useGitActions()
   const [menu, setMenu] = useState<{ target: FileTarget; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<FileDialog>(null)
 
@@ -55,8 +59,54 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
   }
 
   const itemsFor = (target: FileTarget): MenuItem[] => {
+    const items: MenuItem[] = [...(target.actions ?? [])]
+    if (target.isRepository) {
+      items.push({
+        label: 'Add as repository',
+        separatorBefore: true,
+        disabled: !target.inWorkTree || !activeRepo,
+        onSelect: () => {
+          if (activeRepo) void addNestedRepo(activeRepo.path, target.path)
+        }
+      })
+    } else items.push(...historyItems(target))
+    items.push(
+      {
+        label: 'Open in editor',
+        separatorBefore: true,
+        disabled: !target.inWorkTree || !activeRepo,
+        onSelect: () => {
+          if (activeRepo) openInEditor(activeRepo.path, target.path)
+        }
+      },
+      ...(target.isRepository
+        ? [
+            {
+              label: 'Open in terminal',
+              disabled: !target.inWorkTree || !activeRepo,
+              onSelect: () => {
+                if (activeRepo) openInTerminal(activeRepo.path, target.path)
+              }
+            }
+          ]
+        : []),
+      {
+        label: 'Copy path',
+        onSelect: () => copyText(target.path, 'Path copied')
+      },
+      {
+        label: IS_MAC ? 'Reveal in Finder' : 'Show in folder',
+        disabled: !target.inWorkTree || !activeRepo,
+        onSelect: () => {
+          if (activeRepo) showInFolder(activeRepo.path, target.path)
+        }
+      }
+    )
+    return items
+  }
+
+  const historyItems = (target: FileTarget): MenuItem[] => {
     const items: MenuItem[] = [
-      ...(target.actions ?? []),
       {
         label: 'File history',
         separatorBefore: true,
@@ -77,27 +127,6 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
         onSelect: () => setDialog({ kind: 'blame', path: target.path, rev: sha })
       })
     }
-    items.push(
-      {
-        label: 'Open in editor',
-        separatorBefore: true,
-        disabled: !target.inWorkTree || !activeRepo,
-        onSelect: () => {
-          if (activeRepo) openInEditor(activeRepo.path, target.path)
-        }
-      },
-      {
-        label: 'Copy path',
-        onSelect: () => copyText(target.path, 'Path copied')
-      },
-      {
-        label: IS_MAC ? 'Reveal in Finder' : 'Show in folder',
-        disabled: !target.inWorkTree || !activeRepo,
-        onSelect: () => {
-          if (activeRepo) showInFolder(activeRepo.path, target.path)
-        }
-      }
-    )
     return items
   }
 

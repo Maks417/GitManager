@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import type { Repository } from '@shared/ipc'
+import type { PickedRepository, Repository } from '@shared/ipc'
 import { useLatestRef } from '../hooks/useLatestRef'
 import { confirmRepoCommands, GIT_MISSING_MESSAGE } from '../lib/copy'
 import { toErrorMessage } from '../lib/errors'
@@ -26,6 +26,7 @@ type RepoListActions = Pick<
   | 'selectRepo'
   | 'addRepo'
   | 'addDroppedFolders'
+  | 'addNestedRepo'
   | 'openClone'
   | 'openNewRepo'
   | 'requestRemoveRepo'
@@ -67,20 +68,30 @@ export function useRepoListActions({
     [getActiveRepo, setActiveRepo, setSelection, setViewMode]
   )
 
-  const addRepo = useCallback(async (): Promise<void> => {
-    if (!requireGit()) return
-    await runWithBusy(
-      async () => {
-        const picked = await window.gitManager.repo.openDialog()
-        if (!picked) return
-        if (picked.outcome === 'confirm' && !(await confirm(confirmRepoCommands(picked.path, picked.settings)))) return
-        const repo = picked.outcome === 'added' ? picked.repo : await window.gitManager.repo.add(picked.path)
-        await refreshRepos()
-        selectRepo(repo)
-      },
-      { setError, source: appErrorSource('add-repo') }
-    )
-  }, [requireGit, refreshRepos, selectRepo, setError, confirm])
+  /** Adds what `pick` answers, after asking about settings that run programs, and opens it. */
+  const addPicked = useCallback(
+    async (pick: () => Promise<PickedRepository | null>): Promise<void> => {
+      if (!requireGit()) return
+      await runWithBusy(
+        async () => {
+          const picked = await pick()
+          if (!picked) return
+          if (picked.outcome === 'confirm' && !(await confirm(confirmRepoCommands(picked.path, picked.settings)))) return
+          const repo = picked.outcome === 'added' ? picked.repo : await window.gitManager.repo.add(picked.path)
+          await refreshRepos()
+          selectRepo(repo)
+        },
+        { setError, source: appErrorSource('add-repo') }
+      )
+    },
+    [requireGit, refreshRepos, selectRepo, setError, confirm]
+  )
+
+  const addRepo = useCallback((): Promise<void> => addPicked(() => window.gitManager.repo.openDialog()), [addPicked])
+  const addNestedRepo = useCallback(
+    (repoPath: string, path: string): Promise<void> => addPicked(() => window.gitManager.repo.addNested(repoPath, path)),
+    [addPicked]
+  )
 
   const dropsRef = useRef<Promise<void>>(Promise.resolve())
   const addDroppedFolders = useCallback(
@@ -149,6 +160,7 @@ export function useRepoListActions({
     selectRepo,
     addRepo,
     addDroppedFolders,
+    addNestedRepo,
     openClone,
     openNewRepo,
     requestRemoveRepo,

@@ -4,6 +4,7 @@ import { NOTHING_STAGED_COMMIT } from '@shared/git-messages'
 import { resolveRepoPath } from './guards'
 import { gitOk, resolveHeadSha, runGit } from './shared'
 import { saveCommitRecovery, saveWorktreeRecovery } from './recovery'
+import { assertNoNestedRepos, GITLINK_MODE, markNestedRepos, submodulesAmong } from './submodules'
 
 /**
  * More new files than this and each new folder is listed as one `folder/` entry instead, as `git status` shows
@@ -48,12 +49,26 @@ export async function getStatus(
       count = entries.filter((entry) => entry.untracked).length
       if (count <= untrackedLimit) {
         tooManyUntracked.delete(key)
-        return entries
+        return markNestedRepos(repoPath, entries)
       }
     }
     tooManyUntracked.set(key, { count, at: Date.now() })
   }
-  return parseStatus(await gitOk(repoPath, [...args, '--untracked-files=normal']))
+  return markNestedRepos(repoPath, parseStatus(await gitOk(repoPath, [...args, '--untracked-files=normal'])))
+}
+
+/** The submodule field of a status record, `N...` for a file or `S<c><m><u>`; `inIndex` and `inWorkTree` are modes. */
+function submoduleFields(field = '', inIndex = '', inWorkTree = ''): Pick<StatusEntry, 'submodule' | 'nestedRepo'> {
+  if (!field.startsWith('S')) return {}
+  return {
+    submodule: {
+      newCommits: field[1] === 'C',
+      modifiedContent: field[2] === 'M',
+      untrackedContent: field[3] === 'U'
+    },
+    // Another repository in the place of a file, unless `.gitmodules` names it; markNestedRepos finds out.
+    ...(inWorkTree === GITLINK_MODE && inIndex !== GITLINK_MODE && { nestedRepo: true })
+  }
 }
 
 function parseStatus(out: string): StatusEntry[] {
@@ -80,7 +95,8 @@ function parseStatus(out: string): StatusEntry[] {
         staged: indexStatus !== '.',
         unstaged: workTreeStatus !== '.',
         untracked: false,
-        conflicted: false
+        conflicted: false,
+        ...submoduleFields(parts[2], parts[4], parts[5])
       })
     } else if (line.startsWith('u ')) {
       const parts = line.split(' ')
@@ -92,7 +108,8 @@ function parseStatus(out: string): StatusEntry[] {
         staged: false,
         unstaged: true,
         untracked: false,
-        conflicted: true
+        conflicted: true,
+        ...submoduleFields(parts[2])
       })
     } else if (line.startsWith('? ')) {
       entries.push({
@@ -166,6 +183,7 @@ async function gitForPaths(repoPath: string, args: string[], paths: string[]): P
 }
 
 export async function stagePaths(repoPath: string, paths: string[]): Promise<void> {
+  await assertNoNestedRepos(repoPath, chunkPaths(paths))
   await gitForPaths(repoPath, ['add'], paths)
 }
 
@@ -205,6 +223,7 @@ export async function restoreWorktree(repoPath: string, paths: string[]): Promis
 /**
  * Decide what Discard does per selected path: tracked paths are restored from the index, untracked
  * files and folders (e.g. `dir/`) are removed, and conflicted paths are left for the merge editor.
+ * Refuses submodules: Git restores no files in them, and what is changed in there belongs to another repository.
  */
 export async function planDiscard(
   repoPath: string,
@@ -214,10 +233,13 @@ export async function planDiscard(
   for (const path of paths) resolveRepoPath(repoPath, path)
   const tracked = new Set<string>()
   const unmerged = new Set<string>()
+  const indexRecords: string[] = []
   for (const chunk of chunkPaths(paths)) {
     const args = ['--literal-pathspecs', 'ls-files', '-z']
-    for (const file of (await gitOk(repoPath, [...args, '--', ...chunk])).split('\0')) {
-      if (file) tracked.add(file)
+    for (const record of (await gitOk(repoPath, [...args, '-s', '--', ...chunk])).split('\0')) {
+      if (!record) continue
+      indexRecords.push(record)
+      tracked.add(record.slice(record.indexOf('\t') + 1))
     }
     for (const record of (await gitOk(repoPath, [...args, '-u', '--', ...chunk])).split('\0')) {
       const m = /\t([\s\S]+)$/.exec(record)
@@ -232,6 +254,10 @@ export async function planDiscard(
     if (covers(unmerged, path)) plan.conflicted.push(path)
     else if (covers(tracked, path)) plan.restore.push(path)
     else plan.remove.push(path)
+  }
+  const submodules = await submodulesAmong(repoPath, indexRecords, plan.restore)
+  if (submodules.length > 0) {
+    throw new Error(`Nothing was discarded. ${submodules.join(', ')}: discard changes to a submodule in the submodule itself.`)
   }
   return plan
 }

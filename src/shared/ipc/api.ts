@@ -84,6 +84,8 @@ export interface GitManagerApi {
      * Takes the dropped `File` itself, so that a page can only name what the user dropped.
      */
     addDropped: (item: File) => Promise<PickedRepository>
+    /** Add a submodule, or another repository inside a saved one, as a repository of its own; checks and outcome as `openDialog`. */
+    addNested: (repoPath: string, path: string) => Promise<PickedRepository>
     /** Create a repository folder, initialize it and add it to the list. */
     create: (request: CreateRepoRequest) => Promise<CreateRepoResult>
     /** Check where a new repository would go, without writing anything. */
@@ -238,7 +240,8 @@ export interface GitManagerApi {
     openWorktreeFolder: (repoPath: string, path: string) => Promise<void>
     /** Open the repository, or with `path` a file in it, in the editor chosen in the preferences. */
     openInEditor: (repoPath: string, path?: string) => Promise<void>
-    openInTerminal: (repoPath: string) => Promise<void>
+    /** Open a terminal in the repository, or with `path` in a folder in it. */
+    openInTerminal: (repoPath: string, path?: string) => Promise<void>
     /** Installed editors and terminals the app knows. */
     listTools: () => Promise<ExternalTools>
     /** Pick any other program in the system dialog; null when cancelled. */

@@ -32,7 +32,7 @@ Reads the file in the work tree or in a commit (`BlameResult`). It changes nothi
 
 ## Edge cases & rules
 
-- Files over 180,000 characters and binary files cannot be blamed; the dialog says so.
+- Files over 180,000 characters, binary files and Git LFS files cannot be blamed; the dialog says so. Submodules have no Blame.
 - A file that is gone from the work tree gives an error under **Blame**; **Blame at this commit** still works where the commit has the file.
 - **Blame before this change** is off when there is no earlier version, as for lines from the commit that added the file.
 - Blame runs with `--no-textconv`, so a conversion program set by the repository never runs.

@@ -96,6 +96,11 @@ function hintFor(raw: string): string | null {
     return 'This branch and the branch it tracks on the remote have different names, so Git does not know which name to push to. Choose the destination with Sync → Push to.'
   }
 
+  // Printed by the shell that runs the filter, or by the hooks Git LFS installs.
+  if (has(raw, /\bgit-lfs: (?:command )?not found$/m, /'?git-lfs'? was not found on your path/, /^git: 'lfs' is not a git command/m)) {
+    return 'This repository uses Git LFS, which is not installed on this computer. Install it from https://git-lfs.com, then try again.'
+  }
+
   const lock = /Unable to create '(.+\.lock)': File exists/.exec(raw)?.[1]
   if (lock) {
     return `Another Git process is working in this repository. Wait for it to finish, then try again. If no Git is running, an earlier one was cut off: delete ${lock}.`

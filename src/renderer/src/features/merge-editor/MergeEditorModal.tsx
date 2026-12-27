@@ -94,7 +94,7 @@ export function MergeEditorModal(): React.JSX.Element {
   }
 
   const activeFile = files.find((f) => f.path === activePath)
-  const textEditable = Boolean(sides && !sides.binary && !sides.tooLarge && !sides.notUtf8)
+  const textEditable = Boolean(sides && !sides.binary && !sides.tooLarge && !sides.notUtf8 && !sides.submodule && !sides.lfs)
   const oneSideDeleted = Boolean(activeFile && (!activeFile.hasOurs || !activeFile.hasTheirs))
   // Decided by the sides as loaded, not by the result being edited, so colors never switch off mid-edit.
   const longestSide = Math.max(sides?.ours.length ?? 0, sides?.theirs.length ?? 0, sides?.result.length ?? 0)

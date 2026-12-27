@@ -1,6 +1,6 @@
 import type { CompareDiffRequest, CompareRequest, Comparison } from '@shared/ipc'
 import { assertRevision, assertSha } from './guards'
-import { getTreeFileDiff, limitFileList, parseNameStatusZ } from './history'
+import { getTreeFileDiff, limitFileList, parseRawZ } from './history'
 import { gitOk, runGit } from './shared'
 
 async function resolveCommit(repoPath: string, ref: string): Promise<string> {
@@ -28,10 +28,10 @@ export async function compareRefs(repoPath: string, request: CompareRequest): Pr
   }
   const args = ['diff', '--no-ext-diff', '--no-textconv', '-M', '-z']
   const [names, stats] = await Promise.all([
-    gitOk(repoPath, [...args, '--name-status', baseSha, targetSha, '--']),
+    gitOk(repoPath, [...args, '--raw', baseSha, targetSha, '--']),
     gitOk(repoPath, [...args, '--numstat', baseSha, targetSha, '--'])
   ])
-  const files = parseNameStatusZ(names)
+  const files = parseRawZ(names)
   const byPath = new Map(files.map((file) => [file.path, file]))
   let additions = 0
   let deletions = 0
@@ -49,9 +49,11 @@ export async function compareRefs(repoPath: string, request: CompareRequest): Pr
     }
     const added = Number(match[1])
     const removed = Number(match[2])
+    const file = path === undefined ? undefined : byPath.get(path)
+    // Git counts the commit id a submodule names as a line of text.
+    if (file?.submodule) continue
     additions += added
     deletions += removed
-    const file = path === undefined ? undefined : byPath.get(path)
     if (file) { file.additions = added; file.deletions = removed }
   }
   return { baseSha, targetSha, ...limitFileList(files, MAX_COMPARED_FILES), additions, deletions, binaryFiles }

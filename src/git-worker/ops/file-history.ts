@@ -1,5 +1,6 @@
 /** The history of one file across renames, and blame. */
 import type { BlameCommit, BlameResult, FileHistoryEntry, FileHistoryPage } from '@shared/ipc'
+import { parseLfsPointer } from '@shared/lfs-pointer'
 import { runGit } from '../git-runner'
 import { assertSha, readRepoFile, resolveRepoPath } from './guards'
 import { parseNameStatusZ, readRevisionFile } from './history'
@@ -142,5 +143,10 @@ export async function getBlame(repoPath: string, path: string, rev?: string): Pr
     if (/no such path .* in HEAD/i.test(result.stderr)) throw new Error(`${path} is not committed yet.`)
     throw new Error(result.stderr.trim() || `git blame failed (${result.code})`)
   }
-  return { path, rev: rev ?? null, ...parseBlamePorcelain(result.stdout) }
+  const blame = parseBlamePorcelain(result.stdout)
+  // Also with the real file in the work tree: Git blames what its filter makes of it, the pointer.
+  if (parseLfsPointer(`${blame.text}\n`)) {
+    throw new Error('Blame is not available for Git LFS files: Git keeps only a pointer to the content, not its lines.')
+  }
+  return { path, rev: rev ?? null, ...blame }
 }

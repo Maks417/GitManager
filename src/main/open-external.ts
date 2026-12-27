@@ -1,5 +1,5 @@
 import { spawn } from 'child_process'
-import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readSync, statSync } from 'fs'
+import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readSync, statSync, type Stats } from 'fs'
 import { realpath, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { relative } from 'path'
@@ -177,15 +177,8 @@ async function assertRepoFolder(repoPath: string): Promise<void> {
 
 const toolAt = (path: string): ExternalTool => ({ name: programName(path), path })
 
-/** Opens a saved repository, or with `relPath` a file in it. The caller has checked that the repository is known. */
-export async function openInEditor(repoPath: string, relPath: string | null): Promise<void> {
-  await assertRepoFolder(repoPath)
-  const editor = loadPreferences().externalEditor
-  if (relPath === null) {
-    if (!editor) throw new Error(`No editor is chosen yet. Choose one in ${TOOLS_SETTINGS}.`)
-    return launch('editor', toolAt(editor), repoPath, true)
-  }
-
+/** Finds a file or folder of a repository; refuses one that a link leads out of it. */
+async function locate(repoPath: string, relPath: string): Promise<{ full: string; real: string; info: Stats }> {
   const full = resolveRepoPath(repoPath, relPath)
   const real = await realpath(full).catch(() => null)
   const info = real === null ? null : await stat(real).catch(() => null)
@@ -195,6 +188,19 @@ export async function openInEditor(repoPath: string, relPath: string | null): Pr
   if (!isPathInside(root, real) || hasGitDirSegment(relative(root, real))) {
     throw new Error(`${relPath} is a link to a place outside the repository's files.`)
   }
+  return { full, real, info }
+}
+
+/** Opens a saved repository, or with `relPath` a file in it. The caller has checked that the repository is known. */
+export async function openInEditor(repoPath: string, relPath: string | null): Promise<void> {
+  await assertRepoFolder(repoPath)
+  const editor = loadPreferences().externalEditor
+  if (relPath === null) {
+    if (!editor) throw new Error(`No editor is chosen yet. Choose one in ${TOOLS_SETTINGS}.`)
+    return launch('editor', toolAt(editor), repoPath, true)
+  }
+
+  const { full, real, info } = await locate(repoPath, relPath)
   if (editor) return launch('editor', toolAt(editor), full, info.isDirectory())
 
   if (info.isDirectory()) throw new Error(`${relPath} is a folder. To open it, choose an editor in ${TOOLS_SETTINGS}.`)
@@ -206,11 +212,13 @@ export async function openInEditor(repoPath: string, relPath: string | null): Pr
   if (failure) throw new Error(`Could not open ${relPath} with the default program: ${failure}`)
 }
 
-/** Opens a terminal in a saved repository: the chosen one, else the first of those the app finds. */
-export async function openInTerminal(repoPath: string): Promise<void> {
+/** Opens a terminal in a saved repository, or with `relPath` in a folder in it: the chosen one, else the first the app finds. */
+export async function openInTerminal(repoPath: string, relPath: string | null = null): Promise<void> {
   await assertRepoFolder(repoPath)
+  const target = relPath === null ? null : await locate(repoPath, relPath)
+  if (target && !target.info.isDirectory()) throw new Error(`${relPath} is not a folder.`)
   const chosen = loadPreferences().externalTerminal
   const tool = chosen ? toolAt(chosen) : detectTools('terminal', toolHost())[0]
   if (!tool) throw new Error(`No terminal was found. Choose one in ${TOOLS_SETTINGS}.`)
-  await launch('terminal', tool, repoPath, true)
+  await launch('terminal', tool, target?.full ?? repoPath, true)
 }

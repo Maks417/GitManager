@@ -18,6 +18,7 @@ import {
 } from '@shared/ipc'
 import * as git from '../../git-worker/client'
 import { cancelGitIn } from '../../git-worker/client'
+import { nestedRepoFolder } from '../../git-worker/ops/submodules'
 import { samePath } from '../../git-worker/ops/worktrees'
 import { isPathInside } from '../../git-worker/path-utils'
 import { knownRepositories, loadPreferences, loadRepositories, saveRepositories } from '../storage'
@@ -215,6 +216,12 @@ export function registerRepoHandlers(): void {
   ipcMain.handle(IpcChannels.repo.addDropped, async (event, rawPath: unknown): Promise<PickedRepository> => {
     assertSender(event)
     return addPicked(await droppedFolder(rawPath), event.sender.id)
+  })
+
+  ipcMain.handle(IpcChannels.repo.addNested, async (event, repoPath: unknown, path: unknown): Promise<PickedRepository> => {
+    assertSender(event)
+    // Only a folder inside a saved repository that is one itself.
+    return addPicked(await nestedRepoFolder(parseRepoPath(repoPath), NonEmptyStringSchema.parse(path)), event.sender.id)
   })
 
   ipcMain.handle(IpcChannels.repo.inspectNewRepo, async (event, raw: unknown): Promise<NewRepoTarget> => {

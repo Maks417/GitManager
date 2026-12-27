@@ -70,6 +70,7 @@
 | **Commit actions** | Check out, cherry-pick, revert, reset, compare, and create, push or delete tags from a commit's menu |
 | **File history & blame** | Follow a file across renames and see which commits introduced its lines |
 | **Merge editor** | Three-way conflict resolution: colored conflicts and scrollbar marks, F7 navigation, inline accept actions, panes that scroll together, columns or stacked layout |
+| **Submodules & Git LFS** | Shows changed submodules and Git LFS files in plain words instead of as pointer text; it does not update submodules or download LFS files |
 | **Your editor & terminal** | Open files and repositories in the editor and terminal you choose in Preferences |
 | **Any window size** | Reopens where you left it, and works from a full screen down to a 760×520 window |
 | **Host accounts** | GitHub, GitLab (including self-managed instances), and Bitbucket for browsing and cloning |

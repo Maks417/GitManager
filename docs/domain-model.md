@@ -10,12 +10,12 @@
 | GraphNode | Layout of one commit in the topology graph | `sha`, `lane`, `lanes[]`, `passThrough[]`, `joins[]`, `hasIncoming`, `connections[]` |
 | HistoryQuery | Request for a history page | `repoPath`, `search` (text, `author:`, `branch:`), `branch` (current-branch filter), `skip`, `limit`, `revealSha` (load down to a commit) |
 | HistoryPage | Paged history payload | `commits`, `nextCursor`, `headSha` (the renderer computes the `GraphNode`s); `branches` and `notice` for a `branch:` search; `revealed` for a jump |
-| FileChange | File touched by a commit | `path`, `status`, optional stats / `oldPath` |
+| FileChange | File touched by a commit | `path`, `status`, optional stats / `oldPath`, `submodule` |
 | CommitDetail | Commit + changed files | `commit`, `files`, `omittedFiles` (how many the 20,000-file limit left out) |
 | FileHistoryEntry | Commit that changed one file | as Commit, `path`, `status`, optional `oldPath` |
 | BlameResult | Which commit last changed each line | `path`, `rev` (null for the work tree), `text`, `groups[]` (runs of lines), `commits` by sha |
-| DiffResult | Text for Monaco (or binary flag) | `path`, `oldText`, `newText`, `binary`, optional `image` (preview) and `hunks` (work-tree diffs that allow partial staging); the renderer picks the syntax language from `path` |
-| StatusEntry | Working-tree / index status line | `path`, index/worktree letters, `staged`, `unstaged`, `untracked`, `conflicted`, optional `oldPath` (rename source) |
+| DiffResult | Text for Monaco (or binary flag) | `path`, `oldText`, `newText`, `binary`, optional `image` (preview) and `hunks` (work-tree diffs that allow partial staging); `submodule`, `nestedRepo` or `lfs` instead of texts for what is no plain file; the renderer picks the syntax language from `path` |
+| StatusEntry | Working-tree / index status line | `path`, index/worktree letters, `staged`, `unstaged`, `untracked`, `conflicted`, optional `oldPath` (rename source), `submodule` (what differs in it) and `nestedRepo` |
 | BranchInfo | Local branch + upstream divergence | `name`, `current`, `upstream`, `ahead`, `behind`, `sha` (tip; null before the first commit), `worktreePath` (another worktree that has it checked out, else null) |
 | RemoteBranchInfo | Remote-tracking branch | `name`, `remote`, `shortName`, `sha`, `isDefault` (the remote's default branch, when known) |
 | RemoteConfig | Remote URLs in the configuration dialog | `name`, `fetchUrl`, `pushUrl` |

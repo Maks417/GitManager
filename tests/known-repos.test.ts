@@ -106,7 +106,7 @@ describe('IPC handlers', () => {
       [g.deleteTag, 'x'], [g.stash], [g.stashList], [g.stashFiles, 'stash@{0}', sha], [g.stashApply, 'stash@{0}', sha], [g.stashPop, 'stash@{0}', sha],
       [g.stashDrop, 'stash@{0}', sha], [g.discard, ['secret.txt']], [g.getIdentity],
       [m.listConflicts], [m.getSides, 'secret.txt'], [m.saveResult, 'secret.txt', 'x'], [m.resolveSide, 'secret.txt', 'ours'],
-      [s.showInFolder, 'secret.txt'], [s.openWorktreeFolder, dir], [s.openInEditor], [s.openInTerminal]
+      [s.showInFolder, 'secret.txt'], [s.openWorktreeFolder, dir], [s.openInEditor], [s.openInTerminal], [r.addNested, 'libs/x']
     ]
     const opId = 'c0a8e3a4-5f0b-4b5e-9d8e-0123456789ab'
     const objects: [string, Record<string, unknown>][] = [

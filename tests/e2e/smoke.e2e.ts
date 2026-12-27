@@ -3,7 +3,7 @@ import { join } from 'path'
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import { MenuChannels } from '@shared/ipc'
-import { git, initRepo, mergeWithConflicts } from '../helpers/git-fixture'
+import { git, initRepo, lfsPointer, mergeWithConflicts, repoWithSubmodule } from '../helpers/git-fixture'
 import { gatedRemote } from '../helpers/gated-remote'
 import { idle, launchApp, tempFolder } from './helpers/launch'
 
@@ -118,6 +118,33 @@ describe('Git Manager', () => {
     await rowOf(page, 'From a colleague').filter({ hasText: 'origin/main' }).waitFor()
     expect((await git(repo, 'rev-parse', 'origin/main')).trim()).toBe(remote.newSha)
     expect(await page.locator('.error-queue').count()).toBe(0)
+  })
+
+  it('shows a changed submodule and an LFS file in words, and stages the submodule', async () => {
+    const { dir, sub, commits } = await repoWithSubmodule(tempFolder)
+    writeFileSync(join(dir, 'film.mp4'), lfsPointer(1, 12_900_000))
+    await git(dir, 'add', 'film.mp4')
+    await git(dir, 'commit', '-m', 'Add the film')
+    writeFileSync(join(dir, 'film.mp4'), lfsPointer(2, 14_800_000))
+    await git(sub, 'checkout', '-q', commits[1]!)
+    const { page } = await launchApp({ repos: [dir] })
+    await button(page, 'Changes (2)').click()
+
+    await changedFile(page, 'film.mp4').click()
+    const film = page.getByRole('region', { name: 'Summary of film.mp4' })
+    await film.getByText('LFS file changed: 12.3 MB → 14.1 MB').waitFor()
+    await film.getByText('Git LFS file', { exact: true }).waitFor()
+
+    const row = changedFile(page, 'vendor/lib')
+    await row.getByText('Submodule', { exact: true }).waitFor()
+    await row.click()
+    const summary = page.getByRole('region', { name: 'Summary of vendor/lib' })
+    await summary.getByText('Submodule rewound by 1 commit').waitFor()
+    expect(await summary.locator('.file-summary-commits li').allTextContents()).toEqual([`${commits[2]!.slice(0, 7)} lib 3`])
+
+    await page.locator('.changes-actions [data-file-action="stage"]').click()
+    await page.getByRole('group', { name: 'Staged' }).getByRole('option', { name: 'vendor/lib' }).waitFor()
+    expect((await git(dir, 'rev-parse', ':vendor/lib')).trim()).toBe(commits[1])
   })
 
   it('creates a branch, checks it out, and goes back with a double click', async () => {

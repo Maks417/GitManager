@@ -8,6 +8,7 @@ import type * as monaco from '../../lib/monaco-api'
 import { syntaxLanguageFor } from '../../lib/syntax'
 import { monacoThemeFor, useResolvedTheme } from '../../lib/theme'
 import type { EditableSides } from '../../logic/merge-bom'
+import { wholeSideNote } from '../../logic/whole-file-summary'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import type { Pane, PaneEditors } from './usePaneEditors'
 
@@ -81,7 +82,9 @@ export function MergePanes({
         </div>
       ) : !textEditable ? (
         <div className="empty-state" style={{ gridColumn: '1 / -1', gridRow: '1 / -1' }}>
-          {sides.binary
+          {sides.submodule || sides.lfs ? (
+            <p>{wholeSideNote(sides)}</p>
+          ) : sides.binary
             ? 'Binary file — it can’t be edited here. Take ours or theirs.'
             : sides.tooLarge
               ? 'This file is too large to edit here. Take ours or theirs.'

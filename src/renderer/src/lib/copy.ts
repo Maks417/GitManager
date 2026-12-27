@@ -20,9 +20,13 @@ export const CONFIRM_ABORT_MERGE: ConfirmRequest = {
   danger: true
 }
 
-export const confirmDiscard = (paths: readonly string[]): ConfirmRequest => ({
+export const NESTED_REPO_EXPLANATION =
+  'This folder is a Git repository of its own. Staging it would record a commit id without the files or where to get them, so it cannot be staged here. Add it with “git submodule add”, or list it in .gitignore.'
+
+/** `nested` are the paths that are whole repositories. */
+export const confirmDiscard = (paths: readonly string[], nested: readonly string[] = []): ConfirmRequest => ({
   title: 'Discard changes',
-  message: `Discard changes in ${paths.length === 1 ? paths[0] : `${paths.length} files`}?\n\nModified files go back to their staged or committed version. A tracked-file backup is saved in Repository → Recovery. Untracked files are moved to the Trash.`,
+  message: `Discard changes in ${paths.length === 1 ? paths[0] : `${paths.length} files`}?\n\nModified files go back to their staged or committed version. A tracked-file backup is saved in Repository → Recovery. Untracked files are moved to the Trash.${nested.length > 0 ? `\n\n${nested.join(', ')}: this is a whole Git repository. It goes to the Trash with its history and any commits that were not pushed.` : ''}`,
   confirmLabel: 'Discard',
   danger: true
 })

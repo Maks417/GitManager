@@ -14,6 +14,7 @@ import { changeShortcut } from '../../logic/shortcuts'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { attachHunkActions, type HunkActionsOptions } from './hunk-actions'
 import { ImageDiffView } from './ImageDiffView'
+import { hasSummary, WholeFileSummary } from './WholeFileSummary'
 
 interface Props {
   diff: DiffResult
@@ -24,6 +25,8 @@ interface Props {
   syntaxHighlighting: boolean
   /** Work-tree diffs: stage, unstage or discard single hunks and lines, when the diff has hunks. */
   hunkActions?: HunkActionsOptions
+  /** The side of a work-tree diff, for what the summary of a submodule says. */
+  workTreeSide?: 'staged' | 'unstaged'
   /** Shared with the buttons above the diff that go to its next and previous change. */
   navigation: DiffNavigation
 }
@@ -56,6 +59,7 @@ export function FileDiffViewer({
   sideBySide,
   syntaxHighlighting,
   hunkActions,
+  workTreeSide,
   navigation
 }: Props): React.JSX.Element {
   const { diffWordWrap, diffIgnoreWhitespace } = useLayoutPrefsState()
@@ -68,6 +72,7 @@ export function FileDiffViewer({
   // Text images (SVG) open as code; the choice stays while moving between files.
   const [textImageMode, setTextImageMode] = useState<'code' | 'preview'>('code')
 
+  if (hasSummary(diff)) return <WholeFileSummary diff={diff} side={workTreeSide ?? null} />
   if (diff.binary) {
     if (diff.image) return <ImageDiffView image={diff.image} sideBySide={sideBySide} />
     return <div className="empty-state">Binary file — cannot display diff</div>

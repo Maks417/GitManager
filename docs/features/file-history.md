@@ -30,6 +30,7 @@ Reads commits and Git blobs (`FileHistoryPage`, `DiffResult`). It changes nothin
 - Renames are found by Git (`git log --follow`), so a file that changed a lot while it was renamed may look new there.
 - For a merge commit, the diff is against its first parent.
 - A file without commits, or a repository without any, shows "No commits changed this file."
+- For a Git LFS file, the commits that changed its pointer are listed. Submodules have no file history ([Submodules & Git LFS](submodules-and-lfs.md)).
 - **Show in History** looks through at most 10,000 commits, like any jump ([History graph](history-graph.md)).
 
 ## Diagram

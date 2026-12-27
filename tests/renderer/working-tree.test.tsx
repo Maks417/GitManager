@@ -1,7 +1,8 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { DiffResult, RemoteOpResult, RepoSessionSnapshot, StatusEntry } from '@shared/ipc'
 import { WorkingTreeDetailPane } from '@renderer/src/features/changes/WorkingTreeDetailPane'
+import { WholeFileSummary } from '@renderer/src/features/diff/WholeFileSummary'
 import { useSession } from '@renderer/src/state/RepoSessionProvider'
 import { deferred } from './helpers/fake-api'
 import { branch, changed, commits, diffOf, historyPage, repository, sha, snapshot } from './helpers/fixtures'
@@ -376,5 +377,63 @@ describe('commit details', () => {
     await settle(200)
     expect(app.now.selection.selectedSha).toBe(sha(3))
     expect(app.api.history.commitDetail).not.toHaveBeenCalled()
+  })
+})
+
+describe('submodules', () => {
+  const flags = { newCommits: false, modifiedContent: false, untrackedContent: false }
+  const submodule = (path: string, over: Partial<typeof flags>): StatusEntry => ({ ...changed(path), submodule: { ...flags, ...over } })
+
+  it('have a badge, are staged when they moved, and are never discarded', async () => {
+    const nested: StatusEntry = { ...changed('tools/', 'untracked'), nestedRepo: true }
+    const { app } = await openChanges([
+      submodule('vendor/a', { newCommits: true }),
+      submodule('vendor/b', { modifiedContent: true }),
+      nested,
+      changed('z.txt')
+    ])
+    const row = screen.getByRole('option', { name: /submodule vendor\/a$/ })
+    expect(within(row).getByText('Submodule')).toBeTruthy()
+    expect(within(screen.getByRole('option', { name: /nested repository tools/ })).getByText('Nested repo')).toBeTruthy()
+
+    act(() => void fireEvent.contextMenu(row))
+    await settle()
+    const item = (name: string): HTMLElement => screen.getByRole('menuitem', { name })
+    expect(item('Discard changes')).toMatchObject({ disabled: true, title: 'Discard changes to a submodule in the submodule itself' })
+    expect(item('Open in terminal')).toHaveProperty('disabled', false)
+    expect(screen.queryByRole('menuitem', { name: /Blame|File history/ })).toBeNull()
+    app.api.repo.addNested.mockResolvedValueOnce({ outcome: 'added', repo: beta })
+    await click(item('Add as repository'))
+    expect(app.api.repo.addNested.mock.calls).toEqual([[alpha.path, 'vendor/a']])
+  })
+
+  it('with only changed content are left out of Stage all', async () => {
+    const { app } = await openChanges([submodule('vendor/a', { newCommits: true }), submodule('vendor/b', { modifiedContent: true }), changed('z.txt')])
+    await click(button('Stage all'))
+    expect(app.api.git.stage.mock.calls).toEqual([[alpha.path, ['vendor/a', 'z.txt']]])
+  })
+
+  it('are summed up instead of diffed', () => {
+    const diff: DiffResult = {
+      path: 'vendor/a',
+      oldText: '',
+      newText: '',
+      binary: false,
+      submodule: {
+        old: { sha: sha(1), subject: 'one' },
+        new: { sha: sha(2), subject: 'two' },
+        checkedOut: true,
+        counts: { added: 25, removed: 0 },
+        added: [{ sha: sha(2), subject: 'two' }],
+        removed: [],
+        modifiedContent: false,
+        untrackedContent: false,
+        conflicted: false
+      }
+    }
+    render(<WholeFileSummary diff={diff} side="unstaged" />)
+    const region = screen.getByRole('region', { name: 'Summary of vendor/a' })
+    expect(within(region).getByText('Submodule has 25 new commits')).toBeTruthy()
+    expect(within(region).getByText('and 24 more')).toBeTruthy()
   })
 })

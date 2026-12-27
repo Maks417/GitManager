@@ -1,26 +1,41 @@
 import { isUtf8 } from 'buffer'
 import { mkdir, writeFile } from 'fs/promises'
 import { dirname } from 'path'
-import type { ConflictFile, LineRange, MergeSides, SideChange } from '@shared/ipc'
+import type { ConflictFile, LfsSide, LineRange, MergeSides, SideChange } from '@shared/ipc'
+import { parseLfsPointer, type LfsPointer } from '@shared/lfs-pointer'
 import { readGitShowCapped } from '../git-runner'
 import { readRepoFile, resolveRepoPath, resolveRepoPathForWrite, type RepoFileRead } from './guards'
 import { gitOk } from './shared'
+import { conflictedSubmodule, GITLINK_MODE } from './submodules'
 
 /** Monaco can't usefully edit more than this; larger conflicts are resolved by taking a side. */
 const MAX_MERGE_BYTES = 8 * 1024 * 1024
 /** The renderer's syntax-color limit (HIGHLIGHT_MAX_CHARS); larger sides are shown without changed-line marks. */
 const MAX_CHANGE_MARK_CHARS = 1_000_000
 
+/** The commit each stage of a conflicted submodule names; a stage that is a file, or missing, is left out. */
+type GitlinkStages = Partial<Record<1 | 2 | 3, string>>
+
+async function gitlinkStages(repoPath: string, path: string): Promise<GitlinkStages> {
+  const stages: GitlinkStages = {}
+  for (const record of (await gitOk(repoPath, ['--literal-pathspecs', 'ls-files', '-u', '-z', '--', path])).split('\0')) {
+    const m = /^160000 ([0-9a-f]+) ([123])\t([\s\S]+)$/.exec(record)
+    if (m?.[3] === path) stages[Number(m[2]) as 1 | 2 | 3] = m[1]!
+  }
+  return stages
+}
+
 export async function listConflictFiles(repoPath: string): Promise<ConflictFile[]> {
   const out = await gitOk(repoPath, ['ls-files', '-u', '-z'])
   const byPath = new Map<string, ConflictFile>()
   for (const record of out.split('\0')) {
     // <mode> SP <object> SP <stage> TAB <path>
-    const m = /^\d+ [0-9a-f]+ ([123])\t([\s\S]+)$/.exec(record)
+    const m = /^(\d+) [0-9a-f]+ ([123])\t([\s\S]+)$/.exec(record)
     if (!m) continue
-    const stage = Number(m[1])
-    const path = m[2]!
+    const stage = Number(m[2])
+    const path = m[3]!
     const entry = byPath.get(path) || { path, hasBase: false, hasOurs: false, hasTheirs: false }
+    if (m[1] === GITLINK_MODE) entry.submodule = true
     if (stage === 1) entry.hasBase = true
     if (stage === 2) entry.hasOurs = true
     if (stage === 3) entry.hasTheirs = true
@@ -104,9 +119,25 @@ async function changesFromBase(repoPath: string, side: 2 | 3, path: string): Pro
   return changes
 }
 
+/** Both sides of a conflict in a Git LFS file; undefined when neither is a pointer. */
+function lfsSides(ours: StageRead, theirs: StageRead): MergeSides['lfs'] {
+  const [oursPointer, theirsPointer] = [ours, theirs].map((side) => parseLfsPointer(side.buffer.toString('utf8', 0, 2048)))
+  if (!oursPointer && !theirsPointer) return undefined
+  const side = (read: StageRead, pointer: LfsPointer | null | undefined): LfsSide | null =>
+    pointer ?? (read.exists ? { oid: null, size: read.buffer.length } : null)
+  return { ours: side(ours, oursPointer), theirs: side(theirs, theirsPointer) }
+}
+
 export async function getMergeSides(repoPath: string, path: string): Promise<MergeSides> {
   resolveRepoPath(repoPath, path)
+  const links = await gitlinkStages(repoPath, path)
+  const wholeOnly = { path, base: '', ours: '', theirs: '', result: '', oursChanges: [], theirsChanges: [], binary: false, tooLarge: false, notUtf8: false }
+  if (links[2] || links[3]) {
+    return { ...wholeOnly, submodule: await conflictedSubmodule(repoPath, path, links[2] ?? null, links[3] ?? null) }
+  }
   const { base, ours, theirs, working, binary, tooLarge, notUtf8 } = await readConflict(repoPath, path)
+  const lfs = lfsSides(ours, theirs)
+  if (lfs) return { ...wholeOnly, lfs }
   const editable = !binary && !tooLarge && !notUtf8
   // Keeps a byte order mark as U+FEFF, so it is written back on save.
   const text = (buffer: Buffer): string => (editable ? buffer.toString('utf8') : '')
@@ -143,9 +174,12 @@ export async function saveMergeResult(repoPath: string, path: string, content: s
   const full = await resolveRepoPathForWrite(repoPath, path)
   await assertUnmerged(repoPath, path)
   // The editor doesn't offer these files, but one that changed since it was opened must not be overwritten either.
-  const { binary, tooLarge, notUtf8 } = await readConflict(repoPath, path)
-  if (binary || tooLarge || notUtf8) {
-    const why = binary ? 'is a binary file' : tooLarge ? 'is too large to edit here' : 'is not UTF-8 text'
+  const links = await gitlinkStages(repoPath, path)
+  if (links[2] || links[3]) throw new Error(`${path} is a submodule, so there is no text to save. Take ours or theirs.`)
+  const { ours, theirs, binary, tooLarge, notUtf8 } = await readConflict(repoPath, path)
+  const lfs = lfsSides(ours, theirs) !== undefined
+  if (lfs || binary || tooLarge || notUtf8) {
+    const why = lfs ? 'is a Git LFS file' : binary ? 'is a binary file' : tooLarge ? 'is too large to edit here' : 'is not UTF-8 text'
     throw new Error(`${path} ${why}, so the edited result can't be saved. Take ours or theirs.`)
   }
   await mkdir(dirname(full), { recursive: true })
@@ -167,6 +201,18 @@ export async function resolveConflictSide(
   const conflict = (await listConflictFiles(repoPath)).find((c) => c.path === path)
   if (!conflict) throw new Error(`No unresolved conflict for ${path}`)
   const sidePresent = side === 'ours' ? conflict.hasOurs : conflict.hasTheirs
+  const links: GitlinkStages = conflict.submodule ? await gitlinkStages(repoPath, path) : {}
+  const commit = links[side === 'ours' ? 2 : 3]
+  if (commit) {
+    // `git add` would record what is checked out in the submodule, whichever side was picked. Nothing is checked out here.
+    await gitOk(repoPath, ['update-index', '--cacheinfo', `${GITLINK_MODE},${commit},${path}`])
+    return
+  }
+  if (!sidePresent && conflict.submodule) {
+    // Only the entry goes: the submodule's folder may hold work that is nowhere else.
+    await gitOk(repoPath, ['--literal-pathspecs', 'rm', '--cached', '--quiet', '-f', '--', path])
+    return
+  }
   if (!sidePresent) {
     await gitOk(repoPath, ['--literal-pathspecs', 'rm', '--quiet', '--', path])
     return

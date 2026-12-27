@@ -7,7 +7,7 @@ import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 import { FileDiffViewer } from '../lazy-monaco-views'
 import { Splitter } from '../../components/Splitter'
 import { LIST_ROW_ATTR, ListSpacer, useListWindow } from '../../hooks/useListWindow'
-import { Button, FileStatusDot, isMenuKey, menuPointFor } from '../../components/ui'
+import { Button, FileStatusDot, isMenuKey, menuPointFor, RepoFolderBadge } from '../../components/ui'
 import { confirmMerge, confirmRebase, omittedFilesNote } from '../../lib/copy'
 import { formatRelativeDate } from '../../lib/format'
 import { canMoveTo } from '../../logic/commit-actions'
@@ -93,7 +93,8 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
     sha: commit.sha,
     deletedInCommit: f.status === 'deleted',
     // Not known for the others: one deleted later gets an error that says so.
-    inWorkTree: f.status !== 'deleted'
+    inWorkTree: f.status !== 'deleted',
+    isRepository: f.submodule
   })
 
   const onFilesKeyDown = (e: React.KeyboardEvent<HTMLUListElement>): void => {
@@ -231,6 +232,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
               <div className="row-inline">
                 <FileStatusDot kind={f.status} oldPath={f.oldPath} />
                 <span className="cell-ellipsis">{f.path}</span>
+                <RepoFolderBadge submodule={f.submodule} />
               </div>
             </li>
           ))}

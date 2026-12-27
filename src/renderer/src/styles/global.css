@@ -1757,6 +1757,57 @@ mark.branch-match {
   flex-shrink: 0;
 }
 
+/* A submodule, nested repository or LFS file, in place of a diff. */
+.file-summary {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.file-summary p {
+  margin: 0 0 var(--space-3);
+  max-width: 70ch;
+}
+
+.file-summary .file-summary-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.file-summary-sides {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 var(--space-3);
+}
+
+.file-summary-sides > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.file-summary-sides dd {
+  margin: 0;
+}
+
+.file-summary-list-title {
+  margin: 0 0 4px;
+  font-size: var(--text-sm);
+}
+
+.file-summary-commits {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
 .monaco-fill {
   position: absolute;
   inset: 0;

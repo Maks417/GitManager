@@ -103,3 +103,35 @@ export async function mergeWithConflicts(
   const merge = await runGit({ cwd: dir, args: ['merge', 'theirs'] })
   if (merge.code === 0) throw new Error('expected the merge to stop with conflicts')
 }
+
+/**
+ * A repository with a submodule at `vendor/lib`, committed at the last of three commits (`lib 1` to `lib 3`). Git
+ * refuses submodules from local folders unless told otherwise, which only this one `submodule add` is.
+ */
+export async function repoWithSubmodule(tempDir: (prefix: string) => string): Promise<{
+  dir: string
+  sub: string
+  /** The submodule's commits, oldest first. */
+  commits: string[]
+}> {
+  const source = await initRepo(tempDir('gm-sub-source-'), { initialCommit: false })
+  const commits: string[] = []
+  for (const n of [1, 2, 3]) {
+    writeFileSync(join(source, 'lib.txt'), `${n}\n`)
+    await git(source, 'add', '-A')
+    await git(source, 'commit', '-m', `lib ${n}`)
+    commits.push((await git(source, 'rev-parse', 'HEAD')).trim())
+  }
+  const dir = await initRepo(tempDir('gm-sub-'))
+  await git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source, 'vendor/lib')
+  await git(dir, 'commit', '-m', 'Add the library')
+  const sub = join(dir, 'vendor', 'lib')
+  await git(sub, 'config', 'user.email', 'test@example.com')
+  await git(sub, 'config', 'user.name', 'Test User')
+  return { dir, sub, commits }
+}
+
+/** The pointer Git LFS keeps for a file; `id` makes different contents. */
+export function lfsPointer(id: number, size: number): string {
+  return `version https://git-lfs.github.com/spec/v1\noid sha256:${id.toString(16).padStart(64, '0')}\nsize ${size}\n`
+}

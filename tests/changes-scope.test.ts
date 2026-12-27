@@ -3,6 +3,7 @@ import type { StatusEntry } from '../src/shared/ipc'
 import {
   actionLabel,
   actionScope,
+  blockedReason,
   bulkLabel,
   canApply,
   focusAfterAction,
@@ -36,6 +37,32 @@ describe('canApply', () => {
     expect(paths('stage')).toEqual(['both.ts', 'changed.ts', 'new.ts', 'conflict.ts'])
     expect(paths('unstage')).toEqual(['staged.ts', 'both.ts'])
     expect(paths('discard')).toEqual(['both.ts', 'changed.ts', 'new.ts'])
+  })
+})
+
+describe('submodules and nested repositories', () => {
+  const flags = { newCommits: false, modifiedContent: false, untrackedContent: false }
+  const moved = entry('sub', { submodule: { ...flags, newCommits: true, modifiedContent: true } })
+  const dirty = entry('sub', { submodule: { ...flags, untrackedContent: true } })
+  const removed = entry('sub', { workTreeStatus: 'D', submodule: flags })
+  const nested = entry('tools/', { indexStatus: '?', workTreeStatus: '?', untracked: true, nestedRepo: true })
+  const replaced = entry('tools', { workTreeStatus: 'T', nestedRepo: true })
+
+  it('are staged only when there is a commit to record, and submodules never discarded', () => {
+    expect([moved, dirty, removed, nested, replaced].map((s) => canApply('stage', s))).toEqual([true, false, true, false, false])
+    expect([moved, dirty, removed, nested, replaced].map((s) => canApply('discard', s))).toEqual([false, false, false, true, false])
+    expect(rowAction(dirty, 'unstaged')).toBeNull()
+    expect(rowAction({ ...dirty, staged: true }, 'staged')).toBe('unstage')
+  })
+
+  it('say why', () => {
+    const scope = actionScope('stage', [dirty], NONE, { path: 'sub', side: 'unstaged' })
+    expect(scope).toMatchObject({ source: 'none', paths: [] })
+    expect(actionLabel('stage', scope).title).toMatch(/inside the submodule/)
+    expect(blockedReason('discard', moved)).toMatch(/in the submodule itself/)
+    expect(blockedReason('discard', replaced)).toMatch(/would delete the repository/)
+    expect(blockedReason('stage', nested)).toMatch(/not a submodule/)
+    expect(blockedReason('stage', changed)).toBeNull()
   })
 })
 

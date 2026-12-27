@@ -1,6 +1,6 @@
 import type { DiffResult, StashFile, StashFileDiffRequest, StashFiles, StashOptions } from '@shared/ipc'
 import { assertSha, assertStashRef } from './guards'
-import { getTreeFileDiff, limitFileList, parseNameStatusZ } from './history'
+import { getTreeFileDiff, limitFileList, parseRawZ } from './history'
 import { saveStashRecovery } from './recovery'
 import { gitOk, resolveHeadSha, runGit } from './shared'
 
@@ -83,9 +83,9 @@ export async function getStashFiles(repoPath: string, ref: string, sha: string):
   await currentStashRef(repoPath, ref, sha)
   const { base, untracked } = await stashParents(repoPath, sha)
   const tracked = await gitOk(repoPath, [
-    'diff-tree', '-r', '-M', '-z', '--name-status', '--no-ext-diff', '--no-textconv', base, sha, '--'
+    'diff-tree', '-r', '-M', '-z', '--raw', '--no-ext-diff', '--no-textconv', base, sha, '--'
   ])
-  const files: StashFile[] = parseNameStatusZ(tracked)
+  const files: StashFile[] = parseRawZ(tracked)
   if (untracked) {
     const names = await gitOk(repoPath, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', untracked])
     for (const path of names.split('\0')) if (path) files.push({ path, status: 'added', untracked: true })

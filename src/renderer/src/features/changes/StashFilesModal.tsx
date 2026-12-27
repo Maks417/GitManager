@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type React from 'react'
 import type { DiffResult, StashEntry, StashFile, StashFiles } from '@shared/ipc'
-import { Banner, FileStatusDot, Modal } from '../../components/ui'
+import { Banner, FileStatusDot, Modal, RepoFolderBadge } from '../../components/ui'
 import { omittedFilesNote } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
 import { createDiffNavigation } from '../../logic/diff-navigation'
@@ -125,6 +125,7 @@ export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): 
               <div className="row-inline">
                 <FileStatusDot kind={f.untracked ? 'untracked' : f.status} oldPath={f.oldPath} />
                 <span className="cell-ellipsis">{f.path}</span>
+                <RepoFolderBadge submodule={f.submodule} />
               </div>
             </li>
           ))}

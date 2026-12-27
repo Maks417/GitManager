@@ -39,6 +39,7 @@ Layout: **Columns** (ours | result | theirs) or **Stacked** (ours and theirs abo
 - Files may lack base/ours/theirs stages (`ConflictFile` flags); UI still loads available sides.
 - `hasUnresolvedMarkers` blocks treating a file as done when markers remain.
 - Binary files and files over 8 MB are not shown as text; resolve them with Take ours / Take theirs (`merge:resolve-side`).
+- The same goes for submodules and Git LFS files, with what each side holds ([Submodules & Git LFS](submodules-and-lfs.md)). Taking a side of a submodule records that side's commit, whatever is checked out in it.
 - Files that are not valid UTF-8 (Windows-1251, Latin-1, Shift-JIS…) in the base, ours, theirs or the work tree are not editable either (`MergeSides.notUtf8`): decoding and saving them would replace every other byte sequence with U+FFFD. `saveMergeResult` checks again and refuses. Taking a side goes through `git checkout`, so its bytes stay as they are.
 - A UTF-8 byte order mark is kept: Monaco drops it from the editor's text, so `takeBom` sets it aside on load and it is put back on save.
 - Regions are re-parsed from the result text on every edit, and the file's line endings (LF / CRLF) are preserved: the panes mount only once the file is loaded, and the result model's EOL is set from the file (Monaco would otherwise default an empty model to CRLF on Windows).

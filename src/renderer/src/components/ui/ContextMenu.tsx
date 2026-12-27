@@ -7,6 +7,8 @@ export interface MenuItem {
   label: string
   onSelect: () => void
   disabled?: boolean
+  /** Why the item is disabled, as its tooltip. */
+  reason?: string
   /** Destructive: shown in the danger color. */
   danger?: boolean
   /** Starts a new group: a line above it. */
@@ -109,6 +111,7 @@ export function ContextMenu({ x, y, items, ariaLabel, onClose }: ContextMenuProp
             type="button"
             role="menuitem"
             disabled={item.disabled}
+            title={item.disabled ? item.reason : undefined}
             className={item.danger ? 'context-menu-danger' : undefined}
             onClick={() => {
               close()

@@ -185,7 +185,9 @@ export const FileChangeSchema = z.object({
   status: z.enum(['added', 'modified', 'deleted', 'renamed', 'copied', 'unmerged', 'typechange']),
   additions: z.number().optional(),
   deletions: z.number().optional(),
-  oldPath: z.string().optional()
+  oldPath: z.string().optional(),
+  /** A submodule on either side: the change is of the commit it names, not of text. */
+  submodule: z.boolean().optional()
 })
 export type FileChange = z.infer<typeof FileChangeSchema>
 
@@ -293,6 +295,35 @@ export const HunkSetSchema = z.object({
 })
 export type HunkSet = z.infer<typeof HunkSetSchema>
 
+/** A commit of a submodule; the subject is null when the submodule is not checked out or does not have it. */
+export const SubmoduleCommitSchema = z.object({ sha: z.string(), subject: z.string().nullable() })
+export type SubmoduleCommit = z.infer<typeof SubmoduleCommitSchema>
+
+export const SubmoduleChangeSchema = z.object({
+  /** The commits named before and after; null where there is no submodule. In a conflict: ours and theirs. */
+  old: SubmoduleCommitSchema.nullable(),
+  new: SubmoduleCommitSchema.nullable(),
+  checkedOut: z.boolean(),
+  /** Commits only the new or only the old side has; null when that is not known. */
+  counts: z.object({ added: z.number(), removed: z.number() }).nullable(),
+  /** The newest of them. */
+  added: z.array(SubmoduleCommitSchema),
+  removed: z.array(SubmoduleCommitSchema),
+  /** Uncommitted changes inside the submodule (unstaged side only). */
+  modifiedContent: z.boolean(),
+  untrackedContent: z.boolean(),
+  conflicted: z.boolean()
+})
+export type SubmoduleChange = z.infer<typeof SubmoduleChangeSchema>
+
+/** One version of a Git LFS file; `oid` is null when it is the real content instead of a pointer. */
+export const LfsSideSchema = z.object({ oid: z.string().nullable(), size: z.number() })
+export type LfsSide = z.infer<typeof LfsSideSchema>
+
+/** Both versions; a side is null when the file does not exist there. */
+export const LfsChangeSchema = z.object({ old: LfsSideSchema.nullable(), new: LfsSideSchema.nullable() })
+export type LfsChange = z.infer<typeof LfsChangeSchema>
+
 export const DiffResultSchema = z.object({
   path: z.string(),
   oldText: z.string(),
@@ -301,7 +332,12 @@ export const DiffResultSchema = z.object({
   /** Set for image files (by extension), next to the text diff. */
   image: ImagePreviewSchema.optional(),
   /** Work-tree diffs only: set when single hunks or lines can be staged, unstaged or discarded. */
-  hunks: HunkSetSchema.optional()
+  hunks: HunkSetSchema.optional(),
+  /** At most one of these is set, for what is no plain file. There are no texts, image and hunks then. */
+  submodule: SubmoduleChangeSchema.optional(),
+  /** Another Git repository inside the work tree that is not a submodule. */
+  nestedRepo: z.boolean().optional(),
+  lfs: LfsChangeSchema.optional()
 })
 export type DiffResult = z.infer<typeof DiffResultSchema>
 
@@ -333,7 +369,13 @@ export const StatusEntrySchema = z.object({
   untracked: z.boolean(),
   conflicted: z.boolean(),
   /** Where a renamed or copied path came from. */
-  oldPath: z.string().optional()
+  oldPath: z.string().optional(),
+  /** Set for a submodule, with what differs in its folder from the commit that is staged. */
+  submodule: z
+    .object({ newCommits: z.boolean(), modifiedContent: z.boolean(), untrackedContent: z.boolean() })
+    .optional(),
+  /** Another Git repository inside the work tree that is not a submodule. */
+  nestedRepo: z.boolean().optional()
 })
 export type StatusEntry = z.infer<typeof StatusEntrySchema>
 
@@ -444,7 +486,8 @@ export const ConflictFileSchema = z.object({
   path: z.string(),
   hasBase: z.boolean(),
   hasOurs: z.boolean(),
-  hasTheirs: z.boolean()
+  hasTheirs: z.boolean(),
+  submodule: z.boolean().optional()
 })
 export type ConflictFile = z.infer<typeof ConflictFileSchema>
 
@@ -468,7 +511,10 @@ export const MergeSidesSchema = z.object({
   /** Text panes are empty when a version is binary, too large or not UTF-8; resolve by taking a whole side. */
   binary: z.boolean(),
   tooLarge: z.boolean(),
-  notUtf8: z.boolean()
+  notUtf8: z.boolean(),
+  /** Set for a submodule or a Git LFS file, with what each side holds. The texts are empty: take a whole side. */
+  submodule: z.object({ ours: SubmoduleCommitSchema.nullable(), theirs: SubmoduleCommitSchema.nullable() }).optional(),
+  lfs: z.object({ ours: LfsSideSchema.nullable(), theirs: LfsSideSchema.nullable() }).optional()
 })
 export type MergeSides = z.infer<typeof MergeSidesSchema>
 

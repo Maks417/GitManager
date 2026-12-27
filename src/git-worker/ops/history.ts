@@ -16,8 +16,10 @@ import { parseHistorySearch, type HistorySearch } from '@shared/history-query'
 import { gitOk, readGitBlobCapped, readGitShowCapped, runGit, runGitDelimited, type CappedGitOutput } from '../git-runner'
 import { canReadObjects, readObject, readObjectInfo } from '../object-reader'
 import { assertRevision, assertSha, readRepoFile, resolveRepoPath } from './guards'
+import { lfsChange } from './lfs'
 import { getDiffHunks, getDiffHunksAndBlobs } from './patch'
 import { resolveHeadSha, SHA_RE } from './shared'
+import { GITLINK_MODE, submoduleChangeInTrees, workTreeSubmodule } from './submodules'
 
 /** List payload omits body (`%b`) — load body only in commit detail. */
 const LIST_LOG_FORMAT = ['%H', '%h', '%P', '%s', '%an', '%ae', '%aI', '%D'].join('%x1f') + '%x1e'
@@ -340,11 +342,11 @@ export async function getCommitDetail(repoPath: string, sha: string): Promise<Co
   }
 
   // -z: raw (unquoted) paths; --root: list the initial commit's files; -M: detect renames.
-  const nameStatus = await gitOk(repoPath, [
+  const changes = await gitOk(repoPath, [
     'diff-tree',
     '-z',
     '--no-commit-id',
-    '--name-status',
+    '--raw',
     '--no-ext-diff',
     '--no-textconv',
     '-r',
@@ -355,7 +357,7 @@ export async function getCommitDetail(repoPath: string, sha: string): Promise<Co
     sha
   ])
 
-  const files = parseNameStatusZ(nameStatus)
+  const files = parseRawZ(changes)
   return {
     commit: decorateCommitsWithColors([commit])[0]!,
     ...limitFileList(files, MAX_DETAIL_FILES)
@@ -397,6 +399,31 @@ export function parseNameStatusZ(out: string): FileChange[] {
       const path = tokens[i++]
       if (path) files.push({ path, status: mapNameStatus(status) })
     }
+  }
+  return files
+}
+
+/**
+ * Parse `--raw -z` output: `:<old mode> <new mode> <old id> <new id> S\0path\0`, with a second path for renames and
+ * copies. Unlike `--name-status` it has the modes, which tell submodules from files.
+ */
+export function parseRawZ(out: string): FileChange[] {
+  const tokens = out.split('\0')
+  const files: FileChange[] = []
+  let i = 0
+  while (i < tokens.length) {
+    const header = tokens[i++]
+    if (!header?.startsWith(':')) continue
+    const [oldMode = '', newMode, , , status = ''] = header.slice(1).split(' ')
+    const oldPath = status[0] === 'R' || status[0] === 'C' ? tokens[i++] : undefined
+    const path = tokens[i++]
+    if (!path) continue
+    files.push({
+      path,
+      ...(oldPath !== undefined && { oldPath }),
+      status: mapNameStatus(status),
+      ...((oldMode === GITLINK_MODE || newMode === GITLINK_MODE) && { submodule: true })
+    })
   }
   return files
 }
@@ -465,6 +492,11 @@ async function readWorktreeFileCapped(
   if (!file.exists || file.buffer.length === 0) return { text: '', binary: false }
   if (file.buffer.includes(0)) return { text: '', binary: true }
   return { text: capDiffText(file.buffer.toString('utf8')), binary: false }
+}
+
+async function worktreeFileSize(repoPath: string, path: string): Promise<number | null> {
+  const file = await readRepoFile(repoPath, path, 0)
+  return file.exists ? file.size : null
 }
 
 /** Image types the diff pane previews, by extension. */
@@ -564,6 +596,15 @@ export async function getTreeFileDiff(
       path
     )
   ])
+  if (mayBeSubmodule(newSide)) {
+    const submodule = await submoduleChangeInTrees(repoPath, baseSha, targetSha, path, oldPath)
+    if (submodule) return withoutText(path, { submodule })
+  }
+  const lfs = await lfsChange(
+    { text: oldSide.text, size: async () => (oldSpec ? gitBlobSize(repoPath, oldSpec) : null) },
+    { text: newSide.text, size: () => gitBlobSize(repoPath, newSpec) }
+  )
+  if (lfs) return withoutText(path, { lfs })
   const binary = oldSide.binary || newSide.binary
   return {
     path,
@@ -572,6 +613,19 @@ export async function getTreeFileDiff(
     binary,
     ...(image && { image })
   }
+}
+
+/**
+ * Whether to ask Git if this is a submodule. One has no blob, and in the work tree it is a folder, so it reads like a
+ * missing file; or like a commit, in a repository that has the submodule's commits as its own.
+ */
+function mayBeSubmodule({ text, binary }: { text: string; binary: boolean }): boolean {
+  return !binary && (!text || /^commit [0-9a-f]{40}/.test(text))
+}
+
+/** A submodule, a nested repository or an LFS file: described in words, without texts, images or hunks. */
+function withoutText(path: string, about: Pick<DiffResult, 'submodule' | 'nestedRepo' | 'lfs'>): DiffResult {
+  return { path, oldText: '', newText: '', binary: false, ...about }
 }
 
 async function blobAtHead(repoPath: string, path: string): Promise<BlobText> {
@@ -635,16 +689,30 @@ async function readWorkingTreeDiff(repoPath: string, path: string, side: 'staged
       path
     )
   ])
-  return workingTreeDiffResult(path, oldSide, newSide, image, hunks)
+  return workingTreeDiffResult(repoPath, path, side, oldSide, newSide, image, hunks)
 }
 
-function workingTreeDiffResult(
+/** What both ways of reading a working-tree diff return: a submodule or an LFS file in words, else the texts. */
+async function workingTreeDiffResult(
+  repoPath: string,
   path: string,
+  side: 'staged' | 'unstaged',
   oldSide: { text: string; binary: boolean },
   newSide: { text: string; binary: boolean },
   image: ImagePreview | undefined,
   hunks: DiffResult['hunks']
-): DiffResult {
+): Promise<DiffResult> {
+  if (mayBeSubmodule(newSide)) {
+    const about = await workTreeSubmodule(repoPath, path, side).catch(() => undefined)
+    if (about) return withoutText(path, about)
+  }
+  const sizeInHead = (): Promise<number | null> => gitBlobSize(repoPath, `HEAD:${path}`)
+  const sizeInIndex = (): Promise<number | null> => gitBlobSize(repoPath, `:${path}`)
+  const lfs = await lfsChange(
+    { text: oldSide.text, size: side === 'staged' ? sizeInHead : async () => (await sizeInIndex()) ?? sizeInHead() },
+    { text: newSide.text, size: side === 'staged' ? sizeInIndex : () => worktreeFileSize(repoPath, path) }
+  )
+  if (lfs) return withoutText(path, { lfs })
   const binary = oldSide.binary || newSide.binary
   return {
     path,
@@ -694,5 +762,5 @@ export async function getWorkingTreeDiff(
     // Without hunks the file is still shown and staged as a whole.
     getDiffHunks(repoPath, path, side).catch(() => undefined)
   ])
-  return workingTreeDiffResult(path, oldSide, newSide, image, hunks)
+  return workingTreeDiffResult(repoPath, path, side, oldSide, newSide, image, hunks)
 }

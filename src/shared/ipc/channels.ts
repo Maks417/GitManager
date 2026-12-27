@@ -40,6 +40,7 @@ export const IpcChannels = {
     remove: 'repo:remove',
     openDialog: 'repo:open-dialog',
     addDropped: 'repo:add-dropped',
+    addNested: 'repo:add-nested',
     create: 'repo:create',
     inspectNewRepo: 'repo:inspect-new-repo',
     clone: 'repo:clone',

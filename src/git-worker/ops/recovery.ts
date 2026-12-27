@@ -285,7 +285,8 @@ export async function restoreRecovery(repoPath: string, id: string): Promise<voi
     throw new Error('Finish or abort the operation in progress before restoring a backup.')
   }
   const isDirty = async (): Promise<boolean> =>
-    Boolean((await gitOk(repoPath, ['status', '--porcelain=v2', '--untracked-files=all'])).trim())
+    // Changed files inside a submodule are not this repository's, and applying a backup does not touch them.
+    Boolean((await gitOk(repoPath, ['status', '--porcelain=v2', '--untracked-files=all', '--ignore-submodules=dirty'])).trim())
   if (await isDirty()) throw new Error('Commit or stash your current changes, including untracked files, before restoring a backup.')
   const sha = assertSha((await gitOk(repoPath, ['rev-parse', '--verify', id])).trim())
   try {

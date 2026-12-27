@@ -97,9 +97,9 @@ export function registerAppHandlers(): void {
     assertSender(event)
     await openInEditor(parseRepoPath(repoPath), z.string().min(1).nullish().parse(path) ?? null)
   })
-  ipcMain.handle(IpcChannels.shell.openInTerminal, async (event, repoPath: unknown) => {
+  ipcMain.handle(IpcChannels.shell.openInTerminal, async (event, repoPath: unknown, path: unknown) => {
     assertSender(event)
-    await openInTerminal(parseRepoPath(repoPath))
+    await openInTerminal(parseRepoPath(repoPath), z.string().min(1).nullish().parse(path) ?? null)
   })
   ipcMain.handle(IpcChannels.shell.listTools, async (event) => {
     assertSender(event)

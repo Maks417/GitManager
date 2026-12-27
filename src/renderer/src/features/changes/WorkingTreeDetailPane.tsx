@@ -36,6 +36,7 @@ import {
   actionScope,
   actionSide,
   bulkLabel,
+  canApply,
   focusAfterAction,
   isChanged,
   isStaged,
@@ -235,7 +236,10 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
    */
   const applyToFiles = async (action: FileAction, paths: string[], uncheck: string[]): Promise<void> => {
     if (busy || paths.length === 0) return
-    if (action === 'discard' && !(await confirm(confirmDiscard(paths)))) return
+    if (action === 'discard') {
+      const nested = status.filter((s) => s.nestedRepo && paths.includes(s.path)).map((s) => s.path)
+      if (!(await confirm(confirmDiscard(paths, nested)))) return
+    }
     const side = actionSide(action)
     const next =
       diffSide === side
@@ -291,7 +295,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   }
 
   const bulkButton = (action: 'stage' | 'unstage', icon: React.ReactNode): React.JSX.Element => {
-    const entries = action === 'stage' ? changesShown : stagedShown
+    const entries = action === 'stage' ? changesShown.filter((s) => canApply('stage', s)) : stagedShown
     const { text, hint, title } = bulkLabel(action, entries.length, filtering)
     return (
       <Button
@@ -629,6 +633,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
               sideBySide={diffView === 'side-by-side'}
               syntaxHighlighting={syntaxHighlighting}
               navigation={diffNavigation}
+              workTreeSide={diffSide}
               hunkActions={
                 busy || diffLoading || awaitingReload || focused?.conflicted
                   ? undefined

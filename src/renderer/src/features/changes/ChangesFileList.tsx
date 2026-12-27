@@ -2,12 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { ChevronDown, ChevronRight, Minus, Plus, Undo2 } from 'lucide-react'
 import type { StatusEntry } from '@shared/ipc'
-import { FileStatusDot, IconButton, isMenuKey, menuPointFor, RefPill, type MenuItem } from '../../components/ui'
+import { FileStatusDot, IconButton, isMenuKey, menuPointFor, RefPill, RepoFolderBadge, type MenuItem } from '../../components/ui'
 import type { DiffSide } from '../../hooks/selection'
 import { LIST_ROW_ATTR, ListSpacer, useListWindow, type ListWindow } from '../../hooks/useListWindow'
-import { canApply, rowAction, shownCount, type FileAction } from '../../logic/changes-scope'
+import { blockedReason, canApply, rowAction, shownCount, type FileAction } from '../../logic/changes-scope'
 import { fileStatusLabel, statusKindFor } from '../../logic/file-status'
 import { nextListIndex } from '../../logic/list-nav'
+import { submoduleRowLabel } from '../../logic/whole-file-summary'
 import { pathDetail, pathTitle, splitPath } from '../../logic/path-label'
 import { useFileMenu, type FileTarget } from '../../state/FileMenuProvider'
 import { useSelectionActions, useSelectionFocus } from '../../state/SelectionProvider'
@@ -20,7 +21,8 @@ type OnFileAction = (action: FileAction, path: string) => void
 function fileTarget(s: StatusEntry, side: DiffSide, busy: boolean, onFileAction: OnFileAction): FileTarget {
   const item = (action: FileAction, label: string): MenuItem => ({
     label,
-    disabled: busy,
+    disabled: busy || !canApply(action, s),
+    reason: blockedReason(action, s) ?? undefined,
     danger: action === 'discard',
     onSelect: () => onFileAction(action, s.path)
   })
@@ -29,12 +31,13 @@ function fileTarget(s: StatusEntry, side: DiffSide, busy: boolean, onFileAction:
       ? [item('unstage', 'Unstage')]
       : [
           item('stage', s.conflicted ? 'Stage as resolved' : 'Stage'),
-          ...(canApply('discard', s) ? [item('discard', 'Discard changes')] : [])
+          ...(s.conflicted ? [] : [item('discard', 'Discard changes')])
         ]
   return {
     path: s.path,
     inWorkTree: s.workTreeStatus !== 'D' && s.indexStatus !== 'D',
     untracked: s.untracked,
+    isRepository: Boolean(s.submodule || s.nestedRepo),
     actions
   }
 }
@@ -97,7 +100,7 @@ const ChangesFileRow = memo(function ChangesFileRow({
       role="option"
       aria-selected={active}
       aria-checked={checked}
-      aria-label={`${fileStatusLabel(kind, oldPath)} ${entry.path}`}
+      aria-label={`${fileStatusLabel(kind, oldPath)} ${entry.submodule ? 'submodule ' : entry.nestedRepo ? 'nested repository ' : ''}${entry.path}`}
       className={[active ? 'active' : '', checked ? 'checked' : ''].filter(Boolean).join(' ')}
       onClick={() => onSelect(entry.path, side)}
       onContextMenu={(e) => {
@@ -123,6 +126,11 @@ const ChangesFileRow = memo(function ChangesFileRow({
           <span className="cell-ellipsis changes-file-name">{splitPath(entry.path).name}</span>
           {detail && <span className="cell-ellipsis muted text-xs changes-file-folder">{detail}</span>}
         </span>
+        <RepoFolderBadge
+          submodule={Boolean(entry.submodule)}
+          nestedRepo={entry.nestedRepo}
+          title={entry.submodule && submoduleRowLabel(entry.submodule)}
+        />
         {entry.conflicted && <RefPill tone="danger">conflict</RefPill>}
         <span className="changes-row-actions">
           {side === 'unstaged' &&

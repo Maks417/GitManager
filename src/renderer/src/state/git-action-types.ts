@@ -24,6 +24,8 @@ export interface GitActions {
   addRepo: () => Promise<void>
   /** Adds the folders dropped on the window and opens the first; what could not be added goes to the banner. */
   addDroppedFolders: (items: File[]) => Promise<void>
+  /** Adds a submodule, or another repository inside `repoPath`, to the list and opens it. */
+  addNestedRepo: (repoPath: string, path: string) => Promise<void>
   openClone: () => void
   openNewRepo: () => void
   selectRepo: (repo: Repository) => void

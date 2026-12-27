@@ -30,6 +30,12 @@ Git runs in the background, where it cannot ask questions in a terminal, and the
 
 A fetch, pull, push or clone without any output for 5 minutes is stopped. A prompt that nobody can see is a common reason.
 
+## Git LFS is not installed
+
+"This repository uses Git LFS, which is not installed on this computer" appears when Git is set up to run Git LFS but cannot find it. Install it from [git-lfs.com](https://git-lfs.com), restart the app so that it finds the program, and try again.
+
+An LFS file that is only a small text starting with `version https://git-lfs.github.com/spec/v1` in your folder was not downloaded. The app does not download it: run `git lfs install`, then `git lfs pull` in a terminal ([Submodules & Git LFS](features/submodules-and-lfs.md)).
+
 ## Changes show up late
 
 The app watches the open repository for changes. When it cannot, it checks every 5 seconds while its window has the focus, and a banner says why.

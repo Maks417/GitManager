@@ -6,6 +6,10 @@ const SSH_TAIL =
   'fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.'
 
 const KNOWN: [string, string, RegExp][] = [
+  ['no Git LFS, clean filter', "git-lfs clean -- 'b.bin': line 1: git-lfs: command not found\nerror: external filter 'git-lfs clean -- %f' failed 127\nfatal: b.bin: clean filter 'lfs' failed", /uses Git LFS, which is not installed/],
+  ['no Git LFS, on Linux', "git-lfs smudge -- 'b.bin': 1: git-lfs: not found\nfatal: b.bin: smudge filter lfs failed", /uses Git LFS, which is not installed/],
+  ['no Git LFS, filter process', 'git-lfs filter-process: line 1: git-lfs: command not found\nfatal: the remote end hung up unexpectedly', /uses Git LFS, which is not installed/],
+  ['no Git LFS, hook', "This repository is configured for Git LFS but 'git-lfs' was not found on your path.", /uses Git LFS, which is not installed/],
   ['HTTPS sign-in', "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/o/r.git/'", /could not sign in to github\.com/],
   ['no saved sign-in', "fatal: could not read Username for 'https://gitlab.example.com:8443': terminal prompts disabled", /could not sign in to gitlab\.example\.com:8443/],
   ['401', "fatal: unable to access 'https://host/x.git/': The requested URL returned error: 401", /could not sign in to host/],

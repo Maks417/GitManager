@@ -101,6 +101,7 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       },
       openDialog: async () => null,
       addDropped: notFaked('repo.addDropped'),
+      addNested: notFaked('repo.addNested'),
       create: notFaked('repo.create'),
       inspectNewRepo: notFaked('repo.inspectNewRepo'),
       clone: notFaked('repo.clone'),

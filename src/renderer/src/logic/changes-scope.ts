@@ -9,25 +9,50 @@ export const actionSide = (action: FileAction): FileSide => (action === 'unstage
 export const isStaged = (entry: StatusEntry): boolean => entry.staged
 export const isChanged = (entry: StatusEntry): boolean => entry.unstaged || entry.untracked
 
+const NESTED_REPO_NOT_STAGED = 'A nested repository that is not a submodule cannot be staged'
+const NESTED_REPO_NOT_DISCARDED = 'Discarding would delete the repository in this folder'
+const SUBMODULE_CONTENT_NOT_STAGED = 'Commit the changes inside the submodule first'
+const SUBMODULE_NOT_DISCARDED = 'Discard changes to a submodule in the submodule itself'
+
+/**
+ * Why Stage or Discard leaves a changed submodule or nested repository alone; null when nothing about it is special.
+ * Its files belong to another repository, and Git can only record which commit is checked out there.
+ */
+export function blockedReason(action: FileAction, entry: StatusEntry): string | null {
+  if (action === 'stage') {
+    if (entry.nestedRepo) return NESTED_REPO_NOT_STAGED
+    const { submodule } = entry
+    const contentOnly = submodule && !submodule.newCommits && (submodule.modifiedContent || submodule.untrackedContent)
+    return contentOnly && !entry.conflicted ? SUBMODULE_CONTENT_NOT_STAGED : null
+  }
+  if (action !== 'discard') return null
+  if (entry.submodule) return SUBMODULE_NOT_DISCARDED
+  // Bringing the file back would delete the repository that took its place.
+  return entry.nestedRepo && !entry.untracked ? NESTED_REPO_NOT_DISCARDED : null
+}
+
 /** Conflicted files cannot be discarded: they are resolved in the merge editor. */
 export function canApply(action: FileAction, entry: StatusEntry): boolean {
   if (action === 'unstage') return isStaged(entry)
+  if (blockedReason(action, entry) !== null) return false
   return isChanged(entry) && !(action === 'discard' && entry.conflicted)
 }
 
 /**
  * What Enter and the button on a row do: unstage a staged file, stage another one. Null for a conflicted
- * file, since staging marks it as resolved; that takes the menu or the Stage button.
+ * file, since staging marks it as resolved; that takes the menu or the Stage button. Null too when it cannot be staged.
  */
 export function rowAction(entry: StatusEntry, side: FileSide): FileAction | null {
   if (side === 'staged') return 'unstage'
-  return entry.conflicted ? null : 'stage'
+  return entry.conflicted || !canApply('stage', entry) ? null : 'stage'
 }
 
 export interface ActionScope {
   /** `checked`: the checked files decide, also when the action suits none of them. */
   source: 'checked' | 'focused' | 'none'
   paths: string[]
+  /** Why there is nothing to act on, when the focused row is a submodule or nested repository the action leaves alone. */
+  reason?: string
 }
 
 /**
@@ -45,9 +70,9 @@ export function actionScope(
     return { source: 'checked', paths: checkedShown.filter((s) => canApply(action, s)).map((s) => s.path) }
   }
   const entry = focused.side === actionSide(action) ? shown.find((s) => s.path === focused.path) : undefined
-  return entry && canApply(action, entry)
-    ? { source: 'focused', paths: [entry.path] }
-    : { source: 'none', paths: [] }
+  if (entry && canApply(action, entry)) return { source: 'focused', paths: [entry.path] }
+  const reason = entry && blockedReason(action, entry)
+  return { source: 'none', paths: [], ...(reason && { reason }) }
 }
 
 const VERBS: Record<FileAction, string> = { stage: 'Stage', unstage: 'Unstage', discard: 'Discard' }
@@ -70,7 +95,7 @@ export function actionLabel(action: FileAction, scope: ActionScope): ActionLabel
   }
   if (scope.paths.length === 0) {
     const what = scope.source === 'checked' ? 'checked' : 'checked or focused'
-    const none = `No ${what} file to ${verb.toLowerCase()}`
+    const none = scope.reason ?? `No ${what} file to ${verb.toLowerCase()}`
     return { text: verb, hint: none, title: none }
   }
   const all = `${verb} ${countFiles(scope.paths.length, 'checked ')}`

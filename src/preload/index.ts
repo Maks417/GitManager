@@ -9,6 +9,7 @@ const api = {
     openDialog: () => ipcRenderer.invoke(IpcChannels.repo.openDialog),
     // The path is read here, not in the page: a `File` made by a script has none, so only a real drop names a folder.
     addDropped: (item: File) => ipcRenderer.invoke(IpcChannels.repo.addDropped, webUtils.getPathForFile(item)),
+    addNested: (repoPath: string, path: string) => ipcRenderer.invoke(IpcChannels.repo.addNested, repoPath, path),
     create: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.create, request),
     inspectNewRepo: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.inspectNewRepo, request),
     clone: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.clone, request),
@@ -179,7 +180,8 @@ const api = {
       ipcRenderer.invoke(IpcChannels.shell.openWorktreeFolder, repoPath, path),
     openInEditor: (repoPath: string, path?: string) =>
       ipcRenderer.invoke(IpcChannels.shell.openInEditor, repoPath, path),
-    openInTerminal: (repoPath: string) => ipcRenderer.invoke(IpcChannels.shell.openInTerminal, repoPath),
+    openInTerminal: (repoPath: string, path?: string) =>
+      ipcRenderer.invoke(IpcChannels.shell.openInTerminal, repoPath, path),
     listTools: () => ipcRenderer.invoke(IpcChannels.shell.listTools),
     pickProgram: (kind: string) => ipcRenderer.invoke(IpcChannels.shell.pickProgram, kind)
   }

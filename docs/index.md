@@ -39,6 +39,7 @@ Start at the root [README](../README.md).
 | Reference comparison | [reference-comparison](features/reference-comparison.md) |
 | Recovery | [recovery](features/recovery.md) |
 | Keyboard shortcuts & menu | [keyboard-shortcuts](features/keyboard-shortcuts.md) |
+| Submodules & Git LFS | [submodules-and-lfs](features/submodules-and-lfs.md) |
 | Merge editor | [merge-editor](features/merge-editor.md) |
 | Host accounts | [host-accounts](features/host-accounts.md) |
 | Preferences, editor and terminal | [preferences](features/preferences.md) |

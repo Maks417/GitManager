@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
 import type { Comparison, DiffResult } from '@shared/ipc'
-import { Banner, Button, Field, FileStatusDot, Input, Modal } from '../../components/ui'
+import { Banner, Button, Field, FileStatusDot, Input, Modal, RepoFolderBadge } from '../../components/ui'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { toErrorMessage } from '../../lib/errors'
 import { omittedFilesNote } from '../../lib/copy'
@@ -84,7 +84,7 @@ export function CompareModal({ repoPath, refs, initialBase, initialTarget, snaps
       <div className="file-history-layout">
         <ul className="file-list file-history-list" role="listbox" aria-label="Compared files" tabIndex={0} aria-activedescendant={file ? `comparison-file-${selected}` : undefined} onKeyDown={onListKeyDown}>
           {comparison?.files.map((item, index) => <li key={item.path} id={`comparison-file-${index}`} role="option" aria-selected={selected === index} className={selected === index ? 'active' : ''} onClick={() => setSelected(index)} title={item.oldPath ? `${item.oldPath} → ${item.path}` : item.path}>
-            <div className="row-inline"><FileStatusDot kind={item.status} oldPath={item.oldPath} /><span className="cell-ellipsis">{item.path}</span></div>
+            <div className="row-inline"><FileStatusDot kind={item.status} oldPath={item.oldPath} /><span className="cell-ellipsis">{item.path}</span><RepoFolderBadge submodule={item.submodule} /></div>
             {item.additions !== undefined && <span className="muted text-xs">+{item.additions} −{item.deletions}</span>}
           </li>)}
           {comparison?.omittedFiles ? <li role="presentation" className="muted">{omittedFilesNote(comparison.omittedFiles)}</li> : null}
