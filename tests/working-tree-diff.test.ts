@@ -4,6 +4,7 @@ import { join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runGit } from '../src/git-worker/git-runner'
 import { getBranches, getStatus, getWorkingTreeDiff, inspectRepository, loadHistory, stagePaths, unstagePaths } from '../src/git-worker/operations'
+import { mergeWithConflicts } from './helpers/git-fixture'
 
 const dirs: string[] = []
 
@@ -45,6 +46,45 @@ describe('getWorkingTreeDiff', () => {
     const diff = await getWorkingTreeDiff(dir, 'tracked.txt', 'unstaged')
     expect(diff.oldText).toBe('line1\n')
     expect(diff.newText).toContain('unstaged')
+  }, 30000)
+
+  it('shows unstaged edits against an empty staged version, not HEAD', async () => {
+    const dir = await initRepo()
+    writeFileSync(join(dir, 'tracked.txt'), '')
+    await stagePaths(dir, ['tracked.txt'])
+    writeFileSync(join(dir, 'tracked.txt'), 'rewritten\n')
+
+    const diff = await getWorkingTreeDiff(dir, 'tracked.txt', 'unstaged')
+    expect(diff.oldText).toBe('')
+    expect(diff.newText).toBe('rewritten\n')
+  }, 30000)
+
+  it('shows edits to a newly staged file against its staged version', async () => {
+    const dir = await initRepo()
+    writeFileSync(join(dir, 'new.txt'), 'staged\n')
+    await stagePaths(dir, ['new.txt'])
+    writeFileSync(join(dir, 'new.txt'), 'staged\nedited\n')
+
+    const diff = await getWorkingTreeDiff(dir, 'new.txt', 'unstaged')
+    expect(diff.oldText).toBe('staged\n')
+    expect(diff.newText).toBe('staged\nedited\n')
+  }, 30000)
+
+  it('shows files without a normal index entry against HEAD', async () => {
+    const dir = await initRepo()
+    await runGit({ cwd: dir, args: ['rm', '--cached', 'tracked.txt'] })
+    expect((await getWorkingTreeDiff(dir, 'tracked.txt', 'unstaged')).oldText).toBe('line1\n')
+    await runGit({ cwd: dir, args: ['reset', '--hard'] })
+    await runGit({ cwd: dir, args: ['branch', '-M', 'main'] })
+
+    await mergeWithConflicts(dir, {
+      base: { 'clash.txt': 'base\n' },
+      theirs: { 'clash.txt': 'theirs\n' },
+      ours: { 'clash.txt': 'ours\n' }
+    })
+    const diff = await getWorkingTreeDiff(dir, 'clash.txt', 'unstaged')
+    expect(diff.oldText).toBe('ours\n')
+    expect(diff.newText).toContain('<<<<<<<')
   }, 30000)
 
   it('shows untracked files as empty → worktree', async () => {

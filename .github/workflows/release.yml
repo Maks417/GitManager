@@ -98,9 +98,12 @@ jobs:
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
           args=(--${{ matrix.platform }} --publish always)
-          if [ "${{ matrix.platform }}" = mac ] && [ -z "$CSC_LINK" ]; then
+          if [ "${{ matrix.platform }}" = mac ] && [ -n "$CSC_LINK" ]; then
+            # Built into the app: only a Developer ID build may download and install updates itself.
+            export GIT_MANAGER_MAC_SIGNED=1
+          elif [ "${{ matrix.platform }}" = mac ]; then
             # No Developer ID yet: ad-hoc sign, otherwise Apple Silicon refuses the modified bundle.
-            # Not notarized and can't auto-update; users open it once via right-click → Open.
+            # Not notarized and can't auto-update; users allow it once in System Settings → Privacy & Security.
             args+=(-c.mac.identity=- -c.mac.hardenedRuntime=false)
           fi
           npm run build

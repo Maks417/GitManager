@@ -74,7 +74,9 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 - Each file has a status dot for its section, coloured as in the [Brandbook](../brandbook.md#file-status): Staged shows the index change and Changes the work-tree change, so a file added and then edited again is green under Staged and amber under Changes. Hover a dot for the status; a rename or copy also names the path it came from.
 - A file moved outside Git is listed as a deleted file plus a new one until both are staged; only then does Git report a rename.
 - Discard restores tracked files from the index and moves untracked files and folders to the Trash; conflicted paths are refused. Discarding and dropping a stash ask first, in an in-app dialog.
-  Tracked discard, including hunks or lines, first saves an index/work-tree snapshot in [Recovery](recovery.md). If a snapshot cannot be saved, discard stops. Before the first commit, unstage new files to discard them to the Trash.
+  Tracked discard, including hunks or lines, first saves an index/work-tree snapshot in [Recovery](recovery.md). If a snapshot cannot be saved, discard stops. A dropped stash is kept in Recovery the same way.
+  Apply, pop and drop check that the entry is still the stash that was listed. If another tool changed the stash list, nothing is touched and the list is reloaded.
+  Before the first commit, unstage new files to discard them to the Trash.
 - Staging, unstaging and discarding many paths is split into batches that fit on one command line.
 - Commit + push: when the push fails, the commit is kept, the form is cleared, and the error says the push failed.
 - Conflicted paths surface in status and typically open the merge editor from the shell.

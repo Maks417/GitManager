@@ -1,6 +1,7 @@
 import { BrowserWindow, app, ipcMain, shell } from 'electron'
 import { IpcChannels, type UpdateStatus } from '@shared/ipc'
 import { z } from 'zod'
+import { quitGuard } from '../quit'
 import { checkForUpdates, getUpdateStatus, installUpdate, subscribeUpdateStatus } from '../updater'
 import { subscribeRepoWatch, subscribeRepoWatchState } from '../repo-watcher'
 import { listWorktreeItems } from '../../git-worker/client'
@@ -19,7 +20,7 @@ export function registerAppHandlers(): void {
   })
   ipcMain.handle(IpcChannels.updater.install, async (event) => {
     assertSender(event)
-    installUpdate()
+    installUpdate(quitGuard)
   })
 
   ipcMain.handle(IpcChannels.app.getInfo, async (event) => {

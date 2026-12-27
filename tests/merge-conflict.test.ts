@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -14,8 +14,9 @@ import {
   parseConflictMarkers,
   resolutionText
 } from '../src/merge-core/conflict'
+import { takeBom } from '../src/renderer/src/logic/merge-bom'
 import { baseLinePairs, mapLine, sideLinePairs } from '../src/renderer/src/logic/merge-scroll'
-import { initRepo, mergeWithConflicts, trackTempDirs } from './helpers/git-fixture'
+import { git, initRepo, mergeWithConflicts, trackTempDirs } from './helpers/git-fixture'
 
 const tempDir = trackTempDirs()
 
@@ -72,6 +73,71 @@ describe('merge conflict resolution against real git', () => {
     expect(await listConflictFiles(dir)).toEqual([])
   }, 30000)
 
+  it('never edits a file that is not UTF-8, and takes a side byte for byte', async () => {
+    // "Привет", "Привет, мир" and "Привет, Git" in Windows-1251, between ASCII lines.
+    const hello = [0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]
+    const file = (...tail: number[]): Buffer =>
+      Buffer.concat([Buffer.from('top\r\n'), Buffer.from([...hello, ...tail]), Buffer.from('\r\nend\r\n')])
+    const ours = file(0x2c, 0x20, 0xec, 0xe8, 0xf0)
+    const theirs = file(0x2c, 0x20, 0x47, 0x69, 0x74)
+
+    for (const side of ['ours', 'theirs'] as const) {
+      const dir = await initRepo(tempDir('gm-merge-'), { initialCommit: false })
+      await mergeWithConflicts(dir, {
+        base: { 'cp1251.txt': file() },
+        theirs: { 'cp1251.txt': theirs },
+        ours: { 'cp1251.txt': ours }
+      })
+      const blob = (await git(dir, 'rev-parse', `:${side === 'ours' ? 2 : 3}:cp1251.txt`)).trim()
+
+      const sides = await getMergeSides(dir, 'cp1251.txt')
+      expect(sides).toMatchObject({ binary: false, tooLarge: false, notUtf8: true, ours: '', theirs: '', result: '' })
+
+      const merged = readFileSync(join(dir, 'cp1251.txt'))
+      await expect(saveMergeResult(dir, 'cp1251.txt', 'resolved\n')).rejects.toThrow(/not UTF-8/)
+      expect(readFileSync(join(dir, 'cp1251.txt')).equals(merged)).toBe(true)
+      expect(await listConflictFiles(dir)).toHaveLength(1)
+
+      await resolveConflictSide(dir, 'cp1251.txt', side)
+      expect(readFileSync(join(dir, 'cp1251.txt')).equals(side === 'ours' ? ours : theirs)).toBe(true)
+      expect((await git(dir, 'rev-parse', ':0:cp1251.txt')).trim()).toBe(blob)
+    }
+  }, 30000)
+
+  it('refuses to save when only one side is not UTF-8', async () => {
+    const dir = await initRepo(tempDir('gm-merge-'), { initialCommit: false })
+    await mergeWithConflicts(dir, {
+      base: { 'a.txt': 'cafe\n' },
+      theirs: { 'a.txt': Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]) },
+      ours: { 'a.txt': 'café\n' }
+    })
+    // The work tree is valid UTF-8 again, as after an edit in another program; the stage still is not.
+    writeFileSync(join(dir, 'a.txt'), 'café\n')
+    expect((await getMergeSides(dir, 'a.txt')).notUtf8).toBe(true)
+    await expect(saveMergeResult(dir, 'a.txt', 'café\n')).rejects.toThrow(/not UTF-8/)
+  }, 30000)
+
+  it('keeps a UTF-8 byte order mark and CRLF line endings', async () => {
+    const dir = await initRepo(tempDir('gm-merge-'), { initialCommit: false })
+    await mergeWithConflicts(dir, {
+      base: { 'bom.txt': '\uFEFFзаголовок\r\nbase\r\nend\r\n' },
+      theirs: { 'bom.txt': '\uFEFFзаголовок\r\ntheirs\r\nend\r\n' },
+      ours: { 'bom.txt': '\uFEFFзаголовок\r\nours\r\nend\r\n' }
+    })
+    const before = readFileSync(join(dir, 'bom.txt'))
+    expect([...before.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+
+    const sides = await getMergeSides(dir, 'bom.txt')
+    expect(sides).toMatchObject({ binary: false, tooLarge: false, notUtf8: false })
+    expect(sides.ours).toBe('\uFEFFзаголовок\r\nours\r\nend\r\n')
+
+    // What the editor does with the mark: set aside on load, put back on save.
+    const { bom, result } = takeBom(sides)
+    expect(result.startsWith('заголовок\r\n')).toBe(true)
+    await saveMergeResult(dir, 'bom.txt', bom + result)
+    expect(readFileSync(join(dir, 'bom.txt')).equals(before)).toBe(true)
+  }, 30000)
+
   it('resolves a modify/delete conflict as a deletion when the deleting side is taken', async () => {
     const dir = await initRepo(tempDir('gm-merge-'), { initialCommit: false })
     await mergeWithConflicts(dir, {
@@ -99,6 +165,30 @@ describe('merge conflict resolution against real git', () => {
     await expect(resolveConflictSide(dir, escape, 'ours')).rejects.toThrow(/outside the repository/)
     expect(existsSync(join(dir, escape))).toBe(false)
   }, 30000)
+})
+
+describe('byte order mark in the merge editor', () => {
+  const sides = {
+    path: 'a.txt',
+    base: '\uFEFFa',
+    ours: '\uFEFFb',
+    theirs: 'c',
+    result: '\uFEFFb',
+    oursChanges: [],
+    theirsChanges: [],
+    binary: false,
+    tooLarge: false,
+    notUtf8: false
+  }
+
+  it('is set aside when the result starts with it', () => {
+    expect(takeBom(sides)).toMatchObject({ bom: '\uFEFF', base: 'a', ours: 'b', theirs: 'c', result: 'b' })
+  })
+
+  it('stays in the text when it is inside a conflict on the first line', () => {
+    const result = '<<<<<<< HEAD\n\uFEFFb\n=======\nc\n>>>>>>> t\n'
+    expect(takeBom({ ...sides, result })).toEqual({ ...sides, result, bom: '' })
+  })
 })
 
 describe('conflict region edits', () => {

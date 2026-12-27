@@ -6,6 +6,7 @@ import { useAppStatus } from '../state/AppStatusProvider'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
 import { useSession } from '../state/RepoSessionProvider'
+import { StickyNotices } from './StickyNotices'
 
 export function WelcomeScreen(): React.JSX.Element {
   const { error } = useAppStatus()
@@ -19,6 +20,7 @@ export function WelcomeScreen(): React.JSX.Element {
 
   return (
     <div className="welcome">
+      <StickyNotices />
       {error && <Banner>{error}</Banner>}
       <div className="welcome-card">
         <h1 className="welcome-brand">Git Manager</h1>

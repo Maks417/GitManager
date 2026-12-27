@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { MenuChannels, type MenuChannel } from '../src/shared/ipc'
+import { canRunMenuCommand } from '../src/renderer/src/logic/menu-command-guard'
+
+/** [runs without a repository, runs behind a dialog] */
+const EXPECTED: Record<keyof typeof MenuChannels, [boolean, boolean]> = {
+  newRepo: [true, false],
+  addRepo: [true, false],
+  cloneRepo: [true, false],
+  accounts: [true, false],
+  updates: [true, false],
+  about: [true, false],
+  toggleDock: [true, true],
+  toggleDiffView: [true, true],
+  toggleSyntaxHighlighting: [true, true],
+  toggleSidebar: [true, true],
+  identity: [false, false],
+  remotes: [false, false],
+  compare: [false, false],
+  recovery: [false, false],
+  createBranch: [false, false],
+  merge: [false, false],
+  rebase: [false, false],
+  focusSearch: [false, false],
+  fetch: [false, false],
+  pull: [false, false],
+  push: [false, false],
+  viewHistory: [false, false],
+  viewChanges: [false, false],
+  findBranch: [false, false],
+  newWorktree: [false, false]
+}
+
+describe('canRunMenuCommand', () => {
+  const rows = Object.entries(MenuChannels) as [keyof typeof MenuChannels, MenuChannel][]
+
+  it.each(rows)('%s', (name, channel) => {
+    const [withoutRepo, behindModal] = EXPECTED[name]
+    expect(canRunMenuCommand(channel, { hasRepo: true, modalOpen: false })).toBe(true)
+    expect(canRunMenuCommand(channel, { hasRepo: false, modalOpen: false })).toBe(withoutRepo)
+    expect(canRunMenuCommand(channel, { hasRepo: true, modalOpen: true })).toBe(behindModal)
+    expect(canRunMenuCommand(channel, { hasRepo: false, modalOpen: true })).toBe(withoutRepo && behindModal)
+  })
+})

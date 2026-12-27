@@ -42,8 +42,8 @@ export function parseSha(raw: unknown): string {
   return ShaSchema.parse(raw)
 }
 
-export function parseOptionalStashRef(raw: unknown): string | undefined {
-  return raw === undefined || raw === null ? undefined : StashRefSchema.parse(raw)
+export function parseStashRef(raw: unknown): string {
+  return StashRefSchema.parse(raw)
 }
 
 export function parseRepoRelativePath(raw: unknown): string {

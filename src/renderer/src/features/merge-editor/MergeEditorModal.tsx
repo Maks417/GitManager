@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import type React from 'react'
 import Editor from '@monaco-editor/react'
 import { Check, ChevronDown, ChevronUp, Columns3, FileDiff, Info, LayoutPanelTop, Link2, RotateCcw } from 'lucide-react'
-import type { ConflictFile, ConflictSide, MergeSides } from '@shared/ipc'
+import type { ConflictFile, ConflictSide } from '@shared/ipc'
 import {
   applyRegionResolution,
   detectEol,
@@ -16,6 +16,7 @@ import {
 import { OperationBar } from '../../components/OperationBar'
 import { Banner, Button, IconButton, Modal, SegmentedControl } from '../../components/ui'
 import {
+  confirmDiscardMergeEdits,
   confirmLeaveMergeEdits,
   confirmResetMergeResult,
   confirmResolveByDeleting,
@@ -26,6 +27,7 @@ import * as monaco from '../../lib/monaco-api'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { syntaxLanguageFor } from '../../lib/syntax'
 import { monacoThemeFor, useResolvedTheme } from '../../lib/theme'
+import { takeBom, type EditableSides } from '../../logic/merge-bom'
 import { baseLinePairs, mapLine, sideLinePairs } from '../../logic/merge-scroll'
 import { tooLargeToHighlight } from '../../logic/syntax-language'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
@@ -125,7 +127,7 @@ export function MergeEditorModal(): React.JSX.Element {
   const [showBase, setShowBase] = useState(false)
   const fileKey = activePath === null ? null : `${reloadKey}\0${activePath}`
   // Kept with the load they belong to, so a new file starts clean without resetting state in an effect.
-  const [loaded, setLoaded] = useState<ForFile<MergeSides | null> | null>(null)
+  const [loaded, setLoaded] = useState<ForFile<EditableSides | null> | null>(null)
   const [edited, setEdited] = useState<ForFile<string> | null>(null)
   const [chosenRegion, setChosenRegion] = useState<ForFile<number> | null>(null)
   const { busy, error, setError, run } = useAsyncAction()
@@ -186,7 +188,7 @@ export function MergeEditorModal(): React.JSX.Element {
     window.gitManager.merge.getSides(repoPath, activePath).then(
       (s) => {
         if (cancelled) return
-        setLoaded({ key: fileKey, value: s })
+        setLoaded({ key: fileKey, value: takeBom(s) })
         setConflictCounts((counts) => ({ ...counts, [activePath]: parseConflictMarkers(s.result).length }))
       },
       (err) => {
@@ -219,7 +221,7 @@ export function MergeEditorModal(): React.JSX.Element {
   const theirsLabel = gitRegions[0]?.theirsLabel ?? ''
 
   const activeFile = files.find((f) => f.path === activePath)
-  const textEditable = Boolean(sides && !sides.binary && !sides.tooLarge)
+  const textEditable = Boolean(sides && !sides.binary && !sides.tooLarge && !sides.notUtf8)
   const oneSideDeleted = Boolean(activeFile && (!activeFile.hasOurs || !activeFile.hasTheirs))
   // Decided by the sides as loaded, not by the result being edited, so colors never switch off mid-edit.
   const longestSide = Math.max(sides?.ours.length ?? 0, sides?.theirs.length ?? 0, sides?.result.length ?? 0)
@@ -321,6 +323,23 @@ export function MergeEditorModal(): React.JSX.Element {
     setActivePath(path)
   }
 
+  /** False when the open file has unsaved edits and the user wants to keep them. */
+  const mayDiscardEdits = async (): Promise<boolean> =>
+    !dirty || !activePath || (await confirm(confirmDiscardMergeEdits(activePath)))
+
+  const requestClose = async (): Promise<void> => {
+    if (await mayDiscardEdits()) onClose()
+  }
+
+  /** Continue or skip: both load the conflicts again or close the editor, which drops unsaved edits. */
+  const runStep = async (step: () => Promise<void>): Promise<void> => {
+    if (!(await mayDiscardEdits())) return
+    await run(async () => {
+      await step()
+      await loadFiles()
+    })
+  }
+
   const afterResolved = async (path: string): Promise<void> => {
     setDoneFiles((done) => (done.includes(path) ? done : [...done, path]))
     const remaining = await loadFiles()
@@ -336,8 +355,9 @@ export function MergeEditorModal(): React.JSX.Element {
       return
     }
     const path = activePath
+    const bom = sides?.bom ?? ''
     void run(async () => {
-      await window.gitManager.merge.saveResult(repoPath, path, result)
+      await window.gitManager.merge.saveResult(repoPath, path, bom + result)
       await afterResolved(path)
     })
   }
@@ -544,7 +564,7 @@ export function MergeEditorModal(): React.JSX.Element {
   return (
     <Modal
       title={`${editorKind} editor — ${activePath || 'no conflicts'}`}
-      onClose={onClose}
+      onClose={() => void requestClose()}
       // Escape or a stray click must not throw away unsaved edits in the result.
       dismissible={false}
       className="merge-editor-modal"
@@ -559,7 +579,7 @@ export function MergeEditorModal(): React.JSX.Element {
             {takeSideLabel(activeFile, 'theirs')}
           </Button>
           <div className="spacer" />
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={() => void requestClose()}>Close</Button>
           <Button
             variant="primary"
             disabled={busy || sidesLoading || !activePath || !textEditable}
@@ -582,18 +602,8 @@ export function MergeEditorModal(): React.JSX.Element {
           kind="rebase"
           busy={busy}
           // Each step refreshes the repository and closes this editor once no conflicts remain.
-          onContinue={() =>
-            run(async () => {
-              await rebaseContinue()
-              await loadFiles()
-            })
-          }
-          onSkip={() =>
-            run(async () => {
-              await rebaseSkip()
-              await loadFiles()
-            })
-          }
+          onContinue={() => runStep(rebaseContinue)}
+          onSkip={() => runStep(rebaseSkip)}
           onAbort={() =>
             run(async () => {
               await rebaseAbort()
@@ -616,18 +626,8 @@ export function MergeEditorModal(): React.JSX.Element {
         <OperationBar
           kind={sequencerOp}
           busy={busy}
-          onContinue={() =>
-            run(async () => {
-              await sequencerStep('continue')
-              await loadFiles()
-            })
-          }
-          onSkip={() =>
-            run(async () => {
-              await sequencerStep('skip')
-              await loadFiles()
-            })
-          }
+          onContinue={() => runStep(() => sequencerStep('continue'))}
+          onSkip={() => runStep(() => sequencerStep('skip'))}
           onAbort={() =>
             run(async () => {
               await sequencerStep('abort')
@@ -746,7 +746,9 @@ export function MergeEditorModal(): React.JSX.Element {
             <div className="empty-state" style={{ gridColumn: '1 / -1', gridRow: '1 / -1' }}>
               {sides.binary
                 ? 'Binary file — it can’t be edited here. Take ours or theirs.'
-                : 'This file is too large to edit here. Take ours or theirs.'}
+                : sides.tooLarge
+                  ? 'This file is too large to edit here. Take ours or theirs.'
+                  : 'This file is not UTF-8 text, so it can’t be edited here. Take ours or theirs.'}
             </div>
           ) : (
             <>

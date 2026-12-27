@@ -1,7 +1,7 @@
-import { readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { commit, deleteBranch, getRecoveryEntries, loadHistory, resetToCommit, restoreRecovery, restoreWorktree, deleteRecovery } from '../src/git-worker/operations'
+import { commit, deleteBranch, getRecoveryEntries, listStashes, loadHistory, resetToCommit, restoreRecovery, restoreWorktree, deleteRecovery, stashApply, stashDrop, stashPop, stashSave } from '../src/git-worker/operations'
 import { git, initRepo, mergeWithConflicts, trackTempDirs } from './helpers/git-fixture'
 
 const temp = trackTempDirs()
@@ -114,4 +114,66 @@ describe('saved recovery backups', () => {
     await expect(restoreWorktree(repo, ['new.txt'])).rejects.toThrow(/Create the first commit/)
     expect(readFileSync(join(repo, 'new.txt'), 'utf8')).toBe('unsaved\n')
   })
+})
+
+describe('dropped stashes', () => {
+  it('refuses to apply, pop or drop when the position now names another stash', async () => {
+    const repo = await initRepo(temp('gm-stash-stale-'))
+    writeFileSync(join(repo, 'README.md'), 'first\n')
+    await stashSave(repo, 'first')
+    const [first] = await listStashes(repo)
+    expect(first.sha).toBe((await git(repo, 'rev-parse', 'stash@{0}')).trim())
+    // Another tool stashes after the list was shown.
+    writeFileSync(join(repo, 'README.md'), 'second\n')
+    await git(repo, 'stash', 'push', '-m', 'second')
+
+    for (const action of [stashApply, stashPop, stashDrop]) {
+      await expect(action(repo, first.reflogSelector, first.sha)).rejects.toThrow(/stash list has changed/)
+    }
+    // A position past the end of the list, as after a drop elsewhere.
+    await expect(stashDrop(repo, 'stash@{5}', first.sha)).rejects.toThrow(/stash list has changed/)
+    expect((await listStashes(repo)).map((s) => s.message)).toEqual(['On main: second', 'On main: first'])
+    expect((await git(repo, 'status', '--porcelain')).trim()).toBe('')
+    expect((await getRecoveryEntries(repo)).filter((entry) => entry.saved)).toEqual([])
+  }, 30000)
+
+  it('keeps a dropped stash, with its staged and untracked files, restorable', async () => {
+    const repo = await initRepo(temp('gm-stash-drop-'))
+    writeFileSync(join(repo, 'staged.txt'), 'staged\n')
+    await git(repo, 'add', 'staged.txt')
+    writeFileSync(join(repo, 'README.md'), 'tracked edit\n')
+    writeFileSync(join(repo, 'notes.txt'), 'untracked\n')
+    await stashSave(repo, 'my work')
+    const [stash] = await listStashes(repo)
+    await stashDrop(repo, stash.reflogSelector, stash.sha)
+    expect(await listStashes(repo)).toEqual([])
+
+    const backup = (await getRecoveryEntries(repo)).find((entry) => entry.kind === 'stash')!
+    expect(backup.sha).toBe(stash.sha)
+    expect(backup.label).toMatch(/^Dropped stash: On main: my work \(stashed \d{4}-\d\d-\d\d \d\d:\d\d\)$/)
+    expect(existsSync(join(repo, 'notes.txt'))).toBe(false)
+    await restoreRecovery(repo, backup.id)
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('tracked edit\n')
+    expect(readFileSync(join(repo, 'notes.txt'), 'utf8')).toBe('untracked\n')
+    expect((await git(repo, 'diff', '--cached', '--name-only')).trim()).toBe('staged.txt')
+    expect((await git(repo, 'ls-files', '--others')).trim()).toBe('notes.txt')
+  }, 30000)
+
+  it('restores a dropped stash whose staged part no longer fits the branch', async () => {
+    const repo = await initRepo(temp('gm-stash-moved-'))
+    writeFileSync(join(repo, 'README.md'), 'new title\n')
+    await git(repo, 'add', 'README.md')
+    writeFileSync(join(repo, 'notes.txt'), 'untracked\n')
+    await stashSave(repo, 'my work')
+    const [stash] = await listStashes(repo)
+    await stashDrop(repo, stash.reflogSelector, stash.sha)
+    // The same change was committed since, so the staged patch cannot be applied again.
+    writeFileSync(join(repo, 'README.md'), 'new title\n')
+    await git(repo, 'commit', '-am', 'new title')
+
+    const backup = (await getRecoveryEntries(repo)).find((entry) => entry.kind === 'stash')!
+    await restoreRecovery(repo, backup.id)
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('new title\n')
+    expect(readFileSync(join(repo, 'notes.txt'), 'utf8')).toBe('untracked\n')
+  }, 30000)
 })

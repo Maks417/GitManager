@@ -1,11 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type React from 'react'
 import { nextFocusIndex } from '../../logic/focus-trap'
-import { createModalStack } from '../../logic/modal-stack'
+import { openModals } from '../../logic/modal-stack'
 import { Button } from './Button'
-
-/** Every open dialog registers here; Escape and the focus trap apply to the top one only. */
-const modalStack = createModalStack()
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -55,13 +52,13 @@ export function Modal({
   // Escape uses the latest `onClose` and `dismissible` without registering the dialog again.
   const onWindowKeyDown = useEffectEvent((e: KeyboardEvent): void => {
     // An editor widget inside the dialog (e.g. Monaco's find box) may have used Escape already.
-    if (e.key !== 'Escape' || e.defaultPrevented || !modalStack.isTop(id) || !dismissible) return
+    if (e.key !== 'Escape' || e.defaultPrevented || !openModals.isTop(id) || !dismissible) return
     e.preventDefault()
     onClose()
   })
 
   useEffect(() => {
-    modalStack.push(id)
+    openModals.push(id)
     const dialog = dialogRef.current
     if (dialog && !dialog.contains(document.activeElement)) {
       ;(focusableIn(dialog)[0] ?? dialog).focus()
@@ -70,7 +67,7 @@ export function Modal({
     window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
-      modalStack.remove(id)
+      openModals.remove(id)
       // Hand focus back to what opened the dialog, if it is still on the page.
       if (returnFocusTo?.isConnected) returnFocusTo.focus()
       else if (returnFocusFallback) document.querySelector<HTMLElement>(returnFocusFallback)?.focus()
@@ -79,7 +76,7 @@ export function Modal({
 
   const trapTab = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     // Editors that use Tab themselves (Monaco inserting a tab) prevent the default first.
-    if (e.key !== 'Tab' || e.defaultPrevented || !modalStack.isTop(id)) return
+    if (e.key !== 'Tab' || e.defaultPrevented || !openModals.isTop(id)) return
     const dialog = dialogRef.current
     if (!dialog) return
     const focusable = focusableIn(dialog)

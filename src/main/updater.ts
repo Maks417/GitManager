@@ -2,6 +2,16 @@ import { app } from 'electron'
 import type { AppUpdater } from 'electron-updater'
 import type { UpdateStatus } from '@shared/ipc'
 
+/** Set at build time (electron.vite.config.ts): true only in macOS builds signed with a Developer ID. */
+declare const __MAC_SIGNED__: boolean
+
+const RELEASE_URL = 'https://github.com/Maks417/GitManager/releases/latest'
+
+/** Squirrel.Mac installs updates only for apps with a Developer ID signature; others update by hand. */
+function canInstallUpdates(): boolean {
+  return process.platform !== 'darwin' || (typeof __MAC_SIGNED__ !== 'undefined' && __MAC_SIGNED__)
+}
+
 /**
  * Loaded on first use to keep it off the startup path. electron-updater is CommonJS and defines
  * `autoUpdater` as a lazy getter, which import() does not detect as a named export (it comes back
@@ -24,7 +34,8 @@ let status: UpdateStatus = {
   version: null,
   releaseNotes: null,
   error: null,
-  progress: null
+  progress: null,
+  releaseUrl: null
 }
 
 const listeners = new Set<(s: UpdateStatus) => void>()
@@ -67,8 +78,9 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
 
   try {
     const autoUpdater = await loadAutoUpdater()
-    autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = true
+    const canInstall = canInstallUpdates()
+    autoUpdater.autoDownload = canInstall
+    autoUpdater.autoInstallOnAppQuit = canInstall
 
     autoUpdater.removeAllListeners()
     autoUpdater.on('checking-for-update', () => setStatus({ checking: true, error: null }))
@@ -77,11 +89,12 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
         checking: false,
         available: true,
         version: info.version,
-        releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : null
+        releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : null,
+        releaseUrl: canInstall ? null : RELEASE_URL
       })
     )
     autoUpdater.on('update-not-available', () =>
-      setStatus({ checking: false, available: false, version: app.getVersion() })
+      setStatus({ checking: false, available: false, version: app.getVersion(), releaseUrl: null })
     )
     autoUpdater.on('download-progress', (p) => setStatus({ progress: p.percent }))
     autoUpdater.on('update-downloaded', (info) =>
@@ -92,7 +105,10 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
         progress: 100
       })
     )
-    autoUpdater.on('error', (err) => setStatus({ checking: false, error: err.message }))
+    autoUpdater.on('error', (err) => {
+      installFailed?.()
+      setStatus({ checking: false, error: err.message })
+    })
 
     await autoUpdater.checkForUpdates()
     return getUpdateStatus()
@@ -104,11 +120,33 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
   }
 }
 
-export function installUpdate(): void {
-  if (!app.isPackaged) return
+/** From the click until the install fails; the app quits when it succeeds. */
+let installing = false
+/** Set while the installer has been asked to start: an error then means the app stays open. */
+let installFailed: (() => void) | null = null
+
+/**
+ * Quit and install. The installer starts before the app quits, and on Windows closes it, so Git has to be done
+ * before `quitAndInstall`, not in `before-quit`.
+ */
+export function installUpdate(quit: { prepare: () => Promise<void>; abandon: () => void }): void {
+  if (!app.isPackaged || !canInstallUpdates() || installing) return
+  installing = true
   loadAutoUpdater()
-    .then((autoUpdater) => autoUpdater.quitAndInstall())
-    .catch((err: unknown) => setStatus({ error: err instanceof Error ? err.message : String(err) }))
+    .then(async (autoUpdater) => {
+      await quit.prepare()
+      installFailed = () => {
+        installing = false
+        installFailed = null
+        quit.abandon()
+      }
+      autoUpdater.quitAndInstall()
+    })
+    .catch((err: unknown) => {
+      installFailed?.()
+      installing = false
+      setStatus({ error: err instanceof Error ? err.message : String(err) })
+    })
 }
 
 export function maybeCheckOnStartup(enabled: boolean): void {

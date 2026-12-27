@@ -10,6 +10,7 @@ interface Props {
 }
 
 export function UpdatesModal({ status, onClose, onStatus }: Props): React.JSX.Element {
+  const releaseUrl = status?.releaseUrl ?? null
   return (
     <Modal
       title="Updates"
@@ -17,13 +18,19 @@ export function UpdatesModal({ status, onClose, onStatus }: Props): React.JSX.El
       footer={
         <div className="modal-actions">
           <Button onClick={() => void window.gitManager.updater.check().then(onStatus)}>Check now</Button>
-          <Button
-            variant="primary"
-            disabled={!status?.downloaded}
-            onClick={() => void window.gitManager.updater.install()}
-          >
-            Restart & install
-          </Button>
+          {releaseUrl ? (
+            <Button variant="primary" onClick={() => void window.gitManager.shell.openExternal(releaseUrl)}>
+              Open releases page
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={!status?.downloaded}
+              onClick={() => void window.gitManager.updater.install()}
+            >
+              Restart & install
+            </Button>
+          )}
           <Button onClick={onClose}>Close</Button>
         </div>
       }
@@ -33,9 +40,15 @@ export function UpdatesModal({ status, onClose, onStatus }: Props): React.JSX.El
       </p>
       <div className="stack">
         <div>Checking: {status?.checking ? 'yes' : 'no'}</div>
-        <div>Available: {status?.available ? `yes (${status.version})` : 'no'}</div>
-        <div>Downloaded: {status?.downloaded ? 'yes' : 'no'}</div>
-        <div>Progress: {status?.progress != null ? `${status.progress.toFixed(0)}%` : '—'}</div>
+        {releaseUrl ? (
+          <div>Version {status?.version} is available. Download it from the releases page and replace the app.</div>
+        ) : (
+          <>
+            <div>Available: {status?.available ? `yes (${status.version})` : 'no'}</div>
+            <div>Downloaded: {status?.downloaded ? 'yes' : 'no'}</div>
+            <div>Progress: {status?.progress != null ? `${status.progress.toFixed(0)}%` : '—'}</div>
+          </>
+        )}
         {status?.releaseNotes && <ReleaseNotes notes={status.releaseNotes} />}
         {status?.error && <Banner>{status.error}</Banner>}
       </div>

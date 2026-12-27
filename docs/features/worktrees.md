@@ -19,7 +19,7 @@ Work on several branches at once, each in a folder of its own (`git worktree`). 
 
 ## Branches in other worktrees
 
-- A local branch that another worktree has checked out shows a worktree mark. Hovering it shows that worktree's folder (`BranchInfo.worktreePath`, from `for-each-ref %(worktreepath)`). This needs Git 2.23 or newer, the app's minimum: with an older Git the app shows a banner at startup, and branches get no mark.
+- A local branch that another worktree has checked out shows a worktree mark. Hovering it shows that worktree's folder (`BranchInfo.worktreePath`, from `for-each-ref %(worktreepath)`). This needs Git 2.23 or newer, the app's minimum: with an older Git the app shows a warning banner that stays until it is closed, and branches get no mark.
 - Its menu offers **Open its worktree** instead of **Check out**, and **Delete branch** is disabled.
 - Checking it out anyway (double-click, Enter, or a remote branch whose local branch is held) asks whether to open that worktree instead of showing Git's error. A delete that Git refuses for the same reason explains it and offers no force delete, which would fail too.
 - A checkout in a sibling worktree rewrites `.git/worktrees/<id>/HEAD`. The watcher reports that as a meta change, so the marks follow. Its index and logs stay ignored.

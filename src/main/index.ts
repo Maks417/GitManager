@@ -3,8 +3,9 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import { getDevServerUrl, getRendererEntryFile, isTrustedAppUrl } from './app-url'
 import { registerIpcHandlers } from './ipc'
-import { cancelAllGit, startGitWorker } from '../git-worker/client'
+import { startGitWorker } from '../git-worker/client'
 import { buildAppMenu } from './menu'
+import { quitGuard } from './quit'
 import { loadPreferences, loadWindowState, saveWindowState } from './storage'
 import { applyThemePreference, applyWindowThemeBackground, resolvedWindowBackground } from './theme'
 import { maybeCheckOnStartup } from './updater'
@@ -112,7 +113,11 @@ if (!hasInstanceLock) {
 } else {
   app.on('second-instance', () => {
     const win = BrowserWindow.getAllWindows()[0]
-    if (!win) return
+    if (!win) {
+      // Closed, but still waiting for Git: say so instead of ignoring the launch.
+      quitGuard.remind()
+      return
+    }
     if (win.isMinimized()) win.restore()
     win.focus()
   })
@@ -138,14 +143,14 @@ app.whenReady().then(() => {
   })
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (quitGuard.isQuitting()) quitGuard.remind()
+    else if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-// Git started by the app (and the hooks, LFS filters or ssh it started) does not outlive it.
-app.on('before-quit', () => {
-  cancelAllGit()
-})
+// Git started by the app (and the hooks, LFS filters or ssh it started) does not outlive it, but a checkout,
+// merge or commit that is under way gets to finish first.
+app.on('before-quit', (event) => quitGuard.beforeQuit(event))
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

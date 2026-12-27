@@ -68,7 +68,7 @@ function WorktreeDialog(): React.JSX.Element | null {
 /** Every modal of the app shell. Repository-scoped dialogs only mount while a repository is active. */
 export function AppDialogs(): React.JSX.Element {
   const open = useDialogState()
-  const { openDialog, closeDialog } = useDialogActions()
+  const { openDialog, closeDialog, closeRepoDialogs } = useDialogActions()
   const { accounts, updateStatus } = useAppStatus()
   const { setAccounts, setUpdateStatus } = useAppStatusActions()
   const {
@@ -90,6 +90,11 @@ export function AppDialogs(): React.JSX.Element {
     setIdentity
   } = useSessionActions()
   const { requireGit, selectRepo, runMergeOrRebase, createBranch } = useGitActions()
+
+  // A dialog asked for while no repository is active must not appear by itself once one is.
+  useEffect(() => {
+    if (!activeRepo) closeRepoDialogs()
+  }, [activeRepo, open, closeRepoDialogs])
 
   const branchLabel = currentBranch?.name || activeRepo?.currentBranch || 'HEAD'
 

@@ -16,6 +16,7 @@ import { useActiveRepo } from '../state/RepoSessionProvider'
 import { useSelectionCore } from '../state/SelectionProvider'
 import { RepoSidebar } from './RepoSidebar'
 import { LongRunningNotice } from './LongRunningNotice'
+import { StickyNotices } from './StickyNotices'
 import { WatchNotice } from './WatchNotice'
 
 /**
@@ -81,6 +82,7 @@ export function WorkspaceShell(): React.JSX.Element {
       {viewMode === 'history' ? (
         <>
           <section className="history-pane" data-pane="main">
+            <StickyNotices />
             {error && <Banner>{error}</Banner>}
             {longRunning}
             <WatchNotice />
@@ -134,6 +136,7 @@ export function WorkspaceShell(): React.JSX.Element {
         </>
       ) : (
         <section className="changes-pane" data-pane="main">
+          <StickyNotices />
           {error && <Banner>{error}</Banner>}
           {longRunning}
           <WatchNotice />

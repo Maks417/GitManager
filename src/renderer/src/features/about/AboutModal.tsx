@@ -47,6 +47,8 @@ export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Elem
   // HEAD resolves to the default branch on GitHub, whatever it is called.
   const licenseUrl = info ? `${info.homepage}/blob/HEAD/LICENSE` : null
 
+  const updateUrl = status?.releaseUrl ?? null
+
   const updateMessage = ((): string | null => {
     if (!status) return null
     if (status.error) return null
@@ -106,6 +108,10 @@ export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Elem
           {status?.downloaded ? (
             <Button variant="primary" onClick={() => void window.gitManager.updater.install()}>
               Restart & install
+            </Button>
+          ) : updateUrl ? (
+            <Button variant="primary" onClick={() => openExternal(updateUrl)}>
+              Open releases page
             </Button>
           ) : (
             <Button

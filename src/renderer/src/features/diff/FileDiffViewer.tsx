@@ -27,6 +27,9 @@ const DIFF_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
   // Side by side is the user's choice (inline is the default), so a narrow editor keeps both panes instead of
   // Monaco switching to inline below its 900px breakpoint.
   useInlineViewWhenSpaceIsLimited: false,
+  // Monaco hides changes to leading and trailing whitespace by default. Git counts them, and the hunk
+  // actions work on Git's hunks.
+  ignoreTrimWhitespace: false,
   // Revert / stage hunk actions cannot apply to a read-only diff. The gutter menu also re-reads its
   // context keys on a debounced change event that outlives the editor, throwing after disposal.
   renderGutterMenu: false,

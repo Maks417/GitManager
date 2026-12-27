@@ -377,7 +377,7 @@ export type CompareDiffRequest = z.infer<typeof CompareDiffRequestSchema>
 export const RecoveryEntrySchema = z.object({
   id: z.string(),
   sha: z.string(),
-  kind: z.enum(['commit', 'worktree']),
+  kind: z.enum(['commit', 'worktree', 'stash']),
   label: z.string(),
   createdAt: z.string(),
   saved: z.boolean()
@@ -418,9 +418,10 @@ export const MergeSidesSchema = z.object({
   /** Lines of ours and theirs that differ from base; empty without a base or for large files. */
   oursChanges: z.array(SideChangeSchema).default([]),
   theirsChanges: z.array(SideChangeSchema).default([]),
-  /** Text panes are empty when a side is binary or too large; resolve by taking a whole side. */
+  /** Text panes are empty when a version is binary, too large or not UTF-8; resolve by taking a whole side. */
   binary: z.boolean(),
-  tooLarge: z.boolean()
+  tooLarge: z.boolean(),
+  notUtf8: z.boolean()
 })
 export type MergeSides = z.infer<typeof MergeSidesSchema>
 
@@ -464,7 +465,9 @@ export const UpdateStatusSchema = z.object({
   version: z.string().nullable(),
   releaseNotes: z.string().nullable(),
   error: z.string().nullable(),
-  progress: z.number().nullable()
+  progress: z.number().nullable(),
+  /** Where to get the new version, when this build cannot install it itself (macOS without a Developer ID). */
+  releaseUrl: z.string().nullable()
 })
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>
 
@@ -740,6 +743,7 @@ export type SetGitIdentityRequest = z.infer<typeof SetGitIdentityRequestSchema>
 
 export const StashEntrySchema = z.object({
   index: z.number().int().nonnegative(),
+  sha: z.string(),
   message: z.string(),
   reflogSelector: z.string()
 })

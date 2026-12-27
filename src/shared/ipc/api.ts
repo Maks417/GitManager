@@ -156,9 +156,9 @@ export interface GitManagerApi {
     pushTag: (request: TagPushRequest) => Promise<RemoteOpResult>
     stash: (repoPath: string, message?: string) => Promise<void>
     stashList: (repoPath: string) => Promise<StashEntry[]>
-    stashApply: (repoPath: string, ref?: string) => Promise<void>
-    stashPop: (repoPath: string, ref?: string) => Promise<void>
-    stashDrop: (repoPath: string, ref?: string) => Promise<void>
+    stashApply: (repoPath: string, ref: string, sha: string) => Promise<void>
+    stashPop: (repoPath: string, ref: string, sha: string) => Promise<void>
+    stashDrop: (repoPath: string, ref: string, sha: string) => Promise<void>
     discard: (repoPath: string, paths: string[]) => Promise<void>
     getIdentity: (repoPath: string) => Promise<GitIdentity>
     setIdentity: (request: SetGitIdentityRequest) => Promise<GitIdentity>

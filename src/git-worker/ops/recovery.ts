@@ -7,7 +7,7 @@ import { assertSha } from './guards'
 import { getGitDirs, gitOk, resolveHeadSha, runGit } from './shared'
 
 const PREFIX = 'refs/git-manager/recovery/'
-const SAVED_REF = /^refs\/git-manager\/recovery\/(\d{13})-(commit|worktree)-[0-9a-f-]{36}$/
+const SAVED_REF = /^refs\/git-manager\/recovery\/(\d{13})-(commit|worktree|stash)-[0-9a-f-]{36}$/
 
 async function saveRef(repoPath: string, sha: string, kind: RecoveryEntry['kind'], label: string): Promise<void> {
   const ref = `${PREFIX}${Date.now()}-${kind}-${randomUUID()}`
@@ -18,6 +18,15 @@ async function saveRef(repoPath: string, sha: string, kind: RecoveryEntry['kind'
 export async function saveCommitRecovery(repoPath: string, label: string, sha?: string): Promise<void> {
   const commit = sha ?? await resolveHeadSha(repoPath)
   if (commit) await saveRef(repoPath, commit, 'commit', label)
+}
+
+/** Keep a stash that is about to be dropped, untracked files included (they are its third parent). */
+export async function saveStashRecovery(repoPath: string, sha: string): Promise<void> {
+  const out = await gitOk(repoPath, [
+    'log', '-1', '--date=format:%Y-%m-%d %H:%M', '--format=%cd%x00%s', assertSha(sha), '--'
+  ])
+  const [date, message = ''] = out.trim().split('\0')
+  await saveRef(repoPath, sha, 'stash', `Dropped stash: ${message || '(stash)'} (stashed ${date})`)
 }
 
 /** Stash-shaped snapshot without changing the index, work tree or user's stash list. */
@@ -92,15 +101,24 @@ function assertSavedRef(id: string): RegExpExecArray {
 
 /** Refuse to replace current work: restoration requires a clean index and work tree. */
 export async function restoreRecovery(repoPath: string, id: string): Promise<void> {
-  if (assertSavedRef(id)[2] !== 'worktree') throw new Error('Recover this commit by creating a branch at it.')
+  const kind = assertSavedRef(id)[2]
+  if (kind === 'commit') throw new Error('Recover this commit by creating a branch at it.')
   const { gitDir } = await getGitDirs(repoPath)
   if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply'].some((name) => existsSync(join(gitDir, name)))) {
     throw new Error('Finish or abort the operation in progress before restoring a backup.')
   }
-  const status = await gitOk(repoPath, ['status', '--porcelain=v2', '--untracked-files=all'])
-  if (status.trim()) throw new Error('Commit or stash your current changes, including untracked files, before restoring a backup.')
+  const isDirty = async (): Promise<boolean> =>
+    Boolean((await gitOk(repoPath, ['status', '--porcelain=v2', '--untracked-files=all'])).trim())
+  if (await isDirty()) throw new Error('Commit or stash your current changes, including untracked files, before restoring a backup.')
   const sha = assertSha((await gitOk(repoPath, ['rev-parse', '--verify', id])).trim())
-  await gitOk(repoPath, ['stash', 'apply', '--index', sha])
+  try {
+    await gitOk(repoPath, ['stash', 'apply', '--index', sha])
+  } catch (err) {
+    // Git refuses the whole apply when the staged part does not fit the current branch. A stash often comes
+    // from an older commit, so fall back to a plain apply, as Apply in the stash list does.
+    if (kind !== 'stash' || (await isDirty())) throw err
+    await gitOk(repoPath, ['stash', 'apply', sha])
+  }
 }
 
 export async function deleteRecovery(repoPath: string, id: string): Promise<void> {

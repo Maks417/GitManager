@@ -2,6 +2,7 @@ import { normalize } from 'path'
 import { GitCancelledError } from './git-runner'
 import type { GitMethodName } from './method-registry'
 import { isPathInside } from './path-utils'
+import { assertWritesOpen, whileWriting } from './write-tracker'
 
 export { GitCancelledError } from './git-runner'
 
@@ -114,6 +115,17 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   getGitIdentity: READ_BG,
   setGitIdentity: MUTATE,
   inspectRepoForRemoval: READ
+}
+
+/** Changes a repository for as long as it runs. A clone does not count: cancelling it removes its folder. */
+export function writesRepository(method: string): boolean {
+  return GIT_METHOD_META[method as GitMethodName]?.lane === 'mutate' && method !== 'cloneRepository'
+}
+
+/** While the app is quitting only reads may still be asked for. */
+export function assertMayStart(method: string): void {
+  const lane = GIT_METHOD_META[method as GitMethodName]?.lane
+  if (lane && lane !== 'read') assertWritesOpen()
 }
 
 interface QueuedJob {
@@ -297,6 +309,7 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
       const rootHint = repoPath ? normalizeRepoKey(repoPath) : null
 
       return new Promise<T>((resolve, reject) => {
+        assertMayStart(method)
         const job: QueuedJob = {
           id: requestId,
           order: nextOrder++,
@@ -305,7 +318,7 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
           priority: meta.priority,
           rootHint,
           pendingKey: Boolean(rootHint && options.resolveCommonDir),
-          run: async () => run(),
+          run: async () => (writesRepository(method) ? whileWriting(method, run) : run()),
           resolve: (value) => resolve(value as T),
           reject
         }

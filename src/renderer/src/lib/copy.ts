@@ -134,7 +134,7 @@ export const confirmForceDeleteBranch = (name: string, reason: string): ConfirmR
 
 export const confirmDropStash = (selector: string): ConfirmRequest => ({
   title: 'Drop stash',
-  message: `Drop ${selector}? Its changes cannot be restored from the app.`,
+  message: `Drop ${selector}? A backup, including its untracked files, is saved in Repository → Recovery.`,
   confirmLabel: 'Drop',
   danger: true
 })
@@ -150,6 +150,13 @@ export const confirmLeaveMergeEdits = (path: string): ConfirmRequest => ({
   title: 'Unsaved resolution',
   message: `${path} has changes that are not saved. Leave them and open another file?`,
   confirmLabel: 'Leave changes',
+  danger: true
+})
+
+export const confirmDiscardMergeEdits = (path: string): ConfirmRequest => ({
+  title: 'Unsaved resolution',
+  message: `${path} has changes that are not saved. Discard them?`,
+  confirmLabel: 'Discard changes',
   danger: true
 })
 

@@ -3,8 +3,10 @@ import { accessSync, constants, existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { isAbsolute, join } from 'path'
 import { StringDecoder } from 'string_decoder'
+import { GitCancelledError } from './git-cancelled'
 import { isPathInside } from './path-utils'
 import { killProcessTree, treeSpawnOptions } from './process-tree'
+import { isInsideWrite } from './write-tracker'
 import {
   createLineSplitter,
   isProgressNoise,
@@ -46,13 +48,7 @@ export interface GitProbeResult {
   message: string | null
 }
 
-/** A run that was stopped through its AbortSignal. */
-export class GitCancelledError extends Error {
-  constructor() {
-    super('Cancelled')
-    this.name = 'GitCancelledError'
-  }
-}
+export { GitCancelledError } from './git-cancelled'
 
 export const GIT_NOT_FOUND_MESSAGE =
   'Git was not found on this computer. Install Git from https://git-scm.com/downloads, then restart Git Manager.'
@@ -71,6 +67,8 @@ interface ActiveGit {
   /** Runs in its own process group (macOS and Linux), so its helpers can be signalled with it. */
   tree: boolean
   startedAt: number
+  /** Part of an operation that changes the repository: quitting waits for it instead of stopping it. */
+  writing: boolean
   /** Stops the run so that it rejects with GitCancelledError, where the run supports that. */
   stop?: () => void
 }
@@ -80,7 +78,7 @@ let nextActiveId = 1
 
 function track(cwd: string, child: ChildProcessWithoutNullStreams, tree = false): number {
   const id = nextActiveId++
-  active.set(id, { cwd, child, tree, startedAt: Date.now() })
+  active.set(id, { cwd, child, tree, startedAt: Date.now(), writing: isInsideWrite() })
   return id
 }
 
@@ -526,6 +524,13 @@ export function stopLongGitIn(root: string, minAgeMs: number): { since: number; 
 
 export function cancelAllGit(): void {
   for (const [id, entry] of active) killEntry(id, entry)
+}
+
+/** Stop everything but the commands of operations that change a repository; see write-tracker. */
+export function cancelGitExceptWrites(): void {
+  for (const [id, entry] of active) {
+    if (!entry.writing) killEntry(id, entry)
+  }
 }
 
 /** Kill only git processes running in `root` or one of its subdirectories. */

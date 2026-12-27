@@ -1,45 +1,13 @@
 import { createContext, useMemo, useState } from 'react'
 import type React from 'react'
+import {
+  withoutRepoDialogs,
+  type BranchDialogTarget,
+  type DialogName,
+  type DialogState,
+  type WorktreeDialogTarget
+} from '../logic/repo-dialogs'
 import { useRequiredContext } from './context'
-
-/** Modals opened from the toolbar, sidebar, panes and menu. Repository removal is session state. */
-export type DialogName =
-  | 'accounts'
-  | 'createRepo'
-  | 'clone'
-  | 'updates'
-  | 'about'
-  | 'identity'
-  | 'remotes'
-  | 'compare'
-  | 'recovery'
-  | 'createBranch'
-  | 'mergePick'
-  | 'rebasePick'
-  | 'mergeEditor'
-
-export interface BranchDialogTarget {
-  kind: 'tracking' | 'publish'
-  repoPath: string
-  branchName: string
-}
-
-/** What a new worktree starts from: picked in the dialog, or a branch or commit it was opened for. */
-export type WorktreeSource =
-  | { kind: 'new' }
-  | { kind: 'branch'; name: string }
-  | { kind: 'remote'; name: string }
-  | { kind: 'commit'; sha: string; label: string }
-
-export interface WorktreeDialogTarget {
-  repoPath: string
-  source: WorktreeSource
-}
-
-export type DialogState = Record<DialogName, boolean> & {
-  branchDialog: BranchDialogTarget | null
-  worktreeDialog: WorktreeDialogTarget | null
-}
 
 export interface DialogActions {
   openDialog: (name: DialogName) => void
@@ -48,6 +16,8 @@ export interface DialogActions {
   closeBranchDialog: () => void
   openWorktreeDialog: (target: WorktreeDialogTarget) => void
   closeWorktreeDialog: () => void
+  /** Closes every dialog that needs a repository, for when none is active. */
+  closeRepoDialogs: () => void
 }
 
 const ALL_CLOSED: DialogState = {
@@ -81,7 +51,8 @@ export function DialogsProvider({ children }: { children: React.ReactNode }): Re
       openBranchDialog: (target) => setOpen((prev) => ({ ...prev, branchDialog: target })),
       closeBranchDialog: () => setOpen((prev) => prev.branchDialog ? { ...prev, branchDialog: null } : prev),
       openWorktreeDialog: (target) => setOpen((prev) => ({ ...prev, worktreeDialog: target })),
-      closeWorktreeDialog: () => setOpen((prev) => (prev.worktreeDialog ? { ...prev, worktreeDialog: null } : prev))
+      closeWorktreeDialog: () => setOpen((prev) => (prev.worktreeDialog ? { ...prev, worktreeDialog: null } : prev)),
+      closeRepoDialogs: () => setOpen(withoutRepoDialogs)
     }),
     []
   )

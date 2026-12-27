@@ -18,10 +18,10 @@
 | RemoteBranchInfo | Remote-tracking branch | `name`, `remote`, `shortName`, `sha` |
 | RemoteConfig | Remote URLs in the configuration dialog | `name`, `fetchUrl`, `pushUrl` |
 | Comparison | File changes between resolved snapshots | `baseSha`, `targetSha`, `files`, `additions`, `deletions`, `binaryFiles` |
-| RecoveryEntry | Saved backup or recent HEAD reflog entry | `id`, `sha`, `kind` (`commit` or `worktree`), `label`, `createdAt`, `saved` |
-| StashEntry | Stash reflog entry | `index`, `message`, `reflogSelector` |
+| RecoveryEntry | Saved backup or recent HEAD reflog entry | `id`, `sha`, `kind` (`commit`, `worktree` or `stash`), `label`, `createdAt`, `saved` |
+| StashEntry | Stash reflog entry | `index`, `sha`, `message`, `reflogSelector` |
 | ConflictFile | Path with unmerged stages | `path`, `hasBase`, `hasOurs`, `hasTheirs` |
-| MergeSides | Three-way content + work-tree result | `path`, `base`, `ours`, `theirs`, `result`, `binary`, `tooLarge` |
+| MergeSides | Three-way content + work-tree result | `path`, `base`, `ours`, `theirs`, `result`, `binary`, `tooLarge`, `notUtf8` |
 | RepoRemovalInfo | What deleting a repository folder would lose | `uncommitted`, `stashes`, `unpushed` (a linked worktree counts only `uncommitted`: the rest stays in its main repository) |
 | WorktreeInfo | How a listed repository relates to other worktrees | `exists`, `linkedTo` (`mainPath`, `mainExists`, `locked`; null unless a linked worktree), `otherWorktrees` (linked worktrees that still use a main work tree) |
 | RepoRemoveOptions | How to remove a repository from the list | `deleteFiles` (move the folder to the Trash), `pruneWorktree` (remove Git's record of a linked worktree) |
@@ -43,7 +43,7 @@
 | RemoteOpRequest | Start a fetch, pull or push | `repoPath`, `opId`, optional `force`; paired `remote` and `targetBranch` for explicit publication |
 | GitProgress | Progress of a running fetch, pull, push or clone | `opId`, `repoPath` (the new folder, for a clone), `kind`, `phase`, `percent`, `cancellable` |
 | RemoteOpResult | How a fetch, pull or push ended | `outcome` (`done` \| `cancelled` \| `rejected` \| `diverged`), optional `branch` / `upstream` |
-| UpdateStatus | Auto-update progress | checking / available / downloaded / version / error / progress |
+| UpdateStatus | Auto-update progress | checking / available / downloaded / version / error / progress / release page (when the build cannot install it) |
 
 Schemas: [`src/shared/ipc/schemas.ts`](../src/shared/ipc/schemas.ts). Conflict regions: [`src/merge-core/conflict.ts`](../src/merge-core/conflict.ts).
 

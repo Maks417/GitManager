@@ -19,10 +19,11 @@ import { cancelRemoteOperation, runRemoteOperation, runTagPush } from '../remote
 import { assertSender } from './assert-sender'
 import {
   NonEmptyStringSchema,
-  parseOptionalStashRef,
   parsePaths,
   parseRef,
-  parseRepoPath
+  parseRepoPath,
+  parseSha,
+  parseStashRef
 } from './parse'
 
 const optionalString = z.string().optional()
@@ -248,17 +249,17 @@ export function registerGitHandlers(): void {
     assertSender(event)
     return git.listStashes(parseRepoPath(repoPath))
   })
-  ipcMain.handle(IpcChannels.git.stashApply, async (event, repoPath: unknown, ref?: unknown) => {
+  ipcMain.handle(IpcChannels.git.stashApply, async (event, repoPath: unknown, ref: unknown, sha: unknown) => {
     assertSender(event)
-    await git.stashApply(parseRepoPath(repoPath), parseOptionalStashRef(ref))
+    await git.stashApply(parseRepoPath(repoPath), parseStashRef(ref), parseSha(sha))
   })
-  ipcMain.handle(IpcChannels.git.stashPop, async (event, repoPath: unknown, ref?: unknown) => {
+  ipcMain.handle(IpcChannels.git.stashPop, async (event, repoPath: unknown, ref: unknown, sha: unknown) => {
     assertSender(event)
-    await git.stashPop(parseRepoPath(repoPath), parseOptionalStashRef(ref))
+    await git.stashPop(parseRepoPath(repoPath), parseStashRef(ref), parseSha(sha))
   })
-  ipcMain.handle(IpcChannels.git.stashDrop, async (event, repoPath: unknown, ref?: unknown) => {
+  ipcMain.handle(IpcChannels.git.stashDrop, async (event, repoPath: unknown, ref: unknown, sha: unknown) => {
     assertSender(event)
-    await git.stashDrop(parseRepoPath(repoPath), parseOptionalStashRef(ref))
+    await git.stashDrop(parseRepoPath(repoPath), parseStashRef(ref), parseSha(sha))
   })
   ipcMain.handle(IpcChannels.git.discard, async (event, repoPath: unknown, paths: unknown) => {
     assertSender(event)

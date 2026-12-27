@@ -38,6 +38,7 @@ export type HistoryFns = {
 
 type UseRepoSessionArgs = {
   setError: (msg: string | null) => void
+  setNotice: (id: string, message: string | null) => void
   hydrateFromPrefs: (p: AppPreferences) => void
   setAccounts: React.Dispatch<React.SetStateAction<ProviderAccount[]>>
   setUpdateStatus: React.Dispatch<React.SetStateAction<UpdateStatus | null>>
@@ -68,6 +69,7 @@ function sameRepository(a: Repository, b: Repository): boolean {
 
 export function useRepoSession({
   setError,
+  setNotice,
   hydrateFromPrefs,
   setAccounts,
   setUpdateStatus,
@@ -339,8 +341,9 @@ export function useRepoSession({
         return
       }
       setGitMissing(false)
-      // An older Git still runs: the banner says what will not work.
-      if (probe.version && isGitTooOld(probe.version)) setError(gitTooOldMessage(probe.version))
+      // An older Git still runs: the notice says what will not work. Not an error, which opening the first
+      // repository would clear.
+      setNotice('git-too-old', probe.version && isGitTooOld(probe.version) ? gitTooOldMessage(probe.version) : null)
       await refreshRepos()
     }
   )

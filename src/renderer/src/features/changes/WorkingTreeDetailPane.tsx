@@ -258,7 +258,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       disabled={busy}
                       hint="Apply stash (keep entry)"
                       title="Apply stash (keep entry)"
-                      onClick={() => void run(() => window.gitManager.git.stashApply(repoPath, s.reflogSelector))}
+                      onClick={() => void run(() => window.gitManager.git.stashApply(repoPath, s.reflogSelector, s.sha))}
                     >
                       Apply
                     </Button>
@@ -267,7 +267,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       disabled={busy}
                       hint="Pop stash (apply and drop)"
                       title="Pop stash (apply and drop)"
-                      onClick={() => void run(() => window.gitManager.git.stashPop(repoPath, s.reflogSelector))}
+                      onClick={() => void run(() => window.gitManager.git.stashPop(repoPath, s.reflogSelector, s.sha))}
                     >
                       Pop
                     </Button>
@@ -278,7 +278,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       title={`Drop ${s.reflogSelector}`}
                       onClick={() =>
                         void confirm(confirmDropStash(s.reflogSelector)).then((ok) => {
-                          if (ok) void run(() => window.gitManager.git.stashDrop(repoPath, s.reflogSelector))
+                          if (ok) void run(() => window.gitManager.git.stashDrop(repoPath, s.reflogSelector, s.sha))
                         })
                       }
                     >

@@ -28,4 +28,14 @@ describe('createModalStack', () => {
     stack.remove(upper)
     expect(stack.isTop(upper)).toBe(false)
   })
+
+  it('says whether any dialog is open', () => {
+    const stack = createModalStack()
+    const dialog = Symbol('dialog')
+    expect(stack.isEmpty()).toBe(true)
+    stack.push(dialog)
+    expect(stack.isEmpty()).toBe(false)
+    stack.remove(dialog)
+    expect(stack.isEmpty()).toBe(true)
+  })
 })

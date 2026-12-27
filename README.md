@@ -88,10 +88,10 @@ Download the latest build from **[Releases](https://github.com/Maks417/GitManage
 Builds are not code-signed yet, so the first launch needs one extra step:
 
 - **Windows:** if SmartScreen appears, choose **More info → Run anyway**.
-- **macOS:** open the app with right-click → **Open**, or run `xattr -cr "/Applications/Git Manager.app"`.
+- **macOS:** try to open the app once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Or run `xattr -cr "/Applications/Git Manager.app"`.
 - **Linux:** make the AppImage executable (`chmod +x Git-Manager-*.AppImage`), or install the package with `sudo apt install ./Git-Manager-*.deb`.
 
-On Windows and Linux the app then updates itself from the same releases. macOS updates need a signed build, so for now install new versions from the releases page.
+On Windows and Linux the app then updates itself from the same releases. macOS updates need a signed build, so for now the app only tells you about a new version, and you install it from the releases page.
 
 ### Requirements
 

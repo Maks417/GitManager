@@ -31,6 +31,10 @@ function contentSecurityPolicy(): Plugin {
 
 export default defineConfig({
   main: {
+    define: {
+      // Set by the release workflow when it signs with a Developer ID; see src/main/updater.ts.
+      __MAC_SIGNED__: JSON.stringify(process.env.GIT_MANAGER_MAC_SIGNED === '1')
+    },
     plugins: [externalizeDepsPlugin({ exclude: ['zod', 'electron-updater'] })],
     resolve: {
       alias: {

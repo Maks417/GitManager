@@ -65,7 +65,7 @@ const SessionActionsContext = createContext<SessionActions | null>(null)
 
 /** Repository list, the active repository, its branches and status, and live-watch refreshes. */
 export function RepoSessionProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { setError, setAccounts, setUpdateStatus } = useAppStatusActions()
+  const { setError, setNotice, setAccounts, setUpdateStatus } = useAppStatusActions()
   const { prefs } = useLayoutPrefsState()
   const { hydrateFromPrefs } = useLayoutActions()
   const { openDialog } = useDialogActions()
@@ -107,6 +107,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
     removeRepoFromList
   } = useRepoSession({
     setError,
+    setNotice,
     hydrateFromPrefs,
     setAccounts,
     setUpdateStatus,

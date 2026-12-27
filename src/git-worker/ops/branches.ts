@@ -4,6 +4,7 @@ import { existsSync } from 'fs'
 import { isAbsolute, join, normalize } from 'path'
 import { GitCancelledError, type GitRunResult } from '../git-runner'
 import { throttleProgress } from '../progress'
+import { whileWriting } from '../write-tracker'
 import { listConflictFiles } from './merge'
 import { assertRevision } from './guards'
 import { currentBranchName, gitOk, resolveHeadSha, runGit } from './shared'
@@ -209,11 +210,14 @@ export async function pullRemote(repoPath: string, ctx: RemoteOpContext = {}): P
   }
 
   ctx.onProgress?.({ phase: 'Updating files', percent: null, cancellable: false })
-  const merged = await runGit({
-    cwd: repoPath,
-    args: ['merge', '--ff-only', '--progress', '@{upstream}'],
-    onProgress: (line) => ctx.onProgress?.({ phase: line.phase, percent: line.percent, cancellable: false })
-  })
+  // Only this step makes quitting wait; the fetch above can be stopped.
+  const merged = await whileWriting('pullRemote', () =>
+    runGit({
+      cwd: repoPath,
+      args: ['merge', '--ff-only', '--progress', '@{upstream}'],
+      onProgress: (line) => ctx.onProgress?.({ phase: line.phase, percent: line.percent, cancellable: false })
+    })
+  )
   if (merged.code !== 0) {
     if (/not possible to fast-forward/i.test(merged.stderr)) {
       // Both sides have commits: the caller asks whether to merge or rebase.

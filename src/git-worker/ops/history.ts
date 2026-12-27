@@ -409,19 +409,26 @@ async function gitBlobSize(repoPath: string, spec: string): Promise<number | nul
   return Number.isFinite(n) ? n : null
 }
 
+/** `exists` tells an empty file from a `spec` that names no blob; both have empty text. */
+interface BlobText {
+  text: string
+  binary: boolean
+  exists: boolean
+}
+
 /**
  * Read a git blob as text without buffering multi‑MB files first.
  * Probes size with `cat-file -s`, then streams a capped `git show`.
  */
-async function readGitBlobText(repoPath: string, spec: string): Promise<{ text: string; binary: boolean }> {
+async function readGitBlobText(repoPath: string, spec: string): Promise<BlobText> {
   const size = await gitBlobSize(repoPath, spec)
-  if (size === null) return { text: '', binary: false }
-  if (size === 0) return { text: '', binary: false }
+  if (size === null) return { text: '', binary: false, exists: false }
+  if (size === 0) return { text: '', binary: false, exists: true }
 
   const shown = await readGitShowCapped(repoPath, spec, MAX_DIFF_BYTES)
-  if (!shown.ok && shown.buffer.length === 0) return { text: '', binary: false }
-  if (shown.binary) return { text: '', binary: true }
-  return { text: capDiffText(shown.buffer.toString('utf8')), binary: false }
+  if (!shown.ok && shown.buffer.length === 0) return { text: '', binary: false, exists: true }
+  if (shown.binary) return { text: '', binary: true, exists: true }
+  return { text: capDiffText(shown.buffer.toString('utf8')), binary: false, exists: true }
 }
 
 async function readWorktreeFileCapped(
@@ -538,11 +545,11 @@ export async function getTreeFileDiff(
   }
 }
 
-async function blobAtHead(repoPath: string, path: string): Promise<{ text: string; binary: boolean }> {
+async function blobAtHead(repoPath: string, path: string): Promise<BlobText> {
   return readGitBlobText(repoPath, `HEAD:${path}`)
 }
 
-async function blobInIndex(repoPath: string, path: string): Promise<{ text: string; binary: boolean }> {
+async function blobInIndex(repoPath: string, path: string): Promise<BlobText> {
   return readGitBlobText(repoPath, `:${path}`)
 }
 
@@ -556,7 +563,10 @@ export async function getWorkingTreeDiff(
   const readTexts = async (): Promise<[{ text: string; binary: boolean }, { text: string; binary: boolean }]> => {
     if (side === 'staged') return Promise.all([blobAtHead(repoPath, path), blobInIndex(repoPath, path)])
     const indexBlob = await blobInIndex(repoPath, path)
-    const oldSide = indexBlob.text || indexBlob.binary ? indexBlob : await blobAtHead(repoPath, path)
+    // HEAD stands in only when the index has no normal entry: a conflicted path (it has stages 1-3 instead),
+    // or a file whose deletion is staged but which is in the work tree again. An untracked file is in neither.
+    // An entry with empty content is a real version, and the one the hunks are against.
+    const oldSide = indexBlob.exists ? indexBlob : await blobAtHead(repoPath, path)
     return [oldSide, await readWorktreeFileCapped(repoPath, path)]
   }
   const readImage = (): Promise<ImagePreview | undefined> =>

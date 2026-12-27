@@ -113,11 +113,12 @@ const api = {
     pushTag: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.pushTag, request),
     stash: (repoPath: string, message?: string) => ipcRenderer.invoke(IpcChannels.git.stash, repoPath, message),
     stashList: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.stashList, repoPath),
-    stashApply: (repoPath: string, ref?: string) =>
-      ipcRenderer.invoke(IpcChannels.git.stashApply, repoPath, ref),
-    stashPop: (repoPath: string, ref?: string) => ipcRenderer.invoke(IpcChannels.git.stashPop, repoPath, ref),
-    stashDrop: (repoPath: string, ref?: string) =>
-      ipcRenderer.invoke(IpcChannels.git.stashDrop, repoPath, ref),
+    stashApply: (repoPath: string, ref: string, sha: string) =>
+      ipcRenderer.invoke(IpcChannels.git.stashApply, repoPath, ref, sha),
+    stashPop: (repoPath: string, ref: string, sha: string) =>
+      ipcRenderer.invoke(IpcChannels.git.stashPop, repoPath, ref, sha),
+    stashDrop: (repoPath: string, ref: string, sha: string) =>
+      ipcRenderer.invoke(IpcChannels.git.stashDrop, repoPath, ref, sha),
     discard: (repoPath: string, paths: string[]) => ipcRenderer.invoke(IpcChannels.git.discard, repoPath, paths),
     getIdentity: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.getIdentity, repoPath),
     setIdentity: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.setIdentity, request)

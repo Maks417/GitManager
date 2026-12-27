@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent } from 'react'
 import { MenuChannels, type MenuChannel } from '@shared/ipc'
+import { canRunMenuCommand } from '../logic/menu-command-guard'
+import { openModals } from '../logic/modal-stack'
 import { focusBranchFilter } from '../shell/BranchFilterBox'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
@@ -20,6 +22,7 @@ export function useMenuCommands(): void {
 
   // The menu is subscribed once; each command runs with the state of the latest render.
   const runCommand = useEffectEvent((channel: MenuChannel): void => {
+    if (!canRunMenuCommand(channel, { hasRepo: Boolean(activeRepo), modalOpen: !openModals.isEmpty() })) return
     const commands: Record<MenuChannel, () => void> = {
       [MenuChannels.newRepo]: openNewRepo,
       [MenuChannels.addRepo]: () => void addRepo(),

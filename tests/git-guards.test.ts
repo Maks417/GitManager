@@ -39,7 +39,8 @@ describe('git op argument guards', () => {
       loadHistory({ repoPath: dir, branch: `--output=${marker}`, limit: 5 })
     ).rejects.toThrow(/Invalid branch/)
     await expect(getFileDiff(dir, `--output=${marker}`, 'README.md')).rejects.toThrow(/Invalid commit id/)
-    await expect(stashApply(dir, '--index')).rejects.toThrow(/Invalid stash reference/)
+    await expect(stashApply(dir, '--index', 'a'.repeat(40))).rejects.toThrow(/Invalid stash reference/)
+    await expect(stashApply(dir, 'stash@{0}', '--index')).rejects.toThrow(/Invalid commit id/)
 
     expect(existsSync(marker)).toBe(false)
     expect((await git(dir, 'rev-list', '--count', 'HEAD')).trim()).toBe('1')

@@ -12,12 +12,17 @@ import type { StopLongGitResult } from './ops/stop-long'
 import { getGitMethod, type CancellableGitMethod, type GitMethodName } from './method-registry'
 import {
   cancelAllGit as cancelAllGitLocal,
+  cancelGitExceptWrites as cancelGitExceptWritesLocal,
   cancelGitIn as cancelGitInLocal,
   GitCancelledError,
   probeGit
 } from './git-runner'
+import type { QuitControl } from './quit-control'
+import { assertMayStart, writesRepository } from './repo-scheduler'
+import { closeWrites, reopenWrites, runningWrites, writesClosed } from './write-tracker'
 
 type Pending = {
+  method: string
   resolve: (value: unknown) => void
   reject: (err: Error) => void
   onProgress?: (progress: RemoteProgress) => void
@@ -151,12 +156,13 @@ export function startGitWorker(): void {
   ensureWorker()
 }
 
-type ControlMethod = 'cancelAllGit' | 'cancelGitIn' | 'stopLongGit'
+type ControlMethod = 'cancelAllGit' | 'cancelGitIn' | 'stopLongGit' | QuitControl
 
 /** Per slot, the id of the newest request sent with `invokeNewest`. */
 const newestBySlot = new Map<string, number>()
 
 async function invoke(method: GitMethodName | ControlMethod, args: unknown[], slot?: string): Promise<unknown> {
+  assertMayStart(method)
   ensureWorker()
   if (useInline || !child) {
     return invokeInline(method, args)
@@ -175,7 +181,7 @@ async function invoke(method: GitMethodName | ControlMethod, args: unknown[], sl
     newestBySlot.set(slot, id)
   }
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject })
+    pending.set(id, { method, resolve, reject })
     try {
       child!.postMessage({ id, method, args })
     } catch (err) {
@@ -204,6 +210,10 @@ async function invokeInline(method: string, args: unknown[]): Promise<unknown> {
     const { stopLongGit: stop } = await import('./ops/stop-long')
     return stop(String(args[0]))
   }
+  if (method === 'closeGitForQuit' || method === 'waitForGitWrites' || method === 'reopenGit') {
+    const { QUIT_CONTROLS } = await import('./quit-control')
+    return QUIT_CONTROLS[method]()
+  }
   const fn = getGitMethod(method)
   if (!fn) throw new Error(`Unknown git method: ${method}`)
   const { gitRepoScheduler } = await import('./scheduler-instance')
@@ -222,6 +232,44 @@ export function cancelAllGit(): void {
     void invoke('cancelAllGit', []).catch(() => undefined)
   }
   cancelAllGitLocal()
+}
+
+/**
+ * Whether an operation that changes a repository may be running. Answered at once, from the requests without a
+ * reply yet, so it can be on the safe side: a queued one, or a pull that is still fetching, counts too.
+ */
+export function mayBeWriting(): boolean {
+  if (runningWrites().length > 0) return true
+  return [...pending.values()].some(({ method }) => method === 'pullRemote' || writesRepository(method))
+}
+
+/**
+ * Prepare for quitting: stop everything that can be stopped and accept no more changes. Resolves with the
+ * methods still writing; rejects when the worker exits meanwhile.
+ */
+export async function closeGitForQuit(): Promise<string[]> {
+  // This process first: from here on nothing new is sent to the worker.
+  closeWrites()
+  cancelGitExceptWritesLocal()
+  if (useInline) return (await invokeInline('closeGitForQuit', [])) as string[]
+  // Not started, or stopped after idling: nothing can be writing.
+  if (!child) return []
+  if (!childReady) {
+    child.kill()
+    return []
+  }
+  return (await invoke('closeGitForQuit', [])) as string[]
+}
+
+/** Resolves once nothing writes any more; rejects when the worker exits meanwhile. */
+export async function waitForGitWrites(): Promise<void> {
+  if (child || useInline) await invoke('waitForGitWrites', [])
+}
+
+/** Accept changes again: the app stays open after all. */
+export function reopenGit(): void {
+  reopenWrites()
+  if (child && !useInline) void invoke('reopenGit', []).catch(() => undefined)
 }
 
 /** Cancel git processes working inside `root` (e.g. before deleting that repository). */
@@ -276,6 +324,7 @@ export function runCancellableOp<T>(
   }
 
   const promise = (async (): Promise<T> => {
+    if (writesClosed()) return { outcome: 'cancelled' } as T
     ensureWorker()
     if (useInline || !child) return runInline()
     const ready = await waitReady()
@@ -286,7 +335,7 @@ export function runCancellableOp<T>(
     const worker = child
     const id = nextId++
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onProgress })
+      pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject, onProgress })
       try {
         worker.postMessage({ id, method, args, cancellable: true })
       } catch {

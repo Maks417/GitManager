@@ -1,8 +1,9 @@
+import { isUtf8 } from 'buffer'
 import { mkdir, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import type { ConflictFile, LineRange, MergeSides, SideChange } from '@shared/ipc'
 import { readGitShowCapped } from '../git-runner'
-import { readRepoFile, resolveRepoPath, resolveRepoPathForWrite } from './guards'
+import { readRepoFile, resolveRepoPath, resolveRepoPathForWrite, type RepoFileRead } from './guards'
 import { gitOk } from './shared'
 
 /** Monaco can't usefully edit more than this; larger conflicts are resolved by taking a side. */
@@ -28,15 +29,48 @@ export async function listConflictFiles(repoPath: string): Promise<ConflictFile[
   return [...byPath.values()]
 }
 
-async function readStage(
-  repoPath: string,
-  stage: 1 | 2 | 3,
-  path: string
-): Promise<{ exists: boolean; text: string; binary: boolean; tooLarge: boolean }> {
+interface StageRead {
+  exists: boolean
+  buffer: Buffer
+  binary: boolean
+  tooLarge: boolean
+}
+
+async function readStage(repoPath: string, stage: 1 | 2 | 3, path: string): Promise<StageRead> {
   const shown = await readGitShowCapped(repoPath, `:${stage}:${path}`, MAX_MERGE_BYTES)
-  if (!shown.ok) return { exists: false, text: '', binary: false, tooLarge: false }
+  if (!shown.ok) return { exists: false, buffer: Buffer.alloc(0), binary: false, tooLarge: false }
   const tooLarge = shown.truncated || shown.buffer.length >= MAX_MERGE_BYTES
-  return { exists: true, text: shown.binary ? '' : shown.buffer.toString('utf8'), binary: shown.binary, tooLarge }
+  return { exists: true, buffer: shown.buffer, binary: shown.binary, tooLarge }
+}
+
+interface ConflictContent {
+  base: StageRead
+  ours: StageRead
+  theirs: StageRead
+  working: RepoFileRead
+  /** At most one of these is set; any of them means the file can only be resolved by taking a side. */
+  binary: boolean
+  tooLarge: boolean
+  notUtf8: boolean
+}
+
+/** Every version of a conflicted file, and whether its text can be edited without changing bytes nobody touched. */
+async function readConflict(repoPath: string, path: string): Promise<ConflictContent> {
+  const [base, ours, theirs, working] = await Promise.all([
+    readStage(repoPath, 1, path),
+    readStage(repoPath, 2, path),
+    readStage(repoPath, 3, path),
+    // Git leaves the auto-merged file in the work tree, with markers only around real conflicts.
+    // Index stage 0 does not exist for conflicted paths, so it must be read from disk.
+    readRepoFile(repoPath, path, MAX_MERGE_BYTES)
+  ])
+  const versions = [base, ours, theirs, working]
+  const binary = base.binary || ours.binary || theirs.binary || working.buffer.includes(0)
+  const tooLarge = !binary && (base.tooLarge || ours.tooLarge || theirs.tooLarge || working.truncated)
+  // Decoding other encodings turns their bytes into U+FFFD, which saving would write over the whole file.
+  // Only checked on whole files: a cut-off one may end in the middle of a character.
+  const notUtf8 = !binary && !tooLarge && versions.some((v) => !isUtf8(v.buffer))
+  return { base, ours, theirs, working, binary, tooLarge, notUtf8 }
 }
 
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
@@ -72,39 +106,38 @@ async function changesFromBase(repoPath: string, side: 2 | 3, path: string): Pro
 
 export async function getMergeSides(repoPath: string, path: string): Promise<MergeSides> {
   resolveRepoPath(repoPath, path)
-  const [base, ours, theirs, working] = await Promise.all([
-    readStage(repoPath, 1, path),
-    readStage(repoPath, 2, path),
-    readStage(repoPath, 3, path),
-    // Git leaves the auto-merged file in the work tree, with markers only around real conflicts.
-    // Index stage 0 does not exist for conflicted paths, so it must be read from disk.
-    readRepoFile(repoPath, path, MAX_MERGE_BYTES)
-  ])
-  const binary = base.binary || ours.binary || theirs.binary || working.buffer.includes(0)
-  const tooLarge = base.tooLarge || ours.tooLarge || theirs.tooLarge || working.truncated
-  const editable = !binary && !tooLarge
+  const { base, ours, theirs, working, binary, tooLarge, notUtf8 } = await readConflict(repoPath, path)
+  const editable = !binary && !tooLarge && !notUtf8
+  // Keeps a byte order mark as U+FEFF, so it is written back on save.
+  const text = (buffer: Buffer): string => (editable ? buffer.toString('utf8') : '')
+  const sides = { base: text(base.buffer), ours: text(ours.buffer), theirs: text(theirs.buffer) }
   // Marking changed lines is a guide, like syntax colors, and is left out for the same large files.
   const marksChanges =
-    editable && base.exists && Math.max(base.text.length, ours.text.length, theirs.text.length) <= MAX_CHANGE_MARK_CHARS
+    editable && base.exists && Math.max(sides.base.length, sides.ours.length, sides.theirs.length) <= MAX_CHANGE_MARK_CHARS
   const [oursChanges, theirsChanges] = await Promise.all([
     marksChanges && ours.exists ? changesFromBase(repoPath, 2, path) : [],
     marksChanges && theirs.exists ? changesFromBase(repoPath, 3, path) : []
   ])
   return {
     path,
-    base: editable ? base.text : '',
-    ours: editable ? ours.text : '',
-    theirs: editable ? theirs.text : '',
-    result: editable && working.exists ? working.buffer.toString('utf8') : '',
+    ...sides,
+    result: text(working.buffer),
     oursChanges,
     theirsChanges,
     binary,
-    tooLarge
+    tooLarge,
+    notUtf8
   }
 }
 
 export async function saveMergeResult(repoPath: string, path: string, content: string): Promise<void> {
   const full = await resolveRepoPathForWrite(repoPath, path)
+  // The editor doesn't offer these files, but one that changed since it was opened must not be overwritten either.
+  const { binary, tooLarge, notUtf8 } = await readConflict(repoPath, path)
+  if (binary || tooLarge || notUtf8) {
+    const why = binary ? 'is a binary file' : tooLarge ? 'is too large to edit here' : 'is not UTF-8 text'
+    throw new Error(`${path} ${why}, so the edited result can't be saved. Take ours or theirs.`)
+  }
   await mkdir(dirname(full), { recursive: true })
   await writeFile(full, content, 'utf8')
   await gitOk(repoPath, ['--literal-pathspecs', 'add', '--', path])

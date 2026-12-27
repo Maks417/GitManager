@@ -1,6 +1,7 @@
 import { createContext, useCallback, useMemo, useState } from 'react'
 import type React from 'react'
 import type { ProviderAccount, UpdateStatus } from '@shared/ipc'
+import { dismissNotice, NO_NOTICES, setNotice, type Notice } from '../logic/notices'
 import { useRequiredContext } from './context'
 
 export interface AppStatus {
@@ -8,6 +9,8 @@ export interface AppStatus {
   busy: boolean
   /** Message for the app-level error banner. */
   error: string | null
+  /** Warnings that stay until the user closes them; clearing the error leaves them alone. */
+  notices: readonly Notice[]
   accounts: ProviderAccount[]
   updateStatus: UpdateStatus | null
 }
@@ -16,6 +19,9 @@ export interface AppStatusActions {
   /** Marks one action as started (true) or finished (false); `busy` holds while any of them runs. */
   setBusy: (busy: boolean) => void
   setError: React.Dispatch<React.SetStateAction<string | null>>
+  /** Shows or replaces a notice, or takes it back with null. One the user closed stays closed. */
+  setNotice: (id: string, message: string | null) => void
+  dismissNotice: (id: string) => void
   setAccounts: React.Dispatch<React.SetStateAction<ProviderAccount[]>>
   setUpdateStatus: React.Dispatch<React.SetStateAction<UpdateStatus | null>>
 }
@@ -29,6 +35,7 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
   // re-enable controls while the other is still running.
   const [busyCount, setBusyCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [noticeState, setNoticeState] = useState(NO_NOTICES)
   const [accounts, setAccounts] = useState<ProviderAccount[]>([])
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
   const busy = busyCount > 0
@@ -37,13 +44,22 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
     setBusyCount((count) => Math.max(0, count + (started ? 1 : -1)))
   }, [])
 
+  const noticeActions = useMemo<Pick<AppStatusActions, 'setNotice' | 'dismissNotice'>>(
+    () => ({
+      setNotice: (id, message) => setNoticeState((prev) => setNotice(prev, id, message)),
+      dismissNotice: (id) => setNoticeState((prev) => dismissNotice(prev, id))
+    }),
+    []
+  )
+
+  const notices = noticeState.shown
   const state = useMemo<AppStatus>(
-    () => ({ busy, error, accounts, updateStatus }),
-    [busy, error, accounts, updateStatus]
+    () => ({ busy, error, notices, accounts, updateStatus }),
+    [busy, error, notices, accounts, updateStatus]
   )
   const actions = useMemo<AppStatusActions>(
-    () => ({ setBusy, setError, setAccounts, setUpdateStatus }),
-    [setBusy]
+    () => ({ setBusy, setError, setAccounts, setUpdateStatus, ...noticeActions }),
+    [setBusy, noticeActions]
   )
 
   return (

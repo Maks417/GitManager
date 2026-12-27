@@ -4,7 +4,7 @@ import type { AddWorktreeRequest, BranchInfo, RemoteBranchInfo, Repository } fro
 import { Banner, Button, Field, Input, Modal, SegmentedControl, Select } from '../../components/ui'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { defaultWorktreeFolder } from '../../logic/worktree-paths'
-import type { WorktreeSource } from '../../state/DialogsProvider'
+import type { WorktreeSource } from '../../logic/repo-dialogs'
 
 type Mode = 'existing' | 'new' | 'commit'
 
