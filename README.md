@@ -85,7 +85,7 @@ Download the latest build from **[Releases](https://github.com/Maks417/GitManage
 | Platform | Download |
 |---|---|
 | **Windows** (x64, Arm64) | Installer (`.exe`) |
-| **macOS** (Apple silicon) | Disk image (`.dmg`) or `.zip` |
+| **macOS** (Apple silicon, Intel) | Disk image (`.dmg`) or `.zip`: `mac-arm64` for Apple silicon, `mac-x64` for Intel |
 | **Linux** (x64) | `.AppImage` for any distribution, or `.deb` for Ubuntu and Debian |
 
 Builds are not code-signed yet, so the first launch needs one extra step:
@@ -96,9 +96,28 @@ Builds are not code-signed yet, so the first launch needs one extra step:
 
 On Windows and Linux the app then updates itself from the same releases. macOS updates need a signed build, so for now the app only tells you about a new version, and you install it from the releases page.
 
+### Verify a download
+
+Releases after 1.3.0 have a `SHA256SUMS.txt` with the checksum of every installer. Download it to the same folder and run there:
+
+- **Windows** (PowerShell; the file you downloaded must be listed with `True`):
+
+  ```powershell
+  Get-Content SHA256SUMS.txt | ForEach-Object { $sum, $file = $_ -split '  '; if (Test-Path $file) { "$file $((Get-FileHash $file).Hash -eq $sum)" } }
+  ```
+
+- **macOS:** `shasum -a 256 -c --ignore-missing SHA256SUMS.txt`
+- **Linux:** `sha256sum -c --ignore-missing SHA256SUMS.txt`
+
+A checksum shows that the download is complete. To check that a file was built from this repository by its release workflow, use the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify <file> --repo Maks417/GitManager
+```
+
 ### Requirements
 
-- **Windows** 10 or 11, **macOS** on Apple silicon, or **Linux** x64
+- **Windows** 10 or 11, **macOS** 13 or later, or **Linux** x64
 - **System Git 2.23 or newer** on `PATH`, or set `GIT_MANAGER_GIT_PATH` to a Git binary
 
 The app probes for Git at startup and guides you to install it if missing. With an older Git it shows a banner: most things still work, but branches checked out in other worktrees are not marked.
@@ -254,7 +273,7 @@ npm run dist:mac
 npm run dist:linux
 ```
 
-Pushing a `v*` tag that matches `package.json` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it builds all three platforms and publishes the release with the built-in `GITHUB_TOKEN` after the required Windows and macOS jobs succeed; Linux is optional. Release notes come from `docs/releases/<version>.md` when present. Signing is optional: add `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` and `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` for a notarized macOS build, or `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` for Windows. Without them macOS builds are ad-hoc signed. See [release preparation](docs/releases.md) and the [1.3.0 release notes](docs/releases/1.3.0.md). The website in [`site/`](site/) deploys through [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
+Pushing a `v*` tag that matches `package.json` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it builds all three platforms, adds checksums and a build attestation, and publishes the release with the built-in `GITHUB_TOKEN` after the required Windows and macOS jobs succeed; Linux is optional. Release notes come from `docs/releases/<version>.md` when present. Signing is optional: add `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` and `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` for a notarized macOS build, or `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` for Windows. Without them macOS builds are ad-hoc signed. See [release preparation](docs/releases.md) and the [1.3.0 release notes](docs/releases/1.3.0.md). The website in [`site/`](site/) deploys through [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
 
 ## Architecture
 

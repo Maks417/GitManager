@@ -50,9 +50,18 @@ jobs:
 
   package:
     # The release's packaging step up to the unpacked app, so that a break shows here and not on release day:
-    # scripts/after-pack.cjs checks the archive, the fuses and the license notices. On Windows, because the
-    # compression manifest and the locale check only run there. Nothing is signed (no certificate) or uploaded.
-    runs-on: windows-latest
+    # scripts/after-pack.cjs checks the archive, the fuses and the license notices. Windows has the compression
+    # manifest and the locale check; macOS builds both architectures, ad-hoc signed as in release.yml. Nothing is
+    # signed with a certificate or uploaded.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --win
+          - os: macos-latest
+            args: --mac --arm64 --x64 -c.mac.identity=- -c.mac.hardenedRuntime=false
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -61,4 +70,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx electron-vite build
-      - run: npx electron-builder --dir --publish never
+      - run: npx electron-builder --dir --publish never ${{ matrix.args }}

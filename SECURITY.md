@@ -34,7 +34,7 @@ You get an answer in the report itself. There is no guaranteed response time and
 
 ## What it does not protect against
 
-- **Unsigned builds.** Releases are not signed with a publisher certificate, and macOS builds are not notarized. Updates on Windows and Linux are checked against the checksum in the release, not against a signature, so they are as trustworthy as this GitHub repository.
+- **Unsigned builds.** Releases are not signed with a publisher certificate, and macOS builds are not notarized. Releases after 1.3.0 have checksums and a build attestation, which shows that a file was built by this repository's release workflow; you check them yourself ([how](README.md#verify-a-download)), and the app does not. Updates on Windows and Linux are checked against the checksum in the release, not against a signature, so they are as trustworthy as this GitHub repository.
 - **Repositories you chose to trust.** Hooks, merge drivers and signing programs run as you, as with Git on the command line, and are not in the question above. Repositories already on your list are not checked again.
 - **Tokens without a system key store,** mostly on Linux: they are stored encoded, not encrypted. The Accounts dialog marks them.
 - **Your own computer.** Programs that run as you can read the app's files, your repositories and Git's credentials.

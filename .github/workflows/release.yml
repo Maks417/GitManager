@@ -6,11 +6,17 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# Each job asks for what it needs on top of this.
 permissions:
-  contents: write
+  contents: read
+
+# Two runs for one tag would fill the same draft.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  create-release:
+  check-tag:
     # A manual run must target a tag, so it can never publish an arbitrary branch.
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -26,36 +32,16 @@ jobs:
             exit 1
           fi
 
-      # Create the draft once up front: parallel electron-builder jobs racing to create it
-      # can leave duplicate drafts. `gh release list` includes drafts, `gh release view <tag>` doesn't.
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          existing="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName \
-            --jq ".[] | select(.tagName == \"$GITHUB_REF_NAME\") | .tagName")"
-          if [ -z "$existing" ]; then
-            notes_file="docs/releases/${GITHUB_REF_NAME#v}.md"
-            args=(--draft --verify-tag --title "$GITHUB_REF_NAME")
-            if [ -f "$notes_file" ]; then
-              args+=(--notes-file "$notes_file")
-            else
-              args+=(--generate-notes)
-            fi
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              "${args[@]}"
-          fi
-
   build:
-    needs: create-release
+    needs: check-tag
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             platform: win
-          # macos-latest is an Apple Silicon runner; the app ships arm64-only.
+          # An Apple silicon runner. It also builds the Intel app, which needs no
+          # Intel runner: the app has no native modules.
           - os: macos-latest
             platform: mac
           - os: ubuntu-latest
@@ -77,13 +63,12 @@ jobs:
       - name: Typecheck, lint & unit tests
         run: npm run typecheck && npm run lint && npm test
 
-      # Uploads to the draft release created above (releaseType: draft in electron-builder.yml).
+      # Only builds: the last job uploads the files of all platforms, so this one needs no token.
       # Certificates are per platform: electron-builder falls back to CSC_LINK on Windows,
       # so a macOS .p12 must never reach the Windows job.
-      - name: Build & upload to draft release
+      - name: Build installers
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ matrix.platform == 'mac' && secrets.APPLE_ID || '' }}
@@ -97,7 +82,7 @@ jobs:
           for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
-          args=(--${{ matrix.platform }} --publish always)
+          args=(--${{ matrix.platform }} --publish never)
           if [ "${{ matrix.platform }}" = mac ] && [ -n "$CSC_LINK" ]; then
             # Built into the app: only a Developer ID build may download and install updates itself.
             export GIT_MANAGER_MAC_SIGNED=1
@@ -121,13 +106,119 @@ jobs:
             release/*.deb
             release/*.blockmap
             release/latest*.yml
+          if-no-files-found: error
+          # A re-run of a failed job replaces what the first attempt left.
+          overwrite: true
 
-  publish:
-    # Make the release public after the required Windows and macOS jobs upload installers and
-    # update feeds. Linux remains optional, as configured on the build job above.
+  attest:
+    # Runs once every platform has finished, on the very files that the next job uploads.
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Both are for the attestation: the signing certificate, and storing the result.
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Download installers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: release
+          merge-multiple: true
+
+      # Fails when a Windows or macOS file is missing; Linux is optional.
+      - name: Write SHA256SUMS.txt
+        run: node scripts/release-checksums.cjs release --complete
+
+      - name: Write winget manifest
+        run: node scripts/winget-manifest.cjs release winget
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-checksums: release/SHA256SUMS.txt
+
+      - name: Upload checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: checksums
+          path: release/SHA256SUMS.txt
+          if-no-files-found: error
+          overwrite: true
+
+      # For a manual submission to winget, see docs/releases.md.
+      - name: Upload winget manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: winget-manifest
+          path: winget/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # For the release notes.
+      - uses: actions/checkout@v7
+
+      - name: Download installers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: release
+          merge-multiple: true
+
+      - name: Download checksums
+        uses: actions/download-artifact@v8
+        with:
+          name: checksums
+          path: release
+
+      - name: Check the files against SHA256SUMS.txt
+        working-directory: release
+        run: sha256sum -c --strict SHA256SUMS.txt
+
+      # A draft gets all files before it becomes public, so nobody sees a release without its update feeds.
+      # `gh release list` includes drafts.
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          is_draft="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"$GITHUB_REF_NAME\") | .isDraft")"
+          case "$is_draft" in
+            '')
+              notes_file="docs/releases/${GITHUB_REF_NAME#v}.md"
+              args=(--draft --verify-tag --title "$GITHUB_REF_NAME")
+              if [ -f "$notes_file" ]; then
+                args+=(--notes-file "$notes_file")
+              else
+                args+=(--generate-notes)
+              fi
+              gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" "${args[@]}"
+              ;;
+            true)
+              # Left by an earlier attempt, or prepared by hand.
+              gh release upload "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --clobber
+              ;;
+            *)
+              # A new build has other checksums than the one people already downloaded.
+              echo "$GITHUB_REF_NAME is already published, or has more than one release" >&2
+              exit 1
+              ;;
+          esac
+
       - name: Publish draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

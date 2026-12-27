@@ -33,13 +33,37 @@ electron-builder writes the archive's hash into the binary (Windows) or `Info.pl
 
 Pushing the release branch and `v<version>` tag starts [the release workflow](../.github/workflows/release.yml). This publishes a public release once its required jobs succeed; a local commit or tag alone does not publish anything.
 
-The workflow checks the tag against the app version, creates one draft release, and uses the matching notes file. If no notes file exists, it falls back to GitHub-generated notes. Reruns reuse the existing release.
+Its jobs run one after another:
 
-Each platform job runs type checking, lint and tests before building and uploading. Windows x64/arm64 NSIS installers and macOS arm64 DMG/ZIP builds are required. Linux x64 AppImage/DEB builds are optional. The draft becomes public after the required jobs succeed; verify the downloadable installers and update feeds (`latest.yml`, `latest-mac.yml`, and `latest-linux.yml` when Linux succeeds).
+1. `check-tag` compares the tag with the app version.
+2. `build` runs type checking, lint and tests on each platform, then builds. Windows x64/arm64 NSIS installers and macOS arm64/x64 DMG/ZIP builds are required. Linux x64 AppImage/DEB builds are optional. The files are kept as workflow artifacts; nothing is uploaded to a release yet.
+3. `attest` waits for every platform, fails if a Windows or macOS file is missing, writes `SHA256SUMS.txt` ([`release-checksums.cjs`](../scripts/release-checksums.cjs)), attests the files listed there and generates the [winget manifest](#winget).
+4. `publish` checks the files against `SHA256SUMS.txt`, uploads them to a draft release with the matching notes file (GitHub-generated notes if there is none), and makes it public.
+
+Only `publish` may write to releases, and only `attest` may sign attestations. If a job fails, use **Re-run failed jobs**: a draft left by the first attempt is reused. A release that is already public is never overwritten.
+
+Then check the installers and update feeds on the release page (`latest.yml`, `latest-mac.yml`, and `latest-linux.yml` when Linux succeeded), and [verify a download](../README.md#verify-a-download) with its checksum and attestation. Attestations need no repository setting while the repository is public. They are listed under **Actions → Attestations**.
+
+For a local build, `node scripts/release-checksums.cjs release` writes the checksums of the installers in `release/`.
 
 Signing and notarization secrets are described in the [README](../README.md#package). Without configured signing, the existing unsigned/ad-hoc distribution behavior applies. Cross-platform checks for the new commit run in GitHub Actions after it is pushed; a previous release's green CI is not validation of the new release.
 
-After publication, install or update on each supported platform and verify startup, repository access and the changed flows. Keep the release draft if any required build or update feed is missing, or a smoke test exposes repository corruption, lost edits or unusable startup.
+After publication, install or update on each supported platform and verify startup, repository access and the changed flows. Return the release to draft if any required build or update feed is missing, or a smoke test exposes repository corruption, lost edits or unusable startup.
+
+## winget
+
+Each release run generates a [winget](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest) manifest for the Windows installers, as the workflow artifact `winget-manifest`. Nothing is submitted. To generate it again later, put the release's `SHA256SUMS.txt` in `release/`, check out the tag and run `node scripts/winget-manifest.cjs release`, which writes to `release/winget/<identifier>/<version>`.
+
+**Decide first:** the package identifier `Maks417.GitManager` is a proposal. It is `packageIdentifier` in [`winget-manifest.cjs`](../scripts/winget-manifest.cjs), the only place to change it. Users type it in `winget install`, and it is hard to change after the first submission.
+
+To submit a published release by hand:
+
+1. Download `winget-manifest` from the workflow run and unpack it into an empty folder.
+2. Run `winget validate --manifest <folder>`.
+3. Try it, preferably in Windows Sandbox: `winget settings --enable LocalManifestFiles` (as administrator), then `winget install --manifest <folder>`.
+4. In a fork of [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), copy the three files to `manifests/m/Maks417/GitManager/<version>/` (first letter in lower case, then the parts of the identifier) and open a pull request with that one version. The first one asks you to sign Microsoft's contributor agreement.
+
+The manifest offers a per-user and an all-users install for x64 and Arm64. Its schema version is `manifestVersion` in the script; winget-pkgs names the version it wants in its pull request template. If `appId` or `author` changes, `productCode` or `Publisher` in the script must follow, because winget recognizes an installed copy by them; a test checks both.
 
 ## Withdrawal and recovery
 

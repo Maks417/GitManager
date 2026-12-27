@@ -356,10 +356,12 @@
           </div>
           <div class="platform">
             <h3>macOS</h3>
-            <p class="arch">Apple silicon (M1 and later)</p>
+            <p class="arch">macOS 13 or later, on Apple silicon (M1 and later) or Intel</p>
             <ul>
-              <li><a data-asset="mac-arm64" href="https://github.com/Maks417/GitManager/releases/latest">Disk image</a> <span>.dmg</span></li>
-              <li><a data-asset="mac-arm64-zip" href="https://github.com/Maks417/GitManager/releases/latest">App archive</a> <span>.zip</span></li>
+              <li><a data-asset="mac-arm64" href="https://github.com/Maks417/GitManager/releases/latest">Disk image for Apple silicon</a> <span>.dmg</span></li>
+              <li><a data-asset="mac-x64" href="https://github.com/Maks417/GitManager/releases/latest">Disk image for Intel</a> <span>.dmg</span></li>
+              <li><a data-asset="mac-arm64-zip" href="https://github.com/Maks417/GitManager/releases/latest">App archive for Apple silicon</a> <span>.zip</span></li>
+              <li><a data-asset="mac-x64-zip" href="https://github.com/Maks417/GitManager/releases/latest">App archive for Intel</a> <span>.zip</span></li>
             </ul>
             <p class="note">The app isn't notarized yet. Try to open it once, then choose <em>Open Anyway</em> in
               <em>System Settings → Privacy &amp; Security</em>. Or run
@@ -417,13 +419,16 @@
         'win-arm64': /-win-arm64\.exe$/,
         'mac-arm64': /-mac-arm64\.dmg$/,
         'mac-arm64-zip': /-mac-arm64\.zip$/,
+        'mac-x64': /-mac-x64\.dmg$/,
+        'mac-x64-zip': /-mac-x64\.zip$/,
         'linux-appimage': /\.AppImage$/,
         'linux-deb': /\.deb$/
       }
       const LABELS = {
         'win-x64': 'Download for Windows',
         'win-arm64': 'Download for Windows (Arm64)',
-        'mac-arm64': 'Download for macOS',
+        'mac-arm64': 'Download for macOS (Apple silicon)',
+        'mac-x64': 'Download for macOS (Intel)',
         'linux-appimage': 'Download for Linux'
       }
 
@@ -431,14 +436,14 @@
         const ua = navigator.userAgent
         if (/Android|iPhone|iPad|iPod/i.test(ua)) return null
         const platform = (navigator.userAgentData?.platform || navigator.platform || ua).toLowerCase()
-        if (platform.includes('win')) {
-          try {
-            const { architecture } = await navigator.userAgentData.getHighEntropyValues(['architecture'])
-            if (architecture === 'arm') return 'win-arm64'
-          } catch {}
-          return 'win-x64'
-        }
-        if (platform.includes('mac')) return 'mac-arm64'
+        // Only Chromium tells the processor. Safari and Firefox do not, and call every Mac an Intel one, so there
+        // the more common build is offered; the button names it.
+        let architecture
+        try {
+          architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture
+        } catch {}
+        if (platform.includes('win')) return architecture === 'arm' ? 'win-arm64' : 'win-x64'
+        if (platform.includes('mac')) return architecture === 'x86' ? 'mac-x64' : 'mac-arm64'
         if (platform.includes('linux')) return 'linux-appimage'
         return null
       }
@@ -468,6 +473,8 @@
       for (const link of document.querySelectorAll('[data-asset]')) {
         const url = urls[link.dataset.asset]
         if (url) link.href = url
+        // Not in this release: Linux is optional, and releases up to 1.3.0 have no Intel build.
+        else link.closest('li').hidden = true
       }
       if (detected && urls[detected]) primary.href = urls[detected]
     })()

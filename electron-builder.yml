@@ -39,7 +39,7 @@ publish:
   provider: github
   owner: Maks417
   repo: GitManager
-  # Each platform job uploads to a draft; the release workflow publishes it after all succeed.
+  # The release workflow uploads the files itself; this is for `npm run release` on one's own computer.
   releaseType: draft
 win:
   icon: build/icon.ico
@@ -56,13 +56,16 @@ nsis:
 mac:
   icon: build/icon.icns
   target:
-    # Apple Silicon only; zip is the payload electron-updater downloads on macOS.
+    # One app per architecture: a universal one would double every download. latest-mac.yml lists both, and
+    # electron-updater picks by "arm64" in the file name. The zip is what it downloads on macOS.
     - target: dmg
       arch:
         - arm64
+        - x64
     - target: zip
       arch:
         - arm64
+        - x64
   category: public.app-category.developer-tools
   hardenedRuntime: true
   gatekeeperAssess: false
