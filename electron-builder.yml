@@ -19,6 +19,20 @@ extraResources:
 artifactName: Git-Manager-${version}-${os}-${arch}.${ext}
 asar: true
 afterPack: scripts/after-pack.cjs
+# Switches in the packaged binary, set after afterPack and before signing. after-pack.cjs fails the build when one
+# of them is missing or changed here.
+electronFuses:
+  # Git runs in a utilityProcess, so nothing needs the binary to run as plain Node.
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  # Enforced on Windows and macOS; Electron has no check on Linux.
+  enableEmbeddedAsarIntegrityValidation: true
+  # One way: turning it off again makes the cookies stored meanwhile unreadable.
+  enableCookieEncryption: true
+  # The renderer loads over file://.
+  grantFileProtocolExtraPrivileges: true
 asarUnpack:
   - "**/*.node"
 publish:

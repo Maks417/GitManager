@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
-import type { RecoveryEntry } from '@shared/ipc'
+import type { RecoveryEntry, RecoveryPage } from '@shared/ipc'
+import { RECOVERY_KEEP_COUNT, RECOVERY_KEEP_DAYS } from '@shared/recovery-limits'
 import { Banner, Button, Modal } from '../../components/ui'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { toErrorMessage } from '../../lib/errors'
 import { formatRelativeDate } from '../../lib/format'
+import { appendRecoveryPage, recoveryReloadLimit } from '../../logic/recovery-pages'
 import { useConfirm } from '../../state/ConfirmProvider'
 import { useGitActions, useRemoteOp } from '../../state/GitActionsProvider'
 import { useAppStatus } from '../../state/AppStatusProvider'
@@ -34,8 +36,10 @@ const SAVED_KIND_LABELS: Record<RecoveryEntry['kind'], string> = {
 
 interface Props { repoPath: string; onClose: () => void }
 
+const NOTHING_LOADED: RecoveryPage = { saved: [], recent: [], nextCursor: null }
+
 export function RecoveryModal({ repoPath, onClose }: Props): React.JSX.Element {
-  const [entries, setEntries] = useState<RecoveryEntry[]>([])
+  const [list, setList] = useState(NOTHING_LOADED)
   const [loading, setLoading] = useState(true)
   const [branchAt, setBranchAt] = useState<RecoveryEntry | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -51,49 +55,59 @@ export function RecoveryModal({ repoPath, onClose }: Props): React.JSX.Element {
   useEffect(() => {
     let cancelled = false
     window.gitManager.git.recovery(repoPath).then(
-      (list) => { if (!cancelled) { setEntries(list); setLoading(false) } },
+      (page) => { if (!cancelled) { setList(page); setLoading(false) } },
       (err) => { if (!cancelled) { setError(toErrorMessage(err)); setLoading(false) } }
     )
     return () => { cancelled = true }
   }, [repoPath, setError])
 
-  const reload = async (): Promise<void> => setEntries(await window.gitManager.git.recovery(repoPath))
+  const reload = async (): Promise<void> =>
+    setList(await window.gitManager.git.recovery(repoPath, { limit: recoveryReloadLimit(list) }))
+
+  const showMore = async (before: string): Promise<void> => {
+    const page = await window.gitManager.git.recovery(repoPath, { before })
+    setList((current) => appendRecoveryPage(current, page))
+  }
+
+  const entryRow = (entry: RecoveryEntry, key: string): React.JSX.Element => <li key={key}>
+    <div className="remote-config-description"><strong>{entry.label}</strong><div className="muted text-xs"><span className="sha">{entry.sha.slice(0, 7)}</span> · {entry.createdAt ? formatRelativeDate(entry.createdAt) : ''} · {entry.saved ? SAVED_KIND_LABELS[entry.kind] : 'HEAD history'}</div></div>
+    <div className="row-inline">
+      {entry.kind === 'commit' ? <>
+        <Button disabled={blocked} onClick={() => setBranchAt(entry)}>Create branch</Button>
+        <Button disabled={busy} onClick={() => { onClose(); void inspectCommit(entry.sha) }}>Show commit</Button>
+      </> : <Button disabled={blocked} onClick={() => {
+        const { title, message, done } = RESTORE_COPY[entry.kind === 'stash' ? 'stash' : 'worktree']
+        void confirm({ title, message, confirmLabel: 'Restore' }).then((ok) => {
+          if (ok) void run(async () => {
+            try { await window.gitManager.git.restoreRecovery(repoPath, entry.id) } finally { await afterGitMutation({ history: 'tip' }) }
+            setNotice('Restored tracked changes. The backup is still available.')
+          })
+        })
+      }}>Restore changes</Button>}
+      {entry.saved && <Button disabled={blocked} onClick={() => {
+        void confirm({ title: 'Remove recovery backup', message: 'Remove this saved recovery backup? Work that exists only in this backup may become unrecoverable after Git garbage collection.', confirmLabel: 'Remove', danger: true }).then((ok) => {
+          if (ok) void run(async () => { await window.gitManager.git.deleteRecovery(repoPath, entry.id); await reload() })
+        })
+      }}>Remove</Button>}
+    </div>
+  </li>
 
   return (
     <>
       <Modal title="Recovery" wide onClose={onClose} dismissible={!busy}
         footer={<div className="modal-actions"><Button disabled={busy} onClick={() => void run(reload)}>Refresh</Button><Button disabled={busy} onClick={onClose}>Close</Button></div>}
       >
-        <p className="muted">Recover a commit by creating a branch at it. Restore a tracked-file backup or dropped stash after committing or stashing your current changes. Backups are kept until you remove them.</p>
+        <p className="muted">Recover a commit by creating a branch at it. Restore a tracked-file backup or dropped stash after committing or stashing your current changes. Backups are kept for {RECOVERY_KEEP_DAYS} days, up to the newest {RECOVERY_KEEP_COUNT}, unless you remove them earlier.</p>
         {error && <Banner>{error}</Banner>}
         {notice && <Banner tone="info">{notice}</Banner>}
         {loading && <p className="muted">Loading recovery history…</p>}
         <ul className="repo-list recovery-list" aria-label="Saved backups and recent HEAD history">
-          {entries.map((entry, index) => <li key={`${entry.id}:${index}`}>
-            <div className="remote-config-description"><strong>{entry.label}</strong><div className="muted text-xs"><span className="sha">{entry.sha.slice(0, 7)}</span> · {entry.createdAt ? formatRelativeDate(entry.createdAt) : ''} · {entry.saved ? SAVED_KIND_LABELS[entry.kind] : 'HEAD history'}</div></div>
-            <div className="row-inline">
-              {entry.kind === 'commit' ? <>
-                <Button disabled={blocked} onClick={() => setBranchAt(entry)}>Create branch</Button>
-                <Button disabled={busy} onClick={() => { onClose(); void inspectCommit(entry.sha) }}>Show commit</Button>
-              </> : <Button disabled={blocked} onClick={() => {
-                const { title, message, done } = RESTORE_COPY[entry.kind === 'stash' ? 'stash' : 'worktree']
-                void confirm({ title, message, confirmLabel: 'Restore' }).then((ok) => {
-                  if (ok) void run(async () => {
-                    try { await window.gitManager.git.restoreRecovery(repoPath, entry.id) } finally { await afterGitMutation({ history: 'tip' }) }
-                    setNotice(done)
-                  })
-                })
-              }}>Restore changes</Button>}
-              {entry.saved && <Button disabled={blocked} onClick={() => {
-                void confirm({ title: 'Remove recovery backup', message: 'Remove this saved recovery backup? Work that exists only in this backup may become unrecoverable after Git garbage collection.', confirmLabel: 'Remove', danger: true }).then((ok) => {
-                  if (ok) void run(async () => { await window.gitManager.git.deleteRecovery(repoPath, entry.id); await reload() })
-                })
-              }}>Remove</Button>}
-            </div>
-          </li>)}
+          {list.saved.map((entry) => entryRow(entry, entry.id))}
+          {list.nextCursor && <li><Button disabled={busy} onClick={() => { const before = list.nextCursor; if (before) void run(() => showMore(before)) }}>Show more backups</Button></li>}
+          {list.recent.map((entry, index) => entryRow(entry, `${entry.id}:${index}`))}
         </ul>
-        {!loading && entries.length === 0 && <p className="muted">No recovery history yet.</p>}
-        <p className="muted text-xs">Showing up to 50 saved backups and 100 recent HEAD entries. Tracked-file backups include the index and working tree; dropped stashes also include their untracked files. Untracked files discarded from Changes are in the Trash.</p>
+        {!loading && list.saved.length === 0 && list.recent.length === 0 && <p className="muted">No recovery history yet.</p>}
+        <p className="muted text-xs">Saved backups come first, then up to 100 recent HEAD entries. A backup made before a discard holds the discarded files only, with their staged and unstaged changes; one made before a hard reset holds all tracked changes. A dropped stash also holds its untracked files. Untracked files discarded from Changes are in the Trash.</p>
       </Modal>
       {branchAt && <CreateBranchModal initialCheckout={false} lead={<>Recover <span className="sha">{branchAt.sha.slice(0, 7)}</span> · {branchAt.label}</>} onClose={() => setBranchAt(null)} onCreate={async (name, checkout) => { await createBranch(name, checkout, branchAt.sha); await reload(); setNotice(`Recovered as ${name}.`) }} />}
     </>

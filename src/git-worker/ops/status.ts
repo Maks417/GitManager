@@ -1,6 +1,7 @@
 import { normalize } from 'path'
 import type { StatusEntry } from '@shared/ipc'
 import { NOTHING_STAGED_COMMIT } from '@shared/git-messages'
+import { resolveRepoPath } from './guards'
 import { gitOk, resolveHeadSha, runGit } from './shared'
 import { saveCommitRecovery, saveWorktreeRecovery } from './recovery'
 
@@ -179,7 +180,7 @@ export async function unstagePaths(repoPath: string, paths: string[]): Promise<v
 /** Restore tracked files in the work tree from the index (Discard for tracked changes). */
 export async function restoreWorktree(repoPath: string, paths: string[]): Promise<void> {
   if (paths.length) {
-    await saveWorktreeRecovery(repoPath, 'Before discarding tracked files')
+    await saveWorktreeRecovery(repoPath, 'Before discarding tracked files', paths)
   }
   await gitForPaths(repoPath, ['restore', '--worktree'], paths)
 }
@@ -192,6 +193,8 @@ export async function planDiscard(
   repoPath: string,
   paths: string[]
 ): Promise<{ restore: string[]; remove: string[]; conflicted: string[] }> {
+  // Checked before anything is planned: a path Git does not track, such as `.git`, would go to the Trash.
+  for (const path of paths) resolveRepoPath(repoPath, path)
   const tracked = new Set<string>()
   const unmerged = new Set<string>()
   for (const chunk of chunkPaths(paths)) {

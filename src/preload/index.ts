@@ -4,7 +4,7 @@ import { IpcChannels, MenuChannels } from '@shared/ipc/channels'
 const api = {
   repo: {
     list: () => ipcRenderer.invoke(IpcChannels.repo.list),
-    add: (path: string) => ipcRenderer.invoke(IpcChannels.repo.add, path),
+    add: (path: string, worktreeOf?: string) => ipcRenderer.invoke(IpcChannels.repo.add, path, worktreeOf),
     remove: (id: string, options?: unknown) => ipcRenderer.invoke(IpcChannels.repo.remove, id, options),
     openDialog: () => ipcRenderer.invoke(IpcChannels.repo.openDialog),
     create: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.create, request),
@@ -56,7 +56,7 @@ const api = {
     saveRemote: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.saveRemote, request),
     removeRemote: (repoPath: string, name: string) => ipcRenderer.invoke(IpcChannels.git.removeRemote, repoPath, name),
     setUpstream: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.setUpstream, request),
-    recovery: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.recovery, repoPath),
+    recovery: (repoPath: string, page?: unknown) => ipcRenderer.invoke(IpcChannels.git.recovery, repoPath, page),
     restoreRecovery: (repoPath: string, id: string) => ipcRenderer.invoke(IpcChannels.git.restoreRecovery, repoPath, id),
     deleteRecovery: (repoPath: string, id: string) => ipcRenderer.invoke(IpcChannels.git.deleteRecovery, repoPath, id),
     probe: () => ipcRenderer.invoke(IpcChannels.git.probe),
@@ -153,7 +153,9 @@ const api = {
     }
   },
   app: {
-    getInfo: () => ipcRenderer.invoke(IpcChannels.app.getInfo)
+    getInfo: () => ipcRenderer.invoke(IpcChannels.app.getInfo),
+    reloadWindow: () => ipcRenderer.invoke(IpcChannels.app.reloadWindow),
+    reportError: (report: unknown) => ipcRenderer.send(IpcChannels.app.reportError, report)
   },
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke(IpcChannels.shell.openExternal, url),

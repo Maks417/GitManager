@@ -13,20 +13,18 @@ import { git, initRepo, trackTempDirs } from './helpers/git-fixture'
 
 const tempDir = trackTempDirs()
 
-/** Runs `fn` with Git configuration passed through the environment, as `git -c` would pass it. */
+/** Runs `fn` with a global Git configuration of these settings only. */
 async function withGitConfig<T>(entries: Record<string, string>, fn: () => Promise<T>): Promise<T> {
-  const keys = ['GIT_CONFIG_COUNT', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL']
+  const keys = ['GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL']
   const saved = new Map<string, string | undefined>()
-  const pairs = Object.entries(entries)
-  for (const key of [...keys, ...pairs.flatMap((_, i) => [`GIT_CONFIG_KEY_${i}`, `GIT_CONFIG_VALUE_${i}`])]) {
+  const file = join(tempDir('gm-create-config-'), 'gitconfig')
+  writeFileSync(file, '')
+  for (const [key, value] of Object.entries(entries)) await git(tempDir('gm-create-cwd-'), 'config', '--file', file, key, value)
+  for (const key of keys) {
     saved.set(key, process.env[key])
     delete process.env[key]
   }
-  process.env.GIT_CONFIG_COUNT = String(pairs.length)
-  pairs.forEach(([key, value], i) => {
-    process.env[`GIT_CONFIG_KEY_${i}`] = key
-    process.env[`GIT_CONFIG_VALUE_${i}`] = value
-  })
+  process.env.GIT_CONFIG_GLOBAL = file
   try {
     return await fn()
   } finally {

@@ -11,7 +11,7 @@ Keep a list of local repositories the user works with: add existing folders, cre
 On launch, the app restores its last maximized/full-screen mode before showing the window. Saved repositories load behind a neutral **Opening repositories…** view, then the first saved repository opens. The welcome screen with Add/New/Clone appears only after the saved list has loaded successfully and is empty. **View → Toggle Full Screen**, or F11, switches full-screen mode.
 
 1. Welcome screen or File menu: **Add local repository**, **New repository** (File → New Repository…, Ctrl+N or ⌘N) or **Clone repository**.
-2. Add uses a native folder dialog; a folder inside a work tree adds that work tree's root.
+2. Add uses a native folder dialog; a folder inside a work tree adds that work tree's root. If the repository's own settings run programs, the app lists them and asks first ([below](#settings-that-run-programs)).
 3. New repository asks for a name, a location (Documents until another is chosen), the initial branch (Git's `init.defaultBranch`, else `main`) and whether to add a README.md with a first commit (on by default). The location is checked while typing, and the dialog shows the folder it will create or why it cannot. Creating runs `git init`, points HEAD at the initial branch, commits README.md, then adds the repository and opens it.
 4. Clone asks for a URL (HTTPS or SSH) and a parent folder and shows the folder it clones into. While cloning, the dialog shows Git's current step and percentage; **Cancel clone** stops Git and removes the partly cloned folder. A finished clone is added and opened.
 5. Selecting a repo in the sidebar makes it active — History loads by default (or Changes if there is no HEAD yet).
@@ -33,6 +33,7 @@ On launch, the app restores its last maximized/full-screen mode before showing t
 | IPC | [`src/main/ipc/repo-handlers.ts`](../../src/main/ipc/repo-handlers.ts) |
 | Name and location checks | [`src/shared/repo-name.ts`](../../src/shared/repo-name.ts), [`src/main/new-repo.ts`](../../src/main/new-repo.ts) |
 | Inspect / create / clone | [`src/git-worker/ops/repo.ts`](../../src/git-worker/ops/repo.ts) |
+| Settings that run programs | [`src/git-worker/ops/repo-settings.ts`](../../src/git-worker/ops/repo-settings.ts), [`src/renderer/src/logic/repo-settings.ts`](../../src/renderer/src/logic/repo-settings.ts) |
 | What removal would lose | [`src/git-worker/ops/removal.ts`](../../src/git-worker/ops/removal.ts) |
 | Worktrees | [`src/git-worker/ops/worktrees.ts`](../../src/git-worker/ops/worktrees.ts) |
 | Clone progress and cancel | [`src/main/remote-ops.ts`](../../src/main/remote-ops.ts) |
@@ -45,6 +46,20 @@ On launch, the app restores its last maximized/full-screen mode before showing t
 - On-disk `.git` via init/clone; README.md and the first commit of a new repository
 - The main repository's record of a removed worktree (`.git/worktrees/<id>`)
 - Optional `RemoteRepo` URLs when cloning from Accounts
+
+## Settings that run programs
+
+A repository's `.git/config` can name programs that Git runs as soon as the repository is shown. A clone never brings such settings along, but a folder from an archive or a network share does. So when **Add local repository** gets a folder that is not on the list, its settings are read before anything else happens there (`git rev-parse`, `git config --local --list` and `git ls-files -s`, none of which runs them).
+
+If any are found, the dialog **This repository runs programs from its own settings** lists each with its value. **Cancel** adds nothing; **Open anyway** adds and opens the repository. The listed settings are:
+
+- run when status, a diff or blame is shown: `core.fsmonitor` with a program, `filter.*.clean`, `smudge` and `process`, `diff.*.textconv` and `command`, `diff.external`, and Git LFS extensions
+- run on fetch, pull and push: `core.sshCommand`, `core.gitProxy`, `core.askPass`, `core.alternateRefsCommand`, `credential.helper` (also for one URL), `remote.*.uploadpack`, `receivepack` and `vcs`, `protocol.allow` or `protocol.ext.allow`, and Git LFS transfer programs
+- `include.path` and `includeIf.*.path`, which load more settings from another file
+
+Checked-out submodules are read too, since `git status` runs in each of them; their settings are marked with the submodule's path. The standard Git LFS filters are not listed. Neither are hooks (`.git/hooks` and `core.hooksPath`), merge drivers and signing programs: those run on actions the user starts, as in any Git client.
+
+Repositories the app created or cloned, those already on the list, and worktrees of a repository on the list are not asked about. A folder that belongs to another user is refused with Git's own `safe.directory` explanation.
 
 ## Edge cases & rules
 

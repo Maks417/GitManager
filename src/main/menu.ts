@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu, app } from 'electron'
 import { MenuChannels } from '@shared/ipc'
+import { copyDiagnostics, openLogsFolder } from './diagnostics'
 import { checkForUpdates } from './updater'
 
 function sendMenu(channel: string): void {
@@ -165,8 +166,12 @@ export function buildAppMenu(): void {
             sendMenu(MenuChannels.updates)
           }
         },
+        { type: 'separator' },
+        { label: 'Open Logs Folder', click: () => void openLogsFolder() },
+        { label: 'Copy Diagnostics', click: () => void copyDiagnostics() },
         ...(!isMac
           ? [
+              { type: 'separator' as const },
               {
                 label: 'About',
                 click: () => sendMenu(MenuChannels.about)

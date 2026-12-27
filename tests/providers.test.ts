@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectWithToken, listRemoteRepos } from '../src/main/providers'
-import { nextLink } from '../src/main/providers/http'
+import { nextLink, setHostFetch } from '../src/main/providers/http'
 import type { ProviderAccount } from '../src/shared/ipc'
 
-const originalFetch = globalThis.fetch
-
 afterEach(() => {
-  globalThis.fetch = originalFetch
+  setHostFetch()
   vi.restoreAllMocks()
 })
 
@@ -26,8 +24,7 @@ function githubRepo(id: number): Record<string, unknown> {
 
 describe('provider contracts', () => {
   it('maps a GitHub user and follows repository pages', async () => {
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
+    setHostFetch(vi.fn(async (url: string) => {
       if (url.endsWith('/user')) {
         return new Response(JSON.stringify({ id: 1, login: 'octo', name: 'Octo' }), { status: 200 })
       }
@@ -36,7 +33,7 @@ describe('provider contracts', () => {
         status: 200,
         headers: { link: '<https://api.github.com/user/repos?per_page=100&page=2>; rel="next"' }
       })
-    }) as typeof fetch
+    }))
 
     const { account } = await connectWithToken('github', 'token')
     expect(account).toMatchObject({ provider: 'github', username: 'octo', id: 'github:1' })
@@ -46,9 +43,9 @@ describe('provider contracts', () => {
   })
 
   it('maps a GitLab user', async () => {
-    globalThis.fetch = vi.fn(async () => {
+    setHostFetch(vi.fn(async () => {
       return new Response(JSON.stringify({ id: 2, username: 'gl', name: 'GL' }), { status: 200 })
-    }) as typeof fetch
+    }))
     const { account } = await connectWithToken('gitlab', 'glpat-x')
     expect(account.provider).toBe('gitlab')
     expect(account.id).toBe('gitlab:2')
@@ -56,9 +53,8 @@ describe('provider contracts', () => {
 
   it('authenticates Bitbucket with the Atlassian email and pages with `next`', async () => {
     const auth = `Basic ${Buffer.from('me@example.com:api-token').toString('base64')}`
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect((init?.headers as Record<string, string>).Authorization).toBe(auth)
-      const url = String(input)
+    const fetchMock = vi.fn(async (url: string, init: { headers: Record<string, string> }) => {
+      expect(init.headers.Authorization).toBe(auth)
       if (url.endsWith('/user')) {
         return new Response(JSON.stringify({ uuid: '{bb}', username: 'bbuser', display_name: 'BB' }), { status: 200 })
       }
@@ -76,7 +72,7 @@ describe('provider contracts', () => {
         { status: 200 }
       )
     })
-    globalThis.fetch = fetchMock as typeof fetch
+    setHostFetch(fetchMock)
 
     const { account, authUser } = await connectWithToken('bitbucket', 'api-token', 'me@example.com')
     expect(account).toMatchObject({ provider: 'bitbucket', username: 'bbuser' })
@@ -98,7 +94,7 @@ describe('provider contracts', () => {
   })
 
   it('rejects failed auth', async () => {
-    globalThis.fetch = vi.fn(async () => new Response('nope', { status: 401 })) as typeof fetch
+    setHostFetch(vi.fn(async () => new Response('nope', { status: 401 })))
     await expect(connectWithToken('github', 'bad')).rejects.toThrow(/GitHub auth failed \(401\)/)
   })
 

@@ -1,6 +1,6 @@
 import type {
   CompareRequest, CompareDiffRequest, Comparison,
-  RemoteConfig, SaveRemoteRequest, SetUpstreamRequest, RecoveryEntry,
+  RemoteConfig, SaveRemoteRequest, SetUpstreamRequest, RecoveryPage, RecoveryPageRequest,
   AppInfo,
   BlameResult,
   FileHistoryPage,
@@ -24,11 +24,13 @@ import type {
   MergeSides,
   NewRepoTarget,
   NewRepoTargetRequest,
+  PickedRepository,
   ProviderAccount,
   RemoteBranchInfo,
   RemoteOpRequest,
   RemoteOpResult,
   RemoteRepo,
+  RendererErrorReport,
   RepoRefreshRequest,
   RepoRemovalInfo,
   ResetMode,
@@ -58,10 +60,18 @@ export interface GitManagerApi {
     list: () => Promise<Repository[]>
     /** The saved repositories as just inspected (current branch, remotes), after `list`. */
     onListRefreshed: (callback: (repos: Repository[]) => void) => () => void
-    add: (path: string) => Promise<Repository>
+    /**
+     * Add the folder `openDialog` asked to confirm, or, with `worktreeOf`, a worktree of that saved repository.
+     * Any other folder is refused.
+     */
+    add: (path: string, worktreeOf?: string) => Promise<Repository>
     /** Drop from the list; optionally move the folder to the Trash and prune a linked worktree's record. */
     remove: (id: string, options?: RepoRemoveOptions) => Promise<RepoRemoveResult>
-    openDialog: () => Promise<Repository | null>
+    /**
+     * Pick a folder and add its repository. One whose own settings run programs is not added yet: nothing has run
+     * in it, and `add` adds it once the user agreed. Null when no folder was picked.
+     */
+    openDialog: () => Promise<PickedRepository | null>
     /** Create a repository folder, initialize it and add it to the list. */
     create: (request: CreateRepoRequest) => Promise<CreateRepoResult>
     /** Check where a new repository would go, without writing anything. */
@@ -103,7 +113,7 @@ export interface GitManagerApi {
     saveRemote: (request: SaveRemoteRequest) => Promise<void>
     removeRemote: (repoPath: string, name: string) => Promise<void>
     setUpstream: (request: SetUpstreamRequest) => Promise<void>
-    recovery: (repoPath: string) => Promise<RecoveryEntry[]>
+    recovery: (repoPath: string, page?: RecoveryPageRequest) => Promise<RecoveryPage>
     restoreRecovery: (repoPath: string, id: string) => Promise<void>
     deleteRecovery: (repoPath: string, id: string) => Promise<void>
     probe: () => Promise<GitProbeResult>
@@ -194,6 +204,10 @@ export interface GitManagerApi {
   }
   app: {
     getInfo: () => Promise<AppInfo>
+    /** Load the page again, e.g. after an error that left it unusable. */
+    reloadWindow: () => Promise<void>
+    /** Write an error to the log file. One way: nothing comes back, and too many are dropped. */
+    reportError: (report: RendererErrorReport) => void
   }
   shell: {
     openExternal: (url: string) => Promise<void>

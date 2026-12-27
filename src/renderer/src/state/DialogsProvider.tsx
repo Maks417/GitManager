@@ -18,6 +18,7 @@ export interface DialogActions {
   closeWorktreeDialog: () => void
   /** Closes every dialog that needs a repository, for when none is active. */
   closeRepoDialogs: () => void
+  closeAllDialogs: () => void
 }
 
 const ALL_CLOSED: DialogState = {
@@ -52,7 +53,8 @@ export function DialogsProvider({ children }: { children: React.ReactNode }): Re
       closeBranchDialog: () => setOpen((prev) => prev.branchDialog ? { ...prev, branchDialog: null } : prev),
       openWorktreeDialog: (target) => setOpen((prev) => ({ ...prev, worktreeDialog: target })),
       closeWorktreeDialog: () => setOpen((prev) => (prev.worktreeDialog ? { ...prev, worktreeDialog: null } : prev)),
-      closeRepoDialogs: () => setOpen(withoutRepoDialogs)
+      closeRepoDialogs: () => setOpen(withoutRepoDialogs),
+      closeAllDialogs: () => setOpen(ALL_CLOSED)
     }),
     []
   )

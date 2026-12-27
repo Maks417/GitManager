@@ -22,6 +22,7 @@ export function killProcessTree(child: ChildProcess): void {
   try {
     process.kill(-pid, 'SIGTERM')
   } catch {
+    // Not a group leader, or already gone.
     child.kill('SIGTERM')
   }
   setTimeout(() => {

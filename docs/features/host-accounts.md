@@ -18,7 +18,8 @@ Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal
 | Accounts UI | [`src/renderer/src/features/accounts/AccountsModal.tsx`](../../src/renderer/src/features/accounts/AccountsModal.tsx) |
 | Provider REST | [`src/main/providers/index.ts`](../../src/main/providers/index.ts) |
 | GitLab address and API | [`src/main/providers/gitlab.ts`](../../src/main/providers/gitlab.ts) |
-| Requests and paging | [`src/main/providers/http.ts`](../../src/main/providers/http.ts) |
+| Requests, redirects and paging | [`src/main/providers/http.ts`](../../src/main/providers/http.ts) |
+| Network access | [`src/main/providers/host-fetch.ts`](../../src/main/providers/host-fetch.ts) |
 | Token storage | [`src/main/storage.ts`](../../src/main/storage.ts) |
 | IPC | [`src/main/ipc/providers-handlers.ts`](../../src/main/ipc/providers-handlers.ts) (`providers:*`) |
 | OAuth broker | [`services/oauth-broker/server.ts`](../../services/oauth-broker/server.ts) |
@@ -36,6 +37,9 @@ Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal
 - A GitLab address may be typed as `gitlab.example.com`, `https://example.com/gitlab/` or with `/api/v4`; it is saved as `https://host[:port][/path]` in `ProviderAccount.baseUrl`. Only `https://` is accepted, because the token goes with every request, and an address with a user name, password, `?` or `#` is refused.
 - An account on a self-managed instance gets an id that includes the instance (`gitlab:<host>:<user id>`), so equal user ids on different instances stay separate accounts. GitLab.com accounts keep `gitlab:<user id>` and have no `baseUrl`. The Connected list shows the instance for self-managed accounts.
 - Repository lists follow pagination up to 10 pages (1,000 repositories); each host request times out after 20 seconds. Paging links (the `Link` header, Bitbucket's `next`) are followed only while they stay on the API's origin (scheme, host and port), so a token is never sent to another host.
+- Requests use the system's proxy settings (including PAC files) and certificate store, through Electron's `net.request`. A self-managed GitLab behind a company proxy, or with a certificate from an internal authority that the system trusts, needs no setting in the app. Git has its own proxy and certificate settings.
+- Redirects are followed only on the same origin, up to 5 per request and within the same 20 seconds. Any other redirect fails with "<host> redirected the request to another site; the token was not sent there." If an instance has moved, reconnect it with its new address.
+- Responses are checked for the fields the app uses. A web page instead of JSON (typically a sign-in page in front of the host) or a missing field is reported with the host's name.
 - Bitbucket accounts saved without an email (app-password era) must be reconnected.
 - Without OS encryption (`safeStorage` unavailable, or the Linux `basic_text` backend), tokens are stored base64-encoded and the account is marked "token stored without OS encryption" in the Accounts dialog.
 - Broker does not store long-lived user tokens; it only exchanges codes.

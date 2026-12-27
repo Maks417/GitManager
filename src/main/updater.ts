@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import type { AppUpdater } from 'electron-updater'
 import type { UpdateStatus } from '@shared/ipc'
+import { describeThrown, log } from '@shared/log'
 
 /** Set at build time (electron.vite.config.ts): true only in macOS builds signed with a Developer ID. */
 declare const __MAC_SIGNED__: boolean
@@ -107,6 +108,7 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
     )
     autoUpdater.on('error', (err) => {
       installFailed?.()
+      log('warn', 'Update failed', describeThrown(err))
       setStatus({ checking: false, error: err.message })
     })
 

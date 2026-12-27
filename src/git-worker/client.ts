@@ -6,6 +6,8 @@ import { app, utilityProcess, type UtilityProcess } from 'electron'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import type { RemoteOpResult, RemoteProgress } from '@shared/ipc'
+import { describeThrown, forwardLog, log, type LogEntry } from '@shared/log'
+import { logFailedRequest } from './git-log'
 import type * as ops from './operations'
 import type { RemoteOpContext } from './ops/branches'
 import type { StopLongGitResult } from './ops/stop-long'
@@ -34,6 +36,19 @@ let childReady = false
 let readyWait: Promise<boolean> = Promise.resolve(false)
 let settleReady: (ready: boolean) => void = () => undefined
 let useInline = false
+/** Set while the app quits: the worker is then stopped with it, which is not a crash. */
+let quitting = false
+/** Why the last worker went away, for the log line of the next start. */
+let lastExit: 'idle' | 'exited' | 'crashed' | null = null
+
+/** Run Git in this process from now on. */
+function switchToInline(reason: string, err?: unknown): void {
+  if (!useInline) {
+    log('error', 'Git now runs in the main process', { reason, ...(err === undefined ? {} : describeThrown(err)) })
+  }
+  useInline = true
+}
+
 let nextId = 1
 const pending = new Map<number, Pending>()
 
@@ -49,6 +64,8 @@ function noteWorkerUse(): void {
   idleTimer = setTimeout(() => {
     idleTimer = null
     if (!child || pending.size > 0) return
+    log('info', 'Git worker stopped after being idle', { pid: child.pid })
+    lastExit = 'idle'
     const idle = child
     child = null
     childReady = false
@@ -66,6 +83,7 @@ function workerScriptPath(): string {
 }
 
 function attachChild(proc: UtilityProcess): void {
+  const startedAt = Date.now()
   child = proc
   childReady = false
   readyWait = new Promise<boolean>((resolve) => {
@@ -80,8 +98,14 @@ function attachChild(proc: UtilityProcess): void {
       result?: unknown
       error?: string
       progress?: RemoteProgress
+      entry?: LogEntry
+    }
+    if (m.type === 'log') {
+      if (m.entry) forwardLog(m.entry)
+      return
     }
     if (m.type === 'ready') {
+      log('info', 'Git worker ready', { pid: proc.pid, ms: Date.now() - startedAt })
       childReady = true
       settleReady(true)
       return
@@ -98,7 +122,17 @@ function attachChild(proc: UtilityProcess): void {
     if (m.ok) wait.resolve(m.result)
     else wait.reject(new Error(m.error || 'Git worker error'))
   })
-  proc.on('exit', () => {
+  proc.on('error', (type, location) => {
+    log('error', 'Git worker hit a fatal error', { type, location })
+  })
+  proc.on('exit', (code) => {
+    const expected = quitting || child !== proc
+    const crashed = !expected && code !== 0
+    if (!expected) lastExit = crashed ? 'crashed' : 'exited'
+    log(crashed ? 'error' : 'info', crashed ? 'Git worker crashed' : 'Git worker exited', {
+      code,
+      ...(child === proc ? { pendingRequests: pending.size } : {})
+    })
     // An idle worker stopped on purpose may exit after its replacement started.
     if (child !== proc) return
     child = null
@@ -116,7 +150,7 @@ function ensureWorker(): void {
   try {
     const script = workerScriptPath()
     if (!existsSync(script)) {
-      useInline = true
+      switchToInline('The worker script is missing')
       return
     }
     const proc = utilityProcess.fork(script, [], {
@@ -124,9 +158,10 @@ function ensureWorker(): void {
       // Nothing reads the worker's output; with 'pipe' a full pipe buffer could block it.
       stdio: 'inherit'
     })
+    log('info', lastExit === null ? 'Git worker started' : 'Git worker restarted', lastExit === null ? undefined : { after: lastExit })
     attachChild(proc)
-  } catch {
-    useInline = true
+  } catch (err) {
+    switchToInline('The worker could not be started', err)
     child = null
   }
 }
@@ -169,7 +204,7 @@ async function invoke(method: GitMethodName | ControlMethod, args: unknown[], sl
   }
   const ready = await waitReady()
   if (!ready || !child) {
-    useInline = true
+    switchToInline('The worker did not become ready')
     return invokeInline(method, args)
   }
 
@@ -186,9 +221,8 @@ async function invoke(method: GitMethodName | ControlMethod, args: unknown[], sl
       child!.postMessage({ id, method, args })
     } catch (err) {
       pending.delete(id)
-      useInline = true
+      switchToInline('The worker could not be reached', err)
       void invokeInline(method, args).then(resolve, reject)
-      void err
     }
   })
 }
@@ -217,9 +251,14 @@ async function invokeInline(method: string, args: unknown[]): Promise<unknown> {
   const fn = getGitMethod(method)
   if (!fn) throw new Error(`Unknown git method: ${method}`)
   const { gitRepoScheduler } = await import('./scheduler-instance')
-  return gitRepoScheduler.schedule(method, args, () =>
-    (fn as (...a: unknown[]) => Promise<unknown> | unknown)(...args)
-  )
+  try {
+    return await gitRepoScheduler.schedule(method, args, () =>
+      (fn as (...a: unknown[]) => Promise<unknown> | unknown)(...args)
+    )
+  } catch (err) {
+    logFailedRequest(method, err)
+    throw err
+  }
 }
 
 /** Stop the long-running local Git commands of a repository; see ops/stop-long. */
@@ -229,6 +268,7 @@ export function stopLongGit(repoPath: string): Promise<StopLongGitResult> {
 
 export function cancelAllGit(): void {
   if (child && !useInline) {
+    // Rejects when the worker exits first, which stops its Git processes as well.
     void invoke('cancelAllGit', []).catch(() => undefined)
   }
   cancelAllGitLocal()
@@ -248,6 +288,7 @@ export function mayBeWriting(): boolean {
  * methods still writing; rejects when the worker exits meanwhile.
  */
 export async function closeGitForQuit(): Promise<string[]> {
+  quitting = true
   // This process first: from here on nothing new is sent to the worker.
   closeWrites()
   cancelGitExceptWritesLocal()
@@ -268,6 +309,7 @@ export async function waitForGitWrites(): Promise<void> {
 
 /** Accept changes again: the app stays open after all. */
 export function reopenGit(): void {
+  quitting = false
   reopenWrites()
   if (child && !useInline) void invoke('reopenGit', []).catch(() => undefined)
 }
@@ -275,6 +317,7 @@ export function reopenGit(): void {
 /** Cancel git processes working inside `root` (e.g. before deleting that repository). */
 export function cancelGitIn(root: string): void {
   if (child && !useInline) {
+    // As above: a worker that is gone has nothing left to cancel.
     void invoke('cancelGitIn', [root]).catch(() => undefined)
   }
   cancelGitInLocal(root)
@@ -318,6 +361,7 @@ export function runCancellableOp<T>(
         )
       } catch (err) {
         if (err instanceof GitCancelledError) return { outcome: 'cancelled' } as T
+        logFailedRequest(method, err)
         throw err
       }
     })
@@ -329,7 +373,7 @@ export function runCancellableOp<T>(
     if (useInline || !child) return runInline()
     const ready = await waitReady()
     if (!ready || !child) {
-      useInline = true
+      switchToInline('The worker did not become ready')
       return runInline()
     }
     const worker = child
@@ -338,9 +382,9 @@ export function runCancellableOp<T>(
       pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject, onProgress })
       try {
         worker.postMessage({ id, method, args, cancellable: true })
-      } catch {
+      } catch (err) {
         pending.delete(id)
-        useInline = true
+        switchToInline('The worker could not be reached', err)
         void runInline().then(resolve, reject)
         return
       }

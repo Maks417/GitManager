@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { describeThrown, log } from '@shared/log'
 
 export const WindowStateSchema = z.object({
   maximized: z.boolean().default(false).catch(false),
@@ -32,6 +33,7 @@ export function trackWindowState(win: AppWindow, save: (state: WindowState) => v
     } catch (err) {
       // An unwritable profile should not stop the window from opening or closing.
       console.error('Could not save the window state:', err)
+      log('warn', 'The window state could not be saved', describeThrown(err))
     }
   }
   win.on('maximize', persist)

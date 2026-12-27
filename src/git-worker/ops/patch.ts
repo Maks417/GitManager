@@ -259,7 +259,7 @@ export async function applyPartial(repoPath: string, request: ApplyPartialReques
   if (!patch) throw new Error('No changed lines are selected.')
 
   if (action === 'discard') {
-    await saveWorktreeRecovery(repoPath, `Before discarding lines in ${path}`)
+    await saveWorktreeRecovery(repoPath, `Before discarding lines in ${path}`, [path])
   }
 
   const args = ['apply', '--whitespace=nowarn']

@@ -5,6 +5,7 @@ function withoutHashAndQuery(url: string): URL | null {
     u.search = ''
     return u
   } catch {
+    // Not a URL at all, so never the app's own page.
     return null
   }
 }

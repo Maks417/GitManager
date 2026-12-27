@@ -54,6 +54,8 @@ export async function getFileHistory(repoPath: string, path: string, skip = 0): 
       '--follow',
       '-z',
       '--name-status',
+      '--no-ext-diff',
+      '--no-textconv',
       `--format=${FORMAT}`,
       `--skip=${Math.max(0, Math.floor(skip))}`,
       // One more than a page tells whether there is another one.
@@ -133,7 +135,8 @@ export async function getBlame(repoPath: string, path: string, rev?: string): Pr
 
   const result = await runGit({
     cwd: repoPath,
-    args: ['blame', '--porcelain', ...(rev ? [rev] : []), '--', path]
+    // The text is the file's own, not what a `diff.<name>.textconv` program makes of it.
+    args: ['blame', '--porcelain', '--no-textconv', ...(rev ? [rev] : []), '--', path]
   })
   if (result.code !== 0) {
     if (/no such path .* in HEAD/i.test(result.stderr)) throw new Error(`${path} is not committed yet.`)

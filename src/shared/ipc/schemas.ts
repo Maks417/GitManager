@@ -22,6 +22,29 @@ export const RepositorySchema = z.object({
 })
 export type Repository = z.infer<typeof RepositorySchema>
 
+/** A setting in a repository's own configuration that makes Git run a program, or read more settings. */
+export const RepoCommandSettingSchema = z.object({
+  key: z.string(),
+  value: z.string(),
+  /** Path of the submodule whose configuration has it; null for the repository itself. */
+  submodule: z.string().nullable()
+})
+export type RepoCommandSetting = z.infer<typeof RepoCommandSettingSchema>
+
+export const RepoSettingsInspectionSchema = z.object({
+  /** Root of the work tree. */
+  path: z.string(),
+  settings: z.array(RepoCommandSettingSchema)
+})
+export type RepoSettingsInspection = z.infer<typeof RepoSettingsInspectionSchema>
+
+/** A folder picked to be added: on the list now, or waiting for a yes because its settings run programs. */
+export const PickedRepositorySchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('added'), repo: RepositorySchema }),
+  RepoSettingsInspectionSchema.extend({ outcome: z.literal('confirm') })
+])
+export type PickedRepository = z.infer<typeof PickedRepositorySchema>
+
 /** What deleting a repository folder would lose. */
 export const RepoRemovalInfoSchema = z.object({
   uncommitted: z.number().int().nonnegative(),
@@ -384,6 +407,23 @@ export const RecoveryEntrySchema = z.object({
 })
 export type RecoveryEntry = z.infer<typeof RecoveryEntrySchema>
 
+/** Saved backups older than `before` (the previous page's cursor), or the newest ones without it. */
+export const RecoveryPageRequestSchema = z.object({
+  before: z.string().min(1).optional(),
+  limit: z.number().int().min(1).max(500).optional()
+})
+export type RecoveryPageRequest = z.infer<typeof RecoveryPageRequestSchema>
+
+export const RecoveryPageSchema = z.object({
+  /** Newest first. */
+  saved: z.array(RecoveryEntrySchema),
+  /** Recent HEAD history; only the first page has it. */
+  recent: z.array(RecoveryEntrySchema),
+  /** `before` of the next page; null when no older backup is left. */
+  nextCursor: z.string().nullable()
+})
+export type RecoveryPage = z.infer<typeof RecoveryPageSchema>
+
 export const RemoteBranchInfoSchema = z.object({
   name: z.string(),
   remote: z.string(),
@@ -479,6 +519,19 @@ export const AppInfoSchema = z.object({
 })
 export type AppInfo = z.infer<typeof AppInfoSchema>
 
+const cappedText = (max: number) => z.string().transform((text) => text.slice(0, max))
+
+/** An error in the window, sent to the log. Long texts are cut, not refused. */
+export const RendererErrorReportSchema = z.object({
+  /** `window` and `promise` were caught by nobody, `react` by no boundary; `boundary` names its area. */
+  kind: z.enum(['window', 'promise', 'react', 'boundary']),
+  message: cappedText(2000),
+  area: cappedText(100).optional(),
+  stack: cappedText(6000).optional(),
+  componentStack: cappedText(4000).optional()
+})
+export type RendererErrorReport = z.infer<typeof RendererErrorReportSchema>
+
 /** A layout size: out-of-range numbers are clamped, anything else falls back to the default. */
 function sizePref(min: number, max: number, fallback: number) {
   return z
@@ -536,11 +589,14 @@ export const RepoWatchEventSchema = z.object({
 })
 export type RepoWatchEvent = z.infer<typeof RepoWatchEventSchema>
 
-/** How the watched repository is kept up to date: watched, or polled when the system refuses more watches. */
+/**
+ * How the watched repository is kept up to date: watched, polled when it cannot be watched, or not at all while
+ * polling fails too (its folder is gone, say).
+ */
 export const RepoWatchStateSchema = z.object({
   repoPath: z.string(),
-  mode: z.enum(['live', 'polling']),
-  /** Why changes are polled instead of watched; null while live. */
+  mode: z.enum(['live', 'polling', 'stopped']),
+  /** Why changes come late or not at all; null while live. */
   reason: z.string().nullable()
 })
 export type RepoWatchState = z.infer<typeof RepoWatchStateSchema>

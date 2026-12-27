@@ -1738,6 +1738,7 @@ mark.branch-match {
   color: var(--text-muted);
   line-height: 1.45;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .confirm-dialog-check {
@@ -2768,3 +2769,24 @@ body.resizing-row * {
 .comparison-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .comparison-controls .field { flex: 1; min-width: 180px; }
 .comparison-help { margin: 0; }
+
+/* Error boundaries: what a failed pane, or the whole window, shows instead. */
+.error-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: 100%;
+  padding: 24px;
+  overflow: auto;
+  text-align: center;
+}
+
+.error-fallback p { margin: 0; }
+.error-fallback .error-detail { max-width: min(560px, 100%); color: var(--text-muted); overflow-wrap: anywhere; }
+.error-fallback .error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+/* The collapsed sidebar is too narrow for the message: let it cover the edge of the main pane. */
+.workspace.nav-collapsed > .error-fallback.sidebar { width: 240px; z-index: 9; background: var(--bg-elevated); }
+/* End of error boundaries */

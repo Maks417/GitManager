@@ -119,12 +119,7 @@ describe('startRepoWatch when the system refuses watches', () => {
     expect(fingerprint).not.toHaveBeenCalled()
   })
 
-  it('still stops on other failures, and when it has no way to poll', () => {
-    startRepoWatch(REPO, {
-      watchFn: refusing(Object.assign(new Error('ENOENT'), { code: 'ENOENT' })),
-      pollFingerprint: async () => 'x'
-    })
-    expect(getRepoWatchState()).toBeNull()
+  it('just stops when it has no way to poll', () => {
     startRepoWatch(REPO, { watchFn: refusing(inotifyLimit()) })
     expect(getRepoWatchState()).toBeNull()
   })
@@ -136,6 +131,115 @@ describe('startRepoWatch when the system refuses watches', () => {
       expect(seen.states.at(-1)).toEqual({ repoPath: REPO, mode: 'live', reason: null })
       stopRepoWatch()
       expect(seen.states.at(-1)).toBeNull()
+    } finally {
+      seen.off()
+    }
+  })
+})
+
+describe('startRepoWatch when a watch fails for another reason', () => {
+  const eperm = (): Error => Object.assign(new Error('EPERM: operation not permitted, watch'), { code: 'EPERM' })
+  const enoent = (): Error => Object.assign(new Error('ENOENT: no such file or directory, watch'), { code: 'ENOENT' })
+
+  /** Hands out fake watchers, or throws what `refuse` returns. */
+  function fakeWatches(refuse: () => Error | null = () => null): { opened: FakeWatcher[]; watchFn: WatchFunction } {
+    const opened: FakeWatcher[] = []
+    return {
+      opened,
+      watchFn: () => {
+        const err = refuse()
+        if (err) throw err
+        const watcher = new FakeWatcher()
+        opened.push(watcher)
+        return watcher as unknown as FSWatcher
+      }
+    }
+  }
+
+  it('watches again when the folder was replaced, and reports what it may have missed', () => {
+    const seen = record()
+    const { opened, watchFn } = fakeWatches()
+    try {
+      startRepoWatch(REPO, { watchFn, pollFingerprint: async () => 'same' })
+      opened[0].emit('error', eperm())
+      expect(opened.map((watcher) => watcher.closed)).toEqual([true, false])
+      expect(getRepoWatchState()?.mode).toBe('live')
+      expect(seen.kinds).toEqual(['git-meta'])
+
+      // It fails again right away: polled from here on.
+      opened[1].emit('error', eperm())
+      expect(opened).toHaveLength(2)
+      expect(getRepoWatchState()?.mode).toBe('polling')
+      expect(getRepoWatchState()?.reason).toMatch(/can no longer be watched/)
+      expect(getRepoWatchState()?.reason).not.toMatch(/inotify|more files/)
+    } finally {
+      seen.off()
+    }
+  })
+
+  it('polls when the first watch or watching again fails', async () => {
+    startRepoWatch(REPO, { watchFn: refusing(enoent()), pollFingerprint: async () => 'same' })
+    expect(getRepoWatchState()?.mode).toBe('polling')
+    stopRepoWatch()
+
+    const seen = record()
+    let refuse: Error | null = null
+    const { opened, watchFn } = fakeWatches(() => refuse)
+    try {
+      startRepoWatch(REPO, { watchFn, pollFingerprint: async () => 'same' })
+      refuse = enoent()
+      opened[0].emit('error', eperm())
+      expect(getRepoWatchState()?.mode).toBe('polling')
+      await vi.waitFor(() => expect(seen.kinds).toEqual(['git-meta']))
+    } finally {
+      seen.off()
+    }
+  })
+
+  it('says so when the folder is gone, and watches it again once it is back', async () => {
+    const seen = record()
+    let gone = false
+    const { opened, watchFn } = fakeWatches(() => (gone ? enoent() : null))
+    try {
+      startRepoWatch(REPO, {
+        watchFn,
+        pollFingerprint: async () => {
+          if (gone) throw new Error(`Repository folder not found: ${REPO}`)
+          return 'same'
+        },
+        pollIntervalMs: 20
+      })
+      gone = true
+      opened[0].emit('error', eperm())
+      await vi.waitFor(() => expect(getRepoWatchState()?.mode).toBe('stopped'))
+      expect(getRepoWatchState()?.reason).toMatch(/folder of this repository cannot be found/)
+      expect(seen.kinds).toEqual([])
+      gone = false
+      await vi.waitFor(() => expect(getRepoWatchState()?.mode).toBe('live'))
+      expect(seen.kinds).toEqual(['git-meta'])
+      expect(opened).toHaveLength(2)
+    } finally {
+      seen.off()
+    }
+  })
+
+  it('reports a repository Git keeps failing to read, but not a single failure', async () => {
+    const seen = record()
+    let calls = 0
+    try {
+      // This folder exists, unlike REPO.
+      startRepoWatch(tempDir('gm-unreadable-'), {
+        watchFn: refusing(inotifyLimit()),
+        pollFingerprint: async () => {
+          calls++
+          throw new Error('git status failed (128)')
+        },
+        pollIntervalMs: 20
+      })
+      await vi.waitFor(() => expect(getRepoWatchState()?.mode).toBe('stopped'))
+      expect(calls).toBeGreaterThanOrEqual(3)
+      expect(getRepoWatchState()?.reason).toMatch(/Git cannot read this repository/)
+      expect(seen.states.map((state) => state?.mode)).toEqual(['polling', 'stopped'])
     } finally {
       seen.off()
     }

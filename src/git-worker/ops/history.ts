@@ -338,6 +338,8 @@ export async function getCommitDetail(repoPath: string, sha: string): Promise<Co
     '-z',
     '--no-commit-id',
     '--name-status',
+    '--no-ext-diff',
+    '--no-textconv',
     '-r',
     '-M',
     '--root',

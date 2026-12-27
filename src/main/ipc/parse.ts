@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ConflictSideSchema, type ConflictSide } from '@shared/ipc'
+import { hasGitDirSegment } from '@shared/git-dir-path'
 import { SHA_RE } from '@shared/sha'
 
 /** Non-empty path / id string from renderer IPC. */
@@ -15,20 +16,20 @@ export const ShaSchema = z.string().regex(SHA_RE, 'Invalid commit id')
 
 export const StashRefSchema = z.string().regex(/^stash@\{\d+\}$/, 'Invalid stash reference')
 
-/** Repository-relative file path: not absolute, no `..` segments, no NUL. */
+/** Repository-relative file path: not absolute, no `..` segments, nothing in a `.git` folder, no NUL. */
 export const RepoRelativePathSchema = z
   .string()
   .min(1)
   .refine(
-    (p) => !p.includes('\0') && !/^([a-zA-Z]:|[\\/])/.test(p) && !p.split(/[\\/]/).includes('..'),
+    (p) =>
+      !p.includes('\0') &&
+      !/^([a-zA-Z]:|[\\/])/.test(p) &&
+      !p.split(/[\\/]/).includes('..') &&
+      !hasGitDirSegment(p),
     'Invalid repository path'
   )
 
 export const PathsArraySchema = z.array(RepoRelativePathSchema)
-
-export function parseRepoPath(raw: unknown): string {
-  return NonEmptyStringSchema.parse(raw)
-}
 
 export function parseAccountId(raw: unknown): string {
   return NonEmptyStringSchema.parse(raw)

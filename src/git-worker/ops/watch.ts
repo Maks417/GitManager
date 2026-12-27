@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
-import { runGit } from './shared'
+import { collectTrackedNoise, NOISE_PATHSPECS, type TrackedNoise } from '@shared/watch-noise'
+import { gitOk, runGit } from './shared'
 
 /**
  * A hash of the repository's status, HEAD and refs, which changes whenever live updates would have reported
@@ -17,5 +18,13 @@ export async function getWatchFingerprint(repoPath: string): Promise<string> {
     runGit({ cwd: repoPath, args: ['for-each-ref', '--format=%(objectname) %(refname)'] })
   ])
   if (status.code !== 0) throw new Error(status.stderr.trim() || `git status failed (${status.code})`)
-  return createHash('sha1').update(status.stdout).update('\0').update(refs.stdout).digest('hex')
+  // Saving a recovery backup changes nothing the app shows live.
+  const shown = refs.stdout.split('\n').filter((line) => !line.includes(' refs/git-manager/')).join('\n')
+  return createHash('sha1').update(status.stdout).update('\0').update(shown).digest('hex')
+}
+
+/** Tracked files the watcher would otherwise drop for their name (`node_modules/…`, `notes.bak`), from the index. */
+export async function getTrackedNoise(repoPath: string): Promise<TrackedNoise> {
+  const out = await gitOk(repoPath, ['ls-files', '-z', '--', ...NOISE_PATHSPECS])
+  return collectTrackedNoise(out.split('\0').filter(Boolean))
 }

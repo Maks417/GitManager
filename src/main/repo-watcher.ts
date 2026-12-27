@@ -1,10 +1,11 @@
 /**
  * Debounced recursive filesystem watch for the active repository.
- * Uses Node `fs.watch({ recursive: true })` — supported on Windows, macOS and Linux. When the operating
- * system refuses more watches (Linux's inotify limit), it polls a fingerprint of the repository instead.
+ * Uses Node `fs.watch({ recursive: true })` — supported on Windows, macOS and Linux. When the repository
+ * cannot be watched (Linux's inotify limit, a dropped network drive), it polls a fingerprint of it instead.
  */
-import { watch, type FSWatcher } from 'fs'
+import { existsSync, watch, type FSWatcher } from 'fs'
 import { join, normalize } from 'path'
+import { createNoiseLookup, isNoisyPath, type TrackedNoise } from '@shared/watch-noise'
 import { isPathInside } from '../git-worker/path-utils'
 
 export type RepoWatchKind = 'worktree' | 'git-meta'
@@ -19,8 +20,9 @@ export interface RepoWatchEvent {
 /** How the watched repository is kept up to date. */
 export interface RepoWatchState {
   repoPath: string
-  mode: 'live' | 'polling'
-  /** Why changes are polled instead of watched; null while live. */
+  /** `stopped`: polling fails too, so changes are not seen until the repository can be read again. */
+  mode: 'live' | 'polling' | 'stopped'
+  /** Why changes come late or not at all; null while live. */
   reason: string | null
 }
 
@@ -52,10 +54,12 @@ export interface RepoWatchOptions {
   ignoreFilter?: IgnoreFilter
   /** With it, folders found ignored are remembered and their changes dropped as they arrive. */
   ignoredFolderFilter?: IgnoredFolderFilter
+  /** Tracked files with names that are usually noise. Without it, changes to such names are always dropped. */
+  trackedNoise?: (repoPath: string) => Promise<TrackedNoise>
   /** Linked worktrees and submodules keep their git directory outside the work tree. */
   gitDirs?: GitDirs
   /**
-   * Fingerprint of the repository's status and refs. When the system refuses more watches, it is compared
+   * Fingerprint of the repository's status and refs. When the repository cannot be watched, it is compared
    * every `pollIntervalMs` instead and a change is reported as `git-meta`. Without it the watch just stops.
    */
   pollFingerprint?: (repoPath: string) => Promise<string>
@@ -91,18 +95,20 @@ const DEBOUNCE_MS = 400
 /** A batch flushes at the latest this long after its first change, even while changes keep coming. */
 const MAX_WAIT_MS = 2000
 
-/** How often a repository is checked for changes while the system refuses to watch it. */
+/** How often a repository is checked for changes while it cannot be watched. */
 export const POLL_INTERVAL_MS = 5000
+
+/**
+ * A watch that fails is opened again at once, but only if that last happened this long ago: one that keeps
+ * failing is polled, and watching it is tried again at this interval.
+ */
+const REWATCH_MS = 60_000
+
+/** Polling that fails this often in a row is reported; a single failure may be Git being busy. */
+const POLL_FAILURES_REPORTED = 3
 
 /** More changed paths than this in one window skips the ignore check and simply refreshes. */
 const MAX_FILTERED_PATHS = 200
-
-/**
- * Dependency and cache folders that are effectively never tracked and churn heavily. Build output
- * folders (`dist`, `build`, `out`, `vendor`, …) are often tracked, so Git's ignore rules decide those.
- */
-const IGNORED_DIR_RE =
-  /(^|\/)(node_modules|\.pnpm-store|bower_components|\.next|\.nuxt|\.turbo|__pycache__|\.venv|venv|\.cache|\.parcel-cache|\.vs|\.gradle)(\/|$)/i
 
 /**
  * Entries of a `.git/` folder that churn during pack/fetch/commit and never affect status or history. The
@@ -118,6 +124,8 @@ const NOISY_MODULE_ENTRY_RE = /\/(objects|logs|lfs|hooks)(\/|$)|\/COMMIT_EDITMSG
 
 let watchers: FSWatcher[] = []
 let watchedPath: string | null = null
+/** Changes whenever a watch starts or stops, so that late callbacks of an earlier one do nothing. */
+let watchRun = 0
 let batcher: ChangeBatcher | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let watchState: RepoWatchState | null = null
@@ -129,9 +137,13 @@ function toPosixRel(filename: string): string {
 }
 
 /**
- * Classify a relative path from fs.watch. Returns null when the event should be ignored.
+ * Classify a relative path from fs.watch. Returns null when the event should be ignored. `keepNoise` is asked
+ * about work-tree paths with a noisy name (`node_modules/…`, `*.bak`), which are otherwise dropped.
  */
-export function classifyWatchPath(filename: string | null | undefined): RepoWatchKind | null {
+export function classifyWatchPath(
+  filename: string | null | undefined,
+  keepNoise?: (rel: string) => boolean
+): RepoWatchKind | null {
   if (!filename) return 'worktree'
   const rel = toPosixRel(filename)
   if (!rel || rel === '.') return 'worktree'
@@ -141,6 +153,8 @@ export function classifyWatchPath(filename: string | null | undefined): RepoWatc
     if (rel.endsWith('.lock')) return null
     const inner = rel.slice('.git/'.length)
     if (NOISY_GIT_ENTRY_RE.test(inner)) return null
+    // Recovery backups are shown only in their dialog, which lists them itself.
+    if (/^refs\/git-manager(\/|$)/.test(inner)) return null
     // Linked worktrees keep their own HEAD and index here: not this work tree's state, except that a checkout
     // there moves which branches are taken (the sidebar marks them).
     if (inner.startsWith('worktrees/')) return /^worktrees\/[^/]+\/HEAD$/.test(inner) ? 'git-meta' : null
@@ -152,10 +166,7 @@ export function classifyWatchPath(filename: string | null | undefined): RepoWatc
     return 'git-meta'
   }
 
-  if (IGNORED_DIR_RE.test(rel)) return null
-  // Editor / OS junk
-  if (/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(rel)) return null
-  if (/\.(swp|swo|tmp|temp|bak)$/i.test(rel) || /~$/.test(rel)) return null
+  if (isNoisyPath(rel) && !keepNoise?.(rel)) return null
 
   return 'worktree'
 }
@@ -216,6 +227,24 @@ export function watchLimitReason(err: unknown, platform: NodeJS.Platform = proce
   )
 }
 
+/** What to tell the user when the repository is polled: the system's limit, or that watching it failed. */
+export function watchFailureReason(err: unknown, platform: NodeJS.Platform = process.platform): string {
+  if (isWatchLimitError(err)) return watchLimitReason(err, platform)
+  const seconds = Math.round(POLL_INTERVAL_MS / 1000)
+  return (
+    `This repository can no longer be watched for changes, so they are checked every ${seconds} seconds instead ` +
+    `of right away. Its folder may have been replaced, or a network drive may have disconnected.`
+  )
+}
+
+/** What to tell the user when polling fails too. */
+export function watchStoppedReason(folderExists: boolean): string {
+  return folderExists
+    ? 'Git cannot read this repository, so the changes shown may be out of date. Updates resume when it can be read again.'
+    : 'The folder of this repository cannot be found, so the changes shown may be out of date. It may have been ' +
+        'moved or deleted, or its drive may be disconnected. Updates resume when the folder is back.'
+}
+
 export interface ChangeBatcher {
   add(filename: string | null | undefined): void
   cancel(): void
@@ -229,6 +258,8 @@ export interface ChangeBatcherOptions {
    * keeps writing to neither refreshes nor keeps pushing the batch back.
    */
   skip?: (rel: string) => boolean
+  /** Whether a path with a noisy name matters after all; see `classifyWatchPath`. */
+  keepNoise?: (rel: string) => boolean
 }
 
 /**
@@ -239,7 +270,7 @@ export function createChangeBatcher(
   onFlush: (batch: WatchBatch) => void,
   options: ChangeBatcherOptions | number = {}
 ): ChangeBatcher {
-  const { debounceMs = DEBOUNCE_MS, maxWaitMs = MAX_WAIT_MS, skip } =
+  const { debounceMs = DEBOUNCE_MS, maxWaitMs = MAX_WAIT_MS, skip, keepNoise } =
     typeof options === 'number' ? { debounceMs: options } : options
   let timer: ReturnType<typeof setTimeout> | null = null
   let firstAt = 0
@@ -265,7 +296,7 @@ export function createChangeBatcher(
 
   return {
     add(filename) {
-      const next = classifyWatchPath(filename)
+      const next = classifyWatchPath(filename, keepNoise)
       if (!next) return
       const rel = filename ? toPosixRel(filename) : ''
       const inWorkTree = Boolean(rel) && rel !== '.' && rel !== '.git' && !rel.startsWith('.git/')
@@ -322,6 +353,79 @@ export function createIgnoredFolderCache(): IgnoredFolderCache {
         for (const folder of ancestors(rel)) out.add(folder)
       }
       return [...out]
+    }
+  }
+}
+
+export interface TrackedNoiseGate {
+  /** Whether this noisy path matters. While that is unknown: false, and `onTracked` reports it later if so. */
+  keeps(rel: string): boolean
+  /** The index changed: what is tracked may have too. */
+  invalidate(): void
+}
+
+/** More noisy paths than this waiting for an answer are no longer told apart. */
+const MAX_HELD_NOISE = 1000
+
+/** After a failed question, noisy paths are dropped for this long before asking again. */
+const NOISE_RETRY_MS = 5000
+
+/**
+ * Tells noise from tracked files with noisy names (a committed `node_modules`, a `notes.bak`) without a Git
+ * process per event. One question covers the whole repository: which tracked files have such names at all?
+ * Usually none, and then every event of a huge `node_modules` costs one set lookup. The answer comes from the
+ * index, so it holds until the index changes, and it is asked for again only when a noisy path changes after
+ * that. Paths that arrive meanwhile wait for it, so the first edit counts too.
+ */
+export function createTrackedNoiseGate(
+  load: () => Promise<TrackedNoise>,
+  /** A held path that turned out to matter; null when too many were held to know which. */
+  onTracked: (rel: string | null) => void
+): TrackedNoiseGate {
+  let lookup: ((rel: string) => boolean) | null = null
+  let loading = false
+  let version = 0
+  let retryAt = -Infinity
+  let overflow = false
+  const held = new Set<string>()
+
+  const ask = async (): Promise<void> => {
+    loading = true
+    const asked = version
+    try {
+      const tracked = await load()
+      loading = false
+      if (asked !== version) {
+        void ask()
+        return
+      }
+      lookup = createNoiseLookup(tracked)
+      const waiting = overflow ? [] : [...held]
+      const refreshAll = overflow && tracked.folders.length + tracked.files.length > 0
+      held.clear()
+      overflow = false
+      if (refreshAll) onTracked(null)
+      for (const rel of waiting) if (lookup(rel)) onTracked(rel)
+    } catch {
+      loading = false
+      held.clear()
+      overflow = false
+      retryAt = performance.now() + NOISE_RETRY_MS
+    }
+  }
+
+  return {
+    keeps(rel) {
+      if (lookup) return lookup(rel)
+      if (!loading && performance.now() < retryAt) return false
+      if (held.size < MAX_HELD_NOISE) held.add(rel)
+      else overflow = true
+      if (!loading) void ask()
+      return false
+    },
+    invalidate() {
+      lookup = null
+      version++
     }
   }
 }
@@ -398,40 +502,82 @@ function closeWatcher(fsWatcher: FSWatcher): void {
   }
 }
 
-export function stopRepoWatch(): void {
-  batcher?.cancel()
-  batcher = null
+function closeWatchers(): void {
+  const closing = watchers
+  watchers = []
+  for (const fsWatcher of closing) closeWatcher(fsWatcher)
+}
+
+function stopPolling(): void {
   if (pollTimer) clearInterval(pollTimer)
   pollTimer = null
-  for (const fsWatcher of watchers) closeWatcher(fsWatcher)
-  watchers = []
+}
+
+export function stopRepoWatch(): void {
+  watchRun++
+  batcher?.cancel()
+  batcher = null
+  stopPolling()
+  closeWatchers()
   watchedPath = null
   setWatchState(null)
 }
 
+interface PollingStart {
+  reason: string
+  /** Changes may have been missed since the watch failed: report one as soon as the repository can be read. */
+  catchUp: boolean
+  /** Tries to watch again and says whether that worked; null where it cannot (the system's limit). */
+  rewatch: (() => boolean) | null
+}
+
 /** Compares the repository's fingerprint on a timer and reports each change as `git-meta`. */
-function startPolling(repoPath: string, options: RepoWatchOptions, reason: string): void {
+function startPolling(repoPath: string, options: RepoWatchOptions, { reason, catchUp, rewatch }: PollingStart): void {
   const fingerprint = options.pollFingerprint
   if (!fingerprint) return
+  const run = watchRun
   let last: string | null = null
   let checking = false
+  let failures = 0
+  let rewatchAt = performance.now() + REWATCH_MS
   const check = async (): Promise<void> => {
-    if (checking || watchedPath !== repoPath || options.shouldPoll?.() === false) return
+    if (checking || watchRun !== run || options.shouldPoll?.() === false) return
     checking = true
     try {
       const next = await fingerprint(repoPath)
-      if (watchedPath !== repoPath) return
-      if (last !== null && next !== last) emit({ repoPath, kind: 'git-meta' })
+      if (watchRun !== run) return
+      const changed = catchUp || (last !== null && next !== last)
       last = next
+      catchUp = false
+      failures = 0
+      if (rewatch && performance.now() >= rewatchAt) {
+        rewatchAt = performance.now() + REWATCH_MS
+        if (rewatch()) {
+          // What changed between this fingerprint and the new watch is in neither.
+          emit({ repoPath, kind: 'git-meta' })
+          return
+        }
+      }
+      setWatchState({ repoPath, mode: 'polling', reason })
+      if (changed) emit({ repoPath, kind: 'git-meta' })
     } catch {
-      // Tried again next time: the folder may be mid-change, or Git busy.
+      if (watchRun !== run) return
+      // Tried again next time: the folder may be mid-change, or Git busy. One that is gone is said at once.
+      failures++
+      const folderExists = existsSync(repoPath)
+      if (folderExists && failures < POLL_FAILURES_REPORTED) return
+      catchUp = true
+      // Back again, it can probably be watched too.
+      rewatchAt = -Infinity
+      setWatchState({ repoPath, mode: 'stopped', reason: watchStoppedReason(folderExists) })
     } finally {
       checking = false
     }
   }
+  stopPolling()
   pollTimer = setInterval(() => void check(), options.pollIntervalMs ?? POLL_INTERVAL_MS)
-  void check()
   setWatchState({ repoPath, mode: 'polling', reason })
+  void check()
 }
 
 /**
@@ -445,9 +591,18 @@ export function startRepoWatch(repoPath: string, options: RepoWatchOptions = {})
   stopRepoWatch()
   watchedPath = normalized
   coveredAt = { meta: -Infinity, status: -Infinity }
-  const { ignoreFilter, ignoredFolderFilter } = options
+  const run = watchRun
+  const { ignoreFilter, ignoredFolderFilter, trackedNoise } = options
   const watchFn: WatchFunction = options.watchFn ?? ((path, watchOptions, listener) => watch(path, watchOptions, listener))
   const ignoredFolders = createIgnoredFolderCache()
+  const noiseGate = trackedNoise
+    ? createTrackedNoiseGate(
+        () => trackedNoise(normalized),
+        (rel) => {
+          if (watchRun === run) batcher?.add(rel)
+        }
+      )
+    : null
 
   /** Remembers the folders of these ignored paths that are ignored whole, off the refresh path. */
   const learnFolders = (ignored: string[]): void => {
@@ -455,7 +610,7 @@ export function startRepoWatch(repoPath: string, options: RepoWatchOptions = {})
     if (!ignoredFolderFilter || candidates.length === 0) return
     void ignoredFolderFilter(normalized, candidates).then(
       (found) => {
-        if (watchedPath === normalized) ignoredFolders.add(found)
+        if (watchRun === run) ignoredFolders.add(found)
       },
       () => undefined
     )
@@ -463,12 +618,12 @@ export function startRepoWatch(repoPath: string, options: RepoWatchOptions = {})
 
   batcher = createChangeBatcher(
     (batch) => {
-      if (watchedPath !== normalized) return
+      if (watchRun !== run) return
       if (batch.rulesChanged) ignoredFolders.clear()
       // A refresh that started after these changes (after an app action, say) already shows them.
       if (batchCovered(batch)) return
       const notify = (): void => {
-        if (watchedPath !== normalized) return
+        if (watchRun !== run) return
         emit({ repoPath: normalized, kind: batch.kind, ...(batch.force ? {} : { paths: batch.paths }) })
       }
       if (batch.force || !ignoreFilter) {
@@ -483,55 +638,83 @@ export function startRepoWatch(repoPath: string, options: RepoWatchOptions = {})
         notify
       )
     },
-    { skip: (rel) => ignoredFolders.covers(rel) }
+    { skip: (rel) => ignoredFolders.covers(rel), keepNoise: noiseGate?.keeps }
   )
 
-  /** On a watch limit, drops every watch of this repository for polling; false for other failures. */
-  const pollInstead = (err: unknown): boolean => {
-    if (!isWatchLimitError(err) || !options.pollFingerprint) return false
-    for (const fsWatcher of watchers) closeWatcher(fsWatcher)
-    watchers = []
-    batcher?.cancel()
-    if (watchedPath === normalized && !pollTimer) startPolling(normalized, options, watchLimitReason(err))
+  const onChange = (rel: string | null): void => {
+    // Staging or a commit may start or stop tracking a file with a noisy name.
+    if (!rel || toPosixRel(rel) === '.git/index') noiseGate?.invalidate()
+    batcher?.add(rel)
+  }
+
+  /** Watches every target, or none: with one missing, changes would be lost unnoticed. */
+  const openWatchers = (): { error: unknown } | null => {
+    const opened: FSWatcher[] = []
+    for (const target of planWatchTargets(normalized, options.gitDirs)) {
+      try {
+        const fsWatcher = watchFn(target.path, { recursive: target.recursive }, (_eventType, filename) => {
+          const name = typeof filename === 'string' ? filename : filename != null ? String(filename) : null
+          if (target.source === 'worktree') {
+            // The `.git` folder itself "changed" whenever an entry in it did (Windows), also a lock file of
+            // another tool's `git status`; real changes arrive under their own names.
+            if (name !== '.git') onChange(name)
+            return
+          }
+          const virtual = toVirtualGitPath(target.source, name)
+          if (virtual) onChange(virtual)
+        })
+        fsWatcher.on('error', (err) => {
+          if (watchers.includes(fsWatcher)) onWatchError(err)
+        })
+        opened.push(fsWatcher)
+      } catch (error) {
+        for (const fsWatcher of opened) closeWatcher(fsWatcher)
+        return { error }
+      }
+    }
+    watchers = opened
+    // Nothing was heard while there was no watch.
+    noiseGate?.invalidate()
+    setWatchState({ repoPath: normalized, mode: 'live', reason: null })
+    return null
+  }
+
+  const rewatch = (): boolean => {
+    if (openWatchers()) return false
+    stopPolling()
     return true
   }
 
-  for (const target of planWatchTargets(normalized, options.gitDirs)) {
-    let fsWatcher: FSWatcher
-    try {
-      fsWatcher = watchFn(target.path, { recursive: target.recursive }, (_eventType, filename) => {
-        const name = typeof filename === 'string' ? filename : filename != null ? String(filename) : null
-        if (target.source === 'worktree') {
-          // The `.git` folder itself "changed" whenever an entry in it did (Windows), also a lock file of
-          // another tool's `git status`; real changes arrive under their own names.
-          if (name === '.git') return
-          batcher?.add(name)
-          return
-        }
-        const virtual = toVirtualGitPath(target.source, name)
-        if (virtual) batcher?.add(virtual)
-      })
-    } catch (err) {
-      if (pollInstead(err)) return
-      // Without the work tree there is nothing to watch; a missing git directory only means fewer events.
-      if (target.source === 'worktree') {
-        stopRepoWatch()
-        return
-      }
-      continue
+  const pollInstead = (error: unknown, catchUp: boolean): void => {
+    if (!options.pollFingerprint) {
+      stopRepoWatch()
+      return
     }
-    fsWatcher.on('error', (err) => {
-      if (!watchers.includes(fsWatcher)) return
-      if (pollInstead(err)) return
-      if (target.source === 'worktree') {
-        // Watcher can fail if the folder is deleted; clear so a later start can retry.
-        stopRepoWatch()
+    startPolling(normalized, options, {
+      reason: watchFailureReason(error),
+      catchUp,
+      rewatch: isWatchLimitError(error) ? null : rewatch
+    })
+  }
+
+  let reopenedAt = -Infinity
+  const onWatchError = (error: unknown): void => {
+    closeWatchers()
+    batcher?.cancel()
+    let cause = error
+    // The folder may have been replaced by another one of the same name, which can be watched again.
+    if (!isWatchLimitError(error) && performance.now() - reopenedAt >= REWATCH_MS) {
+      reopenedAt = performance.now()
+      const failed = openWatchers()
+      if (!failed) {
+        emit({ repoPath: normalized, kind: 'git-meta' })
         return
       }
-      closeWatcher(fsWatcher)
-      watchers = watchers.filter((w) => w !== fsWatcher)
-    })
-    watchers.push(fsWatcher)
+      cause = failed.error
+    }
+    pollInstead(cause, true)
   }
-  setWatchState({ repoPath: normalized, mode: 'live', reason: null })
+
+  const failed = openWatchers()
+  if (failed) pollInstead(failed.error, false)
 }

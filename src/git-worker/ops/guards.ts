@@ -1,10 +1,12 @@
 /**
  * Validation for values that reach git argv or the filesystem from the renderer.
  * Every op re-checks its inputs so a compromised renderer cannot inject options
- * (`--exec=…`, `--output=…`) or escape the repository work tree.
+ * (`--exec=…`, `--output=…`), escape the repository work tree or reach into its `.git` folder. That the
+ * repository itself is one the user opened is checked in the main process (src/main/ipc/known-repo.ts).
  */
 import { lstat, open, readlink, realpath } from 'fs/promises'
-import { dirname, isAbsolute, resolve } from 'path'
+import { dirname, isAbsolute, relative, resolve } from 'path'
+import { hasGitDirSegment } from '@shared/git-dir-path'
 import { SHA_RE } from '@shared/sha'
 import { isPathInside } from '../path-utils'
 
@@ -32,11 +34,12 @@ export function assertStashRef(value: string): string {
   return value
 }
 
-/** Resolve a repository-relative path; throws when it is absolute or escapes the work tree. */
+/** Resolve a repository-relative path; throws when it is absolute, escapes the work tree or is Git's own data. */
 export function resolveRepoPath(repoPath: string, relPath: string): string {
   if (typeof relPath !== 'string' || !relPath || isAbsolute(relPath) || relPath.includes('\0')) {
     throw new Error(`Invalid repository path: ${JSON.stringify(relPath)}`)
   }
+  if (hasGitDirSegment(relPath)) throw new Error(`Path is inside the .git folder: ${relPath}`)
   const full = resolve(repoPath, relPath)
   if (full === resolve(repoPath) || !isPathInside(repoPath, full)) {
     throw new Error(`Path is outside the repository: ${relPath}`)
@@ -44,7 +47,7 @@ export function resolveRepoPath(repoPath: string, relPath: string): string {
   return full
 }
 
-/** Reject paths whose existing parent directories resolve (through symlinks) outside the repo. */
+/** Reject paths whose existing parent directories resolve (through symlinks) outside the repo or into `.git`. */
 async function assertRealParentInside(repoPath: string, full: string, relPath: string): Promise<void> {
   const rootReal = await realpath(repoPath)
   let ancestor = dirname(full)
@@ -52,6 +55,7 @@ async function assertRealParentInside(repoPath: string, full: string, relPath: s
     const real = await realpath(ancestor).catch(() => null)
     if (real !== null) {
       if (!isPathInside(rootReal, real)) throw new Error(`Path is outside the repository: ${relPath}`)
+      if (hasGitDirSegment(relative(rootReal, real))) throw new Error(`Path is inside the .git folder: ${relPath}`)
       return
     }
     const parent = dirname(ancestor)

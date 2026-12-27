@@ -5,6 +5,7 @@ import {
   SetUpstreamRequestSchema,
   ApplyPartialRequestSchema,
   IpcChannels,
+  RecoveryPageRequestSchema,
   RemoteOpRequestSchema,
   ResetModeSchema,
   SequencerStepSchema,
@@ -14,14 +15,15 @@ import {
 import { z } from 'zod'
 import * as git from '../../git-worker/client'
 import { probeGit } from '../../git-worker/client'
+import { recordGitProbe } from '../diagnostics'
 import { resolveRepoPath } from '../../git-worker/ops/guards'
 import { cancelRemoteOperation, runRemoteOperation, runTagPush } from '../remote-ops'
 import { assertSender } from './assert-sender'
+import { parseRepoPath, withKnownRepo } from './known-repo'
 import {
   NonEmptyStringSchema,
   parsePaths,
   parseRef,
-  parseRepoPath,
   parseSha,
   parseStashRef
 } from './parse'
@@ -48,9 +50,9 @@ export function registerGitHandlers(): void {
     const request = SetUpstreamRequestSchema.parse(raw)
     await git.setUpstream(parseRepoPath(request.repoPath), request)
   })
-  ipcMain.handle(IpcChannels.git.recovery, async (event, repoPath: unknown) => {
+  ipcMain.handle(IpcChannels.git.recovery, async (event, repoPath: unknown, page: unknown) => {
     assertSender(event)
-    return git.getRecoveryEntries(parseRepoPath(repoPath))
+    return git.getRecoveryEntries(parseRepoPath(repoPath), RecoveryPageRequestSchema.optional().parse(page))
   })
   ipcMain.handle(IpcChannels.git.restoreRecovery, async (event, repoPath: unknown, id: unknown) => {
     assertSender(event)
@@ -62,7 +64,9 @@ export function registerGitHandlers(): void {
   })
   ipcMain.handle(IpcChannels.git.probe, async (event) => {
     assertSender(event)
-    return probeGit()
+    const probe = await probeGit()
+    recordGitProbe(probe)
+    return probe
   })
 
   ipcMain.handle(IpcChannels.git.stage, async (event, repoPath: unknown, paths: unknown) => {
@@ -91,15 +95,15 @@ export function registerGitHandlers(): void {
   )
   ipcMain.handle(IpcChannels.git.fetch, async (event, raw: unknown) => {
     assertSender(event)
-    return runRemoteOperation(event.sender, 'fetch', RemoteOpRequestSchema.parse(raw))
+    return runRemoteOperation(event.sender, 'fetch', withKnownRepo(RemoteOpRequestSchema.parse(raw)))
   })
   ipcMain.handle(IpcChannels.git.pull, async (event, raw: unknown) => {
     assertSender(event)
-    return runRemoteOperation(event.sender, 'pull', RemoteOpRequestSchema.parse(raw))
+    return runRemoteOperation(event.sender, 'pull', withKnownRepo(RemoteOpRequestSchema.parse(raw)))
   })
   ipcMain.handle(IpcChannels.git.push, async (event, raw: unknown) => {
     assertSender(event)
-    return runRemoteOperation(event.sender, 'push', RemoteOpRequestSchema.parse(raw))
+    return runRemoteOperation(event.sender, 'push', withKnownRepo(RemoteOpRequestSchema.parse(raw)))
   })
   ipcMain.handle(IpcChannels.git.cancelOperation, async (event, opId: unknown) => {
     assertSender(event)
@@ -239,7 +243,7 @@ export function registerGitHandlers(): void {
   })
   ipcMain.handle(IpcChannels.git.pushTag, async (event, raw: unknown) => {
     assertSender(event)
-    return runTagPush(event.sender, TagPushRequestSchema.parse(raw))
+    return runTagPush(event.sender, withKnownRepo(TagPushRequestSchema.parse(raw)))
   })
   ipcMain.handle(IpcChannels.git.stash, async (event, repoPath: unknown, message?: unknown) => {
     assertSender(event)
@@ -281,6 +285,6 @@ export function registerGitHandlers(): void {
   ipcMain.handle(IpcChannels.git.setIdentity, async (event, raw: unknown) => {
     assertSender(event)
     const req = SetGitIdentityRequestSchema.parse(raw)
-    return git.setGitIdentity(req.repoPath, req.name, req.email, req.scope)
+    return git.setGitIdentity(parseRepoPath(req.repoPath), req.name, req.email, req.scope)
   })
 }

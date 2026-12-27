@@ -9,6 +9,7 @@ import {
   chooseMergeOrRebase,
   confirmForceDeleteBranch,
   confirmOpenWorktree,
+  confirmRepoCommands,
   GIT_MISSING_MESSAGE
 } from '../lib/copy'
 import { toErrorMessage } from '../lib/errors'
@@ -160,14 +161,16 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
     if (!requireGit()) return
     await runWithBusy(
       async () => {
-        const repo = await window.gitManager.repo.openDialog()
-        if (!repo) return
+        const picked = await window.gitManager.repo.openDialog()
+        if (!picked) return
+        if (picked.outcome === 'confirm' && !(await confirm(confirmRepoCommands(picked.path, picked.settings)))) return
+        const repo = picked.outcome === 'added' ? picked.repo : await window.gitManager.repo.add(picked.path)
         await refreshRepos()
         selectRepo(repo)
       },
       { setError }
     )
-  }, [requireGit, refreshRepos, selectRepo, setError])
+  }, [requireGit, refreshRepos, selectRepo, setError, confirm])
 
   const openClone = useCallback((): void => {
     if (requireGit()) openDialog('clone')
@@ -321,14 +324,16 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       if (!requireGit()) return
       await runWithBusy(
         async () => {
-          const repo = await window.gitManager.repo.add(path)
+          const from = getActiveRepo()
+          if (!from) throw new Error('No repository is open.')
+          const repo = await window.gitManager.repo.add(path, from.path)
           await refreshRepos()
           selectRepo(repo)
         },
         { setError }
       )
     },
-    [requireGit, refreshRepos, selectRepo, setError]
+    [requireGit, getActiveRepo, refreshRepos, selectRepo, setError]
   )
 
   /** Checks out with `run`; a branch another worktree holds offers that worktree instead of an error. */

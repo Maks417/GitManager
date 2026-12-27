@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectWithToken, listRemoteRepos } from '../src/main/providers'
 import { normalizeGitLabUrl } from '../src/main/providers/gitlab'
-import { nextLinkOnOrigin } from '../src/main/providers/http'
+import { nextLinkOnOrigin, setHostFetch } from '../src/main/providers/http'
 import type { ProviderAccount } from '../src/shared/ipc'
 
-const originalFetch = globalThis.fetch
-
 afterEach(() => {
-  globalThis.fetch = originalFetch
+  setHostFetch()
   vi.restoreAllMocks()
 })
 
@@ -45,10 +43,9 @@ describe('normalizeGitLabUrl', () => {
 describe('self-managed GitLab', () => {
   it('connects to the instance, remembers its address, and lists its projects page by page', async () => {
     const calls: string[] = []
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
+    setHostFetch(vi.fn(async (url: string, init: { headers: Record<string, string> }) => {
       calls.push(url)
-      expect((init?.headers as Record<string, string>)['PRIVATE-TOKEN']).toBe('glpat-self')
+      expect(init.headers['PRIVATE-TOKEN']).toBe('glpat-self')
       if (url.endsWith('/api/v4/user')) {
         return new Response(JSON.stringify({ id: 7, username: 'me', name: 'Me' }), { status: 200 })
       }
@@ -57,7 +54,7 @@ describe('self-managed GitLab', () => {
         status: 200,
         headers: { link: '<https://git.example.org/gitlab/api/v4/projects?page=2>; rel="next"' }
       })
-    }) as typeof fetch
+    }))
 
     const { account } = await connectWithToken('gitlab', 'glpat-self', undefined, { baseUrl: 'git.example.org/gitlab' })
     expect(account).toMatchObject({
@@ -72,23 +69,23 @@ describe('self-managed GitLab', () => {
   })
 
   it('keeps GitLab.com accounts as they were', async () => {
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      expect(String(input)).toBe('https://gitlab.com/api/v4/user')
+    setHostFetch(vi.fn(async (url: string) => {
+      expect(url).toBe('https://gitlab.com/api/v4/user')
       return new Response(JSON.stringify({ id: 2, username: 'gl' }), { status: 200 })
-    }) as typeof fetch
+    }))
     const { account } = await connectWithToken('gitlab', 'glpat-x')
     expect(account).toEqual({ id: 'gitlab:2', provider: 'gitlab', username: 'gl', displayName: 'gl', host: 'gitlab.com' })
   })
 
   it('never sends the token to another host through a paging link', async () => {
     const calls: string[] = []
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      calls.push(String(input))
+    setHostFetch(vi.fn(async (url: string) => {
+      calls.push(url)
       return new Response(JSON.stringify([project(1, 'git.example.org')]), {
         status: 200,
         headers: { link: '<https://elsewhere.example.net/api/v4/projects?page=2>; rel="next"' }
       })
-    }) as typeof fetch
+    }))
     const account: ProviderAccount = {
       id: 'gitlab:git.example.org:7',
       provider: 'gitlab',
@@ -102,7 +99,7 @@ describe('self-managed GitLab', () => {
   })
 
   it('reports the instance a failed sign-in was made at', async () => {
-    globalThis.fetch = vi.fn(async () => new Response('nope', { status: 401 })) as typeof fetch
+    setHostFetch(vi.fn(async () => new Response('nope', { status: 401 })))
     await expect(connectWithToken('gitlab', 'bad', undefined, { baseUrl: 'git.example.org' })).rejects.toThrow(
       /GitLab auth failed at git\.example\.org \(401\)/
     )

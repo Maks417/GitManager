@@ -1,8 +1,8 @@
 import type React from 'react'
 import { useMenuCommands } from './hooks/useMenuCommands'
 import { usePaneCycling } from './hooks/usePaneCycling'
-import { AppDialogs } from './shell/AppDialogs'
 import { AppToolbar } from './shell/AppToolbar'
+import { DialogsLayer } from './shell/DialogsLayer'
 import { WelcomeScreen } from './shell/WelcomeScreen'
 import { WorkspaceShell } from './shell/WorkspaceShell'
 import { StartupScreen } from './shell/StartupScreen'
@@ -17,7 +17,7 @@ export function App(): React.JSX.Element {
       <div className="app-shell">
         <AppToolbar />
         <MainView />
-        <AppDialogs />
+        <DialogsLayer />
       </div>
     </AppProviders>
   )

@@ -151,7 +151,9 @@ export function useRepoSession({
   const currentBranch = useMemo(() => branches.find((b) => b.current) ?? null, [branches])
   const localBranchNames = useMemo(() => new Set(branches.map((b) => b.name)), [branches])
   const watchNotice =
-    watchState?.mode === 'polling' && sameRepoPath(watchState.repoPath, activeRepo?.path) ? watchState.reason : null
+    watchState && watchState.mode !== 'live' && sameRepoPath(watchState.repoPath, activeRepo?.path)
+      ? watchState.reason
+      : null
 
   const getActiveRepo = useCallback((): Repository | null => activeRepoRef.current, [activeRepoRef])
   const retryStartup = useCallback((): void => {
@@ -395,7 +397,7 @@ export function useRepoSession({
     })
   }, [activeRepoRef])
 
-  // The main process says when watching falls back to polling, e.g. at Linux's inotify limit.
+  // The main process says when watching falls back to polling (at Linux's inotify limit, say) or stops.
   useEffect(() => {
     if (!window.gitManager?.repo?.onWatchState) return
     return window.gitManager.repo.onWatchState(setWatchState)

@@ -1,3 +1,5 @@
+import { describeThrown, log } from '@shared/log'
+
 export type TokenScheme = 'safeStorage' | 'plain'
 
 /** The subset of Electron's `safeStorage` used here (injectable for tests). */
@@ -34,7 +36,8 @@ export function decodeSecret(storage: SafeStorageLike, data: string, scheme?: To
     if (!storage.isEncryptionAvailable()) return null
     try {
       return storage.decryptString(Buffer.from(data, 'base64'))
-    } catch {
+    } catch (err) {
+      log('warn', 'A saved token could not be decrypted', describeThrown(err))
       return null
     }
   }
@@ -43,7 +46,7 @@ export function decodeSecret(storage: SafeStorageLike, data: string, scheme?: To
     try {
       return storage.decryptString(Buffer.from(data, 'base64'))
     } catch {
-      /* fall through */
+      // Expected for a plaintext entry of that time.
     }
   }
   return Buffer.from(data, 'base64').toString('utf8')

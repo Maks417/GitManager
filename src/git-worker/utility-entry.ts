@@ -2,12 +2,16 @@
  * Electron utilityProcess entry for git ops.
  * Receives `{ id, method, args }` and replies `{ id, ok, result | error }`. Network operations sent with
  * `cancellable` also stream `{ type: 'progress', id, progress }` and stop on `{ type: 'cancel', id }`.
+ * Log entries go to main as `{ type: 'log', entry }`; main owns the log file.
  */
+import { describeThrown, log, logThreshold, setLogSink } from '@shared/log'
+import { logFailedRequest } from './git-log'
 import { CANCELLABLE_GIT_METHODS, GIT_METHODS } from './method-registry'
 import { cancelAllGit, cancelGitIn, GitCancelledError } from './git-runner'
 import type { RemoteOpContext } from './ops/branches'
 import { stopLongGit } from './ops/stop-long'
 import { QUIT_CONTROLS } from './quit-control'
+import { failCurrentRequest, guardRequest } from './request-guard'
 import { gitRepoScheduler } from './scheduler-instance'
 
 type RpcRequest = { id: number; method: string; args?: unknown[]; cancellable?: boolean }
@@ -38,6 +42,15 @@ const port = process.parentPort
 if (!port) {
   console.error('git-utility: no parentPort — not running as utilityProcess')
 } else {
+  setLogSink('worker', (entry) => port.postMessage({ type: 'log', entry }), logThreshold(process.env.GIT_MANAGER_LOG))
+  // One request that throws, even from a later stream or timer callback, must not take the others down with it.
+  process.on('uncaughtException', (err) => {
+    log('error', 'Uncaught exception', { ...describeThrown(err) })
+    failCurrentRequest(err)
+  })
+  process.on('unhandledRejection', (reason) => {
+    log('error', 'Unhandled rejection', { ...describeThrown(reason) })
+  })
   port.on('message', (event: { data: RpcRequest | RpcCancel }) => {
     const msg = event.data
     if ('type' in msg && msg.type === 'cancel') {
@@ -70,7 +83,7 @@ if (!port) {
         const result = await gitRepoScheduler.schedule(
           request.method,
           args,
-          () => (fn as (...a: unknown[]) => Promise<unknown> | unknown)(...args),
+          () => guardRequest(() => (fn as (...a: unknown[]) => Promise<unknown> | unknown)(...args)),
           request.id
         )
         port.postMessage({ id: request.id, ok: true, result })
@@ -79,6 +92,7 @@ if (!port) {
           port.postMessage({ id: request.id, ok: true, result: { outcome: 'cancelled' } })
           return
         }
+        logFailedRequest(request.method, err)
         port.postMessage({
           id: request.id,
           ok: false,

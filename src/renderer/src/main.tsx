@@ -1,3 +1,5 @@
+// First, so that it also hears errors from the modules below.
+import { reportError } from './lib/error-reporting'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/ibm-plex-sans/400.css'
@@ -6,6 +8,7 @@ import '@fontsource/ibm-plex-sans/600.css'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import { App } from './App'
+import { ErrorBoundary } from './components/ui'
 import { setupMonaco } from './lib/monaco'
 import { resolveAndApplyTheme } from './lib/theme'
 import './styles/global.css'
@@ -22,8 +25,16 @@ window.addEventListener('drop', (e) => {
   if (isFileDrag(e)) e.preventDefault()
 })
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!, {
+  // Only an error in the outermost boundary itself gets here; the boundaries report what they catch.
+  onUncaughtError: (error, info) => {
+    console.error(error)
+    reportError('react', error, { componentStack: info.componentStack })
+  }
+}).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary area="app" variant="app">
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 )

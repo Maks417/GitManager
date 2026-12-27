@@ -1,14 +1,17 @@
-import { BrowserWindow, app, nativeTheme } from 'electron'
+import { BrowserWindow, app, nativeTheme, session } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { getDevServerUrl, getRendererEntryFile, isTrustedAppUrl } from './app-url'
+import { startDiagnostics } from './diagnostics'
 import { registerIpcHandlers } from './ipc'
 import { startGitWorker } from '../git-worker/client'
 import { buildAppMenu } from './menu'
 import { quitGuard } from './quit'
+import { restrictPermissions } from './permissions'
 import { loadPreferences, loadWindowState, saveWindowState } from './storage'
 import { applyThemePreference, applyWindowThemeBackground, resolvedWindowBackground } from './theme'
 import { maybeCheckOnStartup } from './updater'
+import { recoverFromCrashes } from './window-recovery'
 import { restoreWindowState, trackWindowState } from './window-state'
 
 function resolveAppIcon(): string | undefined {
@@ -90,6 +93,7 @@ function createWindow(): void {
     mainWindow.show()
   })
   blockChromiumShortcuts(mainWindow)
+  recoverFromCrashes(mainWindow)
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // The renderer never navigates. This also stops a dropped file (e.g. an .html from a cloned
@@ -111,6 +115,8 @@ const hasInstanceLock = app.requestSingleInstanceLock()
 if (!hasInstanceLock) {
   app.quit()
 } else {
+  // Only the instance that stays writes the log.
+  startDiagnostics()
   app.on('second-instance', () => {
     const win = BrowserWindow.getAllWindows()[0]
     if (!win) {
@@ -125,6 +131,7 @@ if (!hasInstanceLock) {
 
 app.whenReady().then(() => {
   if (!hasInstanceLock) return
+  restrictPermissions(session.defaultSession)
   // CSP is a <meta> tag generated per build mode (see electron.vite.config.ts): response-header
   // injection does not apply to the file:// page of packaged builds.
   registerIpcHandlers()

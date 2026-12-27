@@ -1,17 +1,32 @@
+import { z } from 'zod'
 import type { ProviderAccount, RemoteRepo } from '@shared/ipc'
 import { fetchJson, MAX_PAGES, sameOrigin } from './http'
 
 const API = 'https://api.bitbucket.org/2.0'
 
-interface BitbucketRepo {
-  uuid: string
-  name: string
-  full_name: string
-  description: string | null
-  is_private: boolean
-  links: { clone: Array<{ name: string; href: string }>; html: { href: string } }
-  mainbranch?: { name: string }
-}
+const UserSchema = z.object({
+  uuid: z.string(),
+  username: z.string().nullish(),
+  nickname: z.string().nullish(),
+  display_name: z.string().nullish(),
+  links: z.object({ avatar: z.object({ href: z.string().nullish() }).nullish() }).nullish()
+})
+
+const RepoSchema = z.object({
+  uuid: z.string(),
+  name: z.string(),
+  full_name: z.string(),
+  description: z.string().nullish(),
+  is_private: z.boolean(),
+  links: z.object({
+    clone: z.array(z.object({ name: z.string(), href: z.string() })),
+    html: z.object({ href: z.string() })
+  }),
+  // Null for a repository without commits.
+  mainbranch: z.object({ name: z.string() }).nullish()
+})
+
+const RepoPageSchema = z.object({ values: z.array(RepoSchema), next: z.string().nullish() })
 
 /**
  * Atlassian API tokens authenticate to the Bitbucket Cloud REST API with HTTP Basic auth: the
@@ -27,14 +42,12 @@ export async function connectBitbucket(
   email?: string
 ): Promise<{ account: ProviderAccount; authUser: string }> {
   if (!email) throw new Error('Bitbucket needs the Atlassian account email that owns the API token.')
-  const { data } = await fetchJson(`${API}/user`, basicAuth(email, token), 'Bitbucket auth failed')
-  const user = data as {
-    uuid: string
-    username?: string
-    nickname?: string
-    display_name?: string
-    links?: { avatar?: { href?: string } }
-  }
+  const { data: user } = await fetchJson(
+    `${API}/user`,
+    basicAuth(email, token),
+    'Bitbucket auth failed',
+    UserSchema
+  )
   const username = user.username || user.nickname || email
   return {
     account: {
@@ -42,7 +55,7 @@ export async function connectBitbucket(
       provider: 'bitbucket',
       username,
       displayName: user.display_name || username,
-      avatarUrl: user.links?.avatar?.href,
+      avatarUrl: user.links?.avatar?.href ?? undefined,
       host: 'bitbucket.org'
     },
     authUser: email
@@ -51,11 +64,15 @@ export async function connectBitbucket(
 
 /** `authUser` must be the same email that was used to connect. */
 export async function listBitbucketRepos(authUser: string, token: string): Promise<RemoteRepo[]> {
-  const repos: BitbucketRepo[] = []
+  const repos: z.infer<typeof RepoSchema>[] = []
   let url: string | null = `${API}/repositories?role=member&pagelen=100`
   for (let page = 0; url && page < MAX_PAGES; page++) {
-    const { data } = await fetchJson(url, basicAuth(authUser, token), 'Bitbucket repos failed')
-    const body = data as { values: BitbucketRepo[]; next?: string }
+    const { data: body }: { data: z.infer<typeof RepoPageSchema> } = await fetchJson(
+      url,
+      basicAuth(authUser, token),
+      'Bitbucket repos failed',
+      RepoPageSchema
+    )
     repos.push(...body.values)
     // The credentials go with every page: follow `next` only on Bitbucket's own API.
     url = body.next && sameOrigin(body.next, API) ? body.next : null
@@ -64,7 +81,7 @@ export async function listBitbucketRepos(authUser: string, token: string): Promi
     id: r.uuid,
     name: r.name,
     fullName: r.full_name,
-    description: r.description,
+    description: r.description ?? null,
     private: r.is_private,
     cloneUrlHttps: r.links.clone.find((c) => c.name === 'https')?.href || '',
     cloneUrlSsh: r.links.clone.find((c) => c.name === 'ssh')?.href || '',

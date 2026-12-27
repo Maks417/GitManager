@@ -139,7 +139,9 @@ export const IpcChannels = {
     onStatus: 'updater:on-status'
   },
   app: {
-    getInfo: 'app:get-info'
+    getInfo: 'app:get-info',
+    reloadWindow: 'app:reload-window',
+    reportError: 'app:report-error'
   },
   shell: {
     openExternal: 'shell:open-external',

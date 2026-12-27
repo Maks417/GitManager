@@ -174,6 +174,17 @@ Menu shortcuts use <kbd>Ctrl</kbd> on Windows and <kbd>⌘</kbd> on macOS:
 | <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | New, add local, or clone a repository |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Fetch / pull (push has no shortcut on purpose) |
 
+## Troubleshooting
+
+Git Manager keeps a log of errors, failed or slow Git commands and crashes. For a bug report:
+
+- **Help → Copy Diagnostics** copies the app, system and Git versions with the last 200 log lines, ready to paste. Your home folder is written as `~` there.
+- **Help → Open Logs Folder** opens the folder with the full log, `git-manager.log`, and up to two older files.
+
+The app sends no telemetry: the log stays on your computer unless you share it. Commit messages, passwords in addresses and the usual kinds of access tokens are left out. Repository paths, branch and file names and remote addresses are not, so read it through before posting it.
+
+To log every Git command as well, start the app with the environment variable `GIT_MANAGER_LOG=debug`.
+
 ## Build from source
 
 Requires [Node.js](https://nodejs.org/) 22 and Git 2.23 or newer.

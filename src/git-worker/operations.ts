@@ -8,6 +8,8 @@ export {
   getGitDirs
 } from './ops/repo'
 
+export { inspectRepoSettings } from './ops/repo-settings'
+
 export { refreshRepoSession } from './ops/session-snapshot'
 
 export {
@@ -86,7 +88,7 @@ export { getGitIdentity, setGitIdentity } from './ops/identity'
 
 export { inspectRepoForRemoval } from './ops/removal'
 
-export { getWatchFingerprint } from './ops/watch'
+export { getTrackedNoise, getWatchFingerprint } from './ops/watch'
 
 export { ensureCommitGraph } from './ops/maintenance'
 

@@ -10,7 +10,8 @@ import {
 } from '@shared/ipc'
 import * as git from '../../git-worker/client'
 import { assertSender } from './assert-sender'
-import { NonEmptyStringSchema, parseRef, parseRepoPath } from './parse'
+import { parseRepoPath, withKnownRepo } from './known-repo'
+import { NonEmptyStringSchema, parseRef } from './parse'
 
 export function registerHistoryHandlers(): void {
   ipcMain.handle(IpcChannels.history.compare, async (event, raw: unknown) => {
@@ -25,9 +26,10 @@ export function registerHistoryHandlers(): void {
   })
   ipcMain.handle(IpcChannels.history.load, async (event, raw: unknown) => {
     assertSender(event)
-    const query = HistoryQuerySchema.parse(raw)
+    const query = withKnownRepo(HistoryQuerySchema.parse(raw))
     const page = await git.loadHistory(query)
     // A repository without a commit-graph reads its whole history for every page; write one in the background.
+    // Best effort: without it history is only slower, and the worker logs why it failed.
     if (!query.skip) void git.ensureCommitGraph(query.repoPath).catch(() => undefined)
     return page
   })
@@ -44,7 +46,7 @@ export function registerHistoryHandlers(): void {
     return git.invokeNewest(
       `fileDiff:${event.sender.id}`,
       'getFileDiff',
-      req.repoPath,
+      parseRepoPath(req.repoPath),
       req.sha,
       req.path,
       req.parentIndex,
@@ -56,7 +58,7 @@ export function registerHistoryHandlers(): void {
   ipcMain.handle(IpcChannels.history.workingTreeDiff, async (event, raw: unknown) => {
     assertSender(event)
     const req = WorkingTreeDiffRequestSchema.parse(raw)
-    return git.invokeNewest(`workingTreeDiff:${event.sender.id}`, 'getWorkingTreeDiff', req.repoPath, req.path, req.side)
+    return git.invokeNewest(`workingTreeDiff:${event.sender.id}`, 'getWorkingTreeDiff', parseRepoPath(req.repoPath), req.path, req.side)
   })
 
   ipcMain.handle(IpcChannels.history.fileHistory, async (event, repoPath: unknown, path: unknown, skip?: unknown) => {

@@ -1,20 +1,29 @@
+import { z } from 'zod'
 import type { ProviderAccount, RemoteRepo } from '@shared/ipc'
 import { fetchJson, MAX_PAGES, nextLinkOnOrigin } from './http'
 
 /** GitLab.com. Its accounts keep ids of the form `gitlab:<user id>`. */
 export const GITLAB_COM = 'https://gitlab.com'
 
-interface GitLabProject {
-  id: number
-  name: string
-  path_with_namespace: string
-  description: string | null
-  visibility: string
-  http_url_to_repo: string
-  ssh_url_to_repo: string
-  default_branch: string
-  web_url: string
-}
+const UserSchema = z.object({
+  id: z.number(),
+  username: z.string(),
+  name: z.string().nullish(),
+  avatar_url: z.string().nullish()
+})
+
+/** GitLab leaves fields out or null for empty projects and for members with limited access. */
+const ProjectSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  path_with_namespace: z.string(),
+  description: z.string().nullish(),
+  visibility: z.string().nullish(),
+  http_url_to_repo: z.string().nullish(),
+  ssh_url_to_repo: z.string().nullish(),
+  default_branch: z.string().nullish(),
+  web_url: z.string()
+})
 
 function authHeaders(token: string): Record<string, string> {
   return { 'PRIVATE-TOKEN': token }
@@ -47,8 +56,12 @@ export function normalizeGitLabUrl(raw: string | undefined): string {
 export async function connectGitLab(token: string, baseUrl?: string): Promise<ProviderAccount> {
   const base = normalizeGitLabUrl(baseUrl)
   const host = base.replace(/^https:\/\//, '')
-  const { data } = await fetchJson(`${base}/api/v4/user`, authHeaders(token), `GitLab auth failed at ${host}`)
-  const user = data as { id: number; username: string; name?: string; avatar_url?: string }
+  const { data: user } = await fetchJson(
+    `${base}/api/v4/user`,
+    authHeaders(token),
+    `GitLab auth failed at ${host}`,
+    UserSchema
+  )
   const selfManaged = base !== GITLAB_COM
   return {
     // User ids are only unique within one instance.
@@ -56,7 +69,7 @@ export async function connectGitLab(token: string, baseUrl?: string): Promise<Pr
     provider: 'gitlab',
     username: user.username,
     displayName: user.name || user.username,
-    avatarUrl: user.avatar_url,
+    avatarUrl: user.avatar_url ?? undefined,
     host,
     ...(selfManaged ? { baseUrl: base } : {})
   }
@@ -64,21 +77,21 @@ export async function connectGitLab(token: string, baseUrl?: string): Promise<Pr
 
 export async function listGitLabRepos(token: string, baseUrl?: string): Promise<RemoteRepo[]> {
   const base = normalizeGitLabUrl(baseUrl)
-  const projects: GitLabProject[] = []
+  const projects: z.infer<typeof ProjectSchema>[] = []
   let url: string | null = `${base}/api/v4/projects?membership=true&per_page=100&order_by=last_activity_at`
   for (let page = 0; url && page < MAX_PAGES; page++) {
-    const { data, headers } = await fetchJson(url, authHeaders(token), 'GitLab repos failed')
-    projects.push(...(data as GitLabProject[]))
+    const { data, headers } = await fetchJson(url, authHeaders(token), 'GitLab repos failed', z.array(ProjectSchema))
+    projects.push(...data)
     url = nextLinkOnOrigin(headers.get('link'), base)
   }
   return projects.map((r) => ({
     id: String(r.id),
     name: r.name,
     fullName: r.path_with_namespace,
-    description: r.description,
+    description: r.description ?? null,
     private: r.visibility !== 'public',
-    cloneUrlHttps: r.http_url_to_repo,
-    cloneUrlSsh: r.ssh_url_to_repo,
+    cloneUrlHttps: r.http_url_to_repo ?? '',
+    cloneUrlSsh: r.ssh_url_to_repo ?? '',
     defaultBranch: r.default_branch || 'main',
     webUrl: r.web_url
   }))

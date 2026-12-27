@@ -12,7 +12,7 @@ import { linkedWorktreeMain } from './worktrees'
 export { getGitDirs } from './shared'
 
 /** Work-tree root for `path`, which may be the root itself or any folder inside it. */
-async function workTreeRoot(path: string): Promise<string> {
+export async function workTreeRoot(path: string): Promise<string> {
   if (isGitRepo(path)) return path
   const result = await runGit({ cwd: path, args: ['rev-parse', '--show-toplevel'] }).catch(() => null)
   const top = result?.code === 0 ? result.stdout.trim() : ''

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { PanelBottom, PanelRight } from 'lucide-react'
 import { Splitter } from '../components/Splitter'
-import { Banner, IconButton } from '../components/ui'
+import { Banner, ErrorBoundary, IconButton } from '../components/ui'
 import { WorkingTreeDetailPane } from '../features/changes/WorkingTreeDetailPane'
 import { CommitDetailPane } from '../features/commit-detail/CommitDetailPane'
 import { HistoryGraph } from '../features/history-graph/HistoryGraph'
@@ -65,7 +65,9 @@ export function WorkspaceShell(): React.JSX.Element {
         } as React.CSSProperties
       }
     >
-      <RepoSidebar />
+      <ErrorBoundary area="sidebar" className="sidebar">
+        <RepoSidebar />
+      </ErrorBoundary>
 
       <Splitter
         axis="x"
@@ -82,11 +84,13 @@ export function WorkspaceShell(): React.JSX.Element {
       {viewMode === 'history' ? (
         <>
           <section className="history-pane" data-pane="main">
-            <StickyNotices />
-            {error && <Banner>{error}</Banner>}
-            {longRunning}
-            <WatchNotice />
-            <HistoryGraph />
+            <ErrorBoundary area="history" resetKey={activeRepo.path}>
+              <StickyNotices />
+              {error && <Banner>{error}</Banner>}
+              {longRunning}
+              <WatchNotice />
+              <HistoryGraph />
+            </ErrorBoundary>
           </section>
           {showInspector && (
             <section className="detail-pane" data-pane="inspector">
@@ -103,7 +107,9 @@ export function WorkspaceShell(): React.JSX.Element {
                   )}
                 </IconButton>
               </div>
-              <CommitDetailPane />
+              <ErrorBoundary area="inspector" resetKey={`${activeRepo.path}\n${selection.sha}`}>
+                <CommitDetailPane />
+              </ErrorBoundary>
             </section>
           )}
           {showInspector && detailDock === 'bottom' && (
@@ -136,12 +142,14 @@ export function WorkspaceShell(): React.JSX.Element {
         </>
       ) : (
         <section className="changes-pane" data-pane="main">
-          <StickyNotices />
-          {error && <Banner>{error}</Banner>}
-          {longRunning}
-          <WatchNotice />
-          {/* Each repository restores its own saved draft; file selection stays local to this view. */}
-          <WorkingTreeDetailPane key={activeRepo.path} />
+          <ErrorBoundary area="changes" resetKey={activeRepo.path}>
+            <StickyNotices />
+            {error && <Banner>{error}</Banner>}
+            {longRunning}
+            <WatchNotice />
+            {/* Each repository restores its own saved draft; file selection stays local to this view. */}
+            <WorkingTreeDetailPane key={activeRepo.path} />
+          </ErrorBoundary>
         </section>
       )}
     </div>

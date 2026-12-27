@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { isAbsolute, join } from 'path'
 import { StringDecoder } from 'string_decoder'
 import { GitCancelledError } from './git-cancelled'
+import { noteGitStopped, watchGitCommand } from './git-log'
 import { isPathInside } from './path-utils'
 import { killProcessTree, treeSpawnOptions } from './process-tree'
 import { isInsideWrite } from './write-tracker'
@@ -79,6 +80,7 @@ let nextActiveId = 1
 function track(cwd: string, child: ChildProcessWithoutNullStreams, tree = false): number {
   const id = nextActiveId++
   active.set(id, { cwd, child, tree, startedAt: Date.now(), writing: isInsideWrite() })
+  watchGitCommand(cwd, child)
   return id
 }
 
@@ -131,12 +133,37 @@ function describeDuration(ms: number): string {
   return `${seconds} second${seconds === 1 ? '' : 's'}`
 }
 
+/**
+ * Variables that point Git at a repository or add settings to it. Inherited when the app is started from a Git
+ * hook, alias or Git-aware shell, they would send every command to that repository. Where Git finds its global
+ * and system settings, and where it stops looking for a repository, is the user's choice and stays.
+ */
+const REPO_ENV_RE =
+  /^GIT_(DIR|WORK_TREE|IMPLICIT_WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX|GRAFT_FILE|SHALLOW_FILE|REPLACE_REF_BASE|CONFIG|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)$/
+
+function inheritedEnv(): NodeJS.ProcessEnv {
+  // Windows finds variables whatever their case.
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => !REPO_ENV_RE.test(name.toUpperCase())))
+}
+
+/**
+ * Set for every command, over the repository's own settings. Paths are parsed from stdout; never let Git
+ * octal-quote non-ASCII names. Commit messages are read as UTF-8, also where `i18n.logOutputEncoding` is set to a
+ * legacy code page. Signatures are never shown: `log.showSignature` would mix them into parsed output and run the
+ * repository's `gpg.program` for every signed commit listed.
+ */
+const FIXED_SETTINGS = [
+  '-c', 'core.quotePath=false',
+  '-c', 'i18n.logOutputEncoding=UTF-8',
+  '-c', 'log.showSignature=false'
+]
+
 function spawnGit(opts: Pick<GitRunOptions, 'cwd' | 'args' | 'env'>, tree = false): ChildProcessWithoutNullStreams {
   // Node reports a missing cwd as "spawn git ENOENT", which would read as "Git is not installed".
   if (!existsSync(opts.cwd)) throw new Error(`Repository folder not found: ${opts.cwd}`)
   const git = resolveGitBinary()
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...inheritedEnv(),
     ...opts.env,
     GIT_TERMINAL_PROMPT: '0',
     LC_ALL: 'C',
@@ -144,9 +171,7 @@ function spawnGit(opts: Pick<GitRunOptions, 'cwd' | 'args' | 'env'>, tree = fals
     // .git/index, re-triggers the watcher, and makes the user's own git commands fail on index.lock.
     GIT_OPTIONAL_LOCKS: '0'
   }
-  // Paths are parsed from stdout; never let Git octal-quote non-ASCII names. Commit messages are read as
-  // UTF-8, also where `i18n.logOutputEncoding` is set to a legacy code page.
-  return spawn(git, ['-c', 'core.quotePath=false', '-c', 'i18n.logOutputEncoding=UTF-8', ...opts.args], {
+  return spawn(git, [...FIXED_SETTINGS, ...opts.args], {
     cwd: opts.cwd,
     env,
     windowsHide: true,
@@ -201,6 +226,7 @@ export async function runGit(opts: GitRunOptions): Promise<GitRunResult> {
       if (settled) return
       settled = true
       cleanup()
+      noteGitStopped(child, error)
       // Hooks, LFS filters and credential helpers started by Git would otherwise keep running, holding
       // files and the working folder (taskkill /T on Windows; the process group elsewhere when it has one).
       killProcessTree(child)
@@ -393,7 +419,7 @@ export interface CappedGitOutput {
  * Stream at most `maxBytes` from `git show <spec>` for diff display (Windows + macOS).
  */
 export async function readGitShowCapped(cwd: string, spec: string, maxBytes: number): Promise<CappedGitOutput> {
-  return streamGitCapped(cwd, ['show', spec], maxBytes, true)
+  return streamGitCapped(cwd, ['show', '--no-ext-diff', '--no-textconv', spec], maxBytes, true)
 }
 
 /** Raw bytes of a blob (`git cat-file blob`: no textconv), up to `maxBytes`, NUL bytes included. */

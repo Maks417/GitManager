@@ -1,4 +1,6 @@
+import type { RepoCommandSetting } from '@shared/ipc'
 import type { ConfirmRequest } from '../logic/confirm-queue'
+import { describeRepoSettings } from '../logic/repo-settings'
 
 export const CONFIRM_ABORT_REBASE: ConfirmRequest = {
   title: 'Abort rebase',
@@ -164,6 +166,13 @@ export const confirmResetMergeResult = (path: string): ConfirmRequest => ({
   title: 'Start over',
   message: `Put ${path} back the way Git merged it? Your resolutions in this file are undone (Ctrl+Z brings them back).`,
   confirmLabel: 'Start over'
+})
+
+export const confirmRepoCommands = (path: string, settings: RepoCommandSetting[]): ConfirmRequest => ({
+  title: 'This repository runs programs from its own settings',
+  message: `These settings came with the folder ${path}. They run programs, or load more settings, when the repository is shown or synced. Open it only if you trust where it came from.\n\n${describeRepoSettings(settings)}`,
+  confirmLabel: 'Open anyway',
+  danger: true
 })
 
 export const COMMIT_TOO_DEEP = 'That commit is more than 10,000 commits down the history, too far to jump to.'

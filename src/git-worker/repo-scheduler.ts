@@ -45,6 +45,7 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   deleteRecovery: MUTATE,
   publishBranch: NETWORK,
   inspectRepository: READ,
+  inspectRepoSettings: READ,
   refreshRepoSession: READ_BG,
   createRepository: { lane: 'mutate', priority: 0, repoArgIndex: -1 },
   getDefaultBranchName: GLOBAL_READ,
@@ -55,6 +56,7 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   getCommitDetail: READ,
   getFileDiff: READ,
   getWatchFingerprint: READ_BG,
+  getTrackedNoise: READ_BG,
   ensureCommitGraph: MAINTENANCE,
   getWorktreeInfo: READ,
   pruneWorktree: MUTATE,
@@ -344,6 +346,7 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
             enqueue(key, job)
           })
           .catch(() => {
+            // Expected for a folder that is missing or no repository: the operation itself then reports it.
             if (!byRequestId.has(requestId)) return
             enqueue(rootHint, job)
           })

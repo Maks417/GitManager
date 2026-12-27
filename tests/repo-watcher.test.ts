@@ -1,12 +1,13 @@
 import { mkdirSync, writeFileSync } from 'fs'
 import { join, resolve } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { filterIgnoredFolders, filterIgnoredPaths, getGitDirs } from '../src/git-worker/operations'
+import { filterIgnoredFolders, filterIgnoredPaths, getGitDirs, getTrackedNoise } from '../src/git-worker/operations'
 import {
   batchCovered,
   classifyWatchPath,
   createChangeBatcher,
   createIgnoredFolderCache,
+  createTrackedNoiseGate,
   planWatchTargets,
   startRepoWatch,
   stopRepoWatch,
@@ -47,6 +48,20 @@ describe('classifyWatchPath', () => {
     expect(classifyWatchPath('.git/fsmonitor--daemon/cookies/1234-0')).toBeNull()
     expect(classifyWatchPath('.git/gc.pid')).toBeNull()
     expect(classifyWatchPath('.vs/App/v17/.suo')).toBeNull()
+    expect(classifyWatchPath('notes.bak')).toBeNull()
+    expect(classifyWatchPath('.git/refs/git-manager/recovery/1-commit-a')).toBeNull()
+  })
+
+  it('asks about noisy names only, and keeps the ones that matter', () => {
+    const asked: string[] = []
+    const keep = (rel: string): boolean => {
+      asked.push(rel)
+      return rel === 'notes.bak'
+    }
+    expect(classifyWatchPath('notes.bak', keep)).toBe('worktree')
+    expect(classifyWatchPath('lib\\node_modules\\a.js', keep)).toBeNull()
+    expect(classifyWatchPath('src/a.ts', keep)).toBe('worktree')
+    expect(asked).toEqual(['notes.bak', 'lib/node_modules/a.js'])
   })
 
   it('normalizes Windows separators', () => {
@@ -203,6 +218,50 @@ describe('createIgnoredFolderCache', () => {
   })
 })
 
+describe('createTrackedNoiseGate', () => {
+  const settle = (): Promise<void> => new Promise((r) => setImmediate(r))
+
+  it('asks once, holds paths until the answer, and asks again only after the index changed', async () => {
+    const load = vi.fn(async () => ({ folders: ['lib/node_modules'], files: ['notes.bak'] }))
+    const late: (string | null)[] = []
+    const gate = createTrackedNoiseGate(load, (rel) => late.push(rel))
+    for (const rel of ['node_modules/a.js', 'lib/node_modules/b.js', 'Notes.bak', 'other.bak', 'Notes.bak']) {
+      expect(gate.keeps(rel)).toBe(false)
+    }
+    await settle()
+    expect(late).toEqual(['lib/node_modules/b.js', 'Notes.bak'])
+    expect(gate.keeps('lib/node_modules/deep/venv/c.js')).toBe(true)
+    // A temp file is noise, also in a folder that matters.
+    expect(gate.keeps('lib/node_modules/c.tmp')).toBe(false)
+    for (let i = 0; i < 1000; i++) expect(gate.keeps(`node_modules/${i}.js`)).toBe(false)
+    expect(load).toHaveBeenCalledTimes(1)
+
+    gate.invalidate()
+    await settle()
+    expect(load).toHaveBeenCalledTimes(1)
+    gate.keeps('notes.bak')
+    await settle()
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(late).toHaveLength(3)
+  })
+
+  it('refreshes as a whole when too many paths wait, and drops noise for a while after a failure', async () => {
+    const late: (string | null)[] = []
+    const gate = createTrackedNoiseGate(async () => ({ folders: ['node_modules'], files: [] }), (rel) => late.push(rel))
+    for (let i = 0; i < 1500; i++) gate.keeps(`node_modules/${i}.js`)
+    await settle()
+    expect(late).toEqual([null])
+
+    const failing = vi.fn(async () => Promise.reject(new Error('busy')))
+    const broken = createTrackedNoiseGate(failing, (rel) => late.push(rel))
+    broken.keeps('notes.bak')
+    await settle()
+    broken.keeps('notes.bak')
+    expect(failing).toHaveBeenCalledTimes(1)
+    expect(late).toHaveLength(1)
+  })
+})
+
 describe('filterIgnoredFolders', () => {
   it('reports ignored folders unless they hold a tracked file', async () => {
     const dir = await initRepo(tempDir('gm-ignore-folders-'))
@@ -261,6 +320,37 @@ describe('startRepoWatch', () => {
       kinds.length = 0
       await git(wt, 'checkout', '-q', '--detach')
       await vi.waitFor(() => expect(kinds).toContain('git-meta'), { timeout: 8000, interval: 100 })
+    } finally {
+      off()
+    }
+  }, 30000)
+
+  it('reports edits of tracked files with noisy names, and none of the noise beside them', async () => {
+    const repo = await initRepo(tempDir('gm-watch-noise-'))
+    writeFileSync(join(repo, '.gitignore'), 'app/node_modules/\n')
+    for (const folder of ['node_modules/pkg', 'app/node_modules']) mkdirSync(join(repo, folder), { recursive: true })
+    writeFileSync(join(repo, 'node_modules', 'pkg', 'patched.js'), 'v1\n')
+    writeFileSync(join(repo, 'notes.bak'), 'v1\n')
+    await git(repo, 'add', '-A')
+    await git(repo, 'commit', '-qm', 'vendored')
+    expect(await getTrackedNoise(repo)).toEqual({ folders: ['node_modules'], files: ['notes.bak'] })
+
+    const load = vi.fn(getTrackedNoise)
+    const paths = new Set<string>()
+    const off = subscribeRepoWatch((e) => e.paths?.forEach((path) => paths.add(path)))
+    try {
+      startRepoWatch(repo, { ignoreFilter: filterIgnoredPaths, trackedNoise: load })
+      await sleep(500)
+      writeFileSync(join(repo, 'app', 'node_modules', 'noise.js'), 'x')
+      writeFileSync(join(repo, 'scratch.bak'), 'x')
+      writeFileSync(join(repo, 'node_modules', 'pkg', 'patched.js'), 'v2\n')
+      writeFileSync(join(repo, 'notes.bak'), 'v2\n')
+      await vi.waitFor(() => expect([...paths]).toEqual(expect.arrayContaining(['node_modules/pkg/patched.js', 'notes.bak'])), {
+        timeout: 8000,
+        interval: 100
+      })
+      expect([...paths].filter((path) => path.startsWith('app/node_modules/') || path === 'scratch.bak')).toEqual([])
+      expect(load.mock.calls.length).toBeLessThanOrEqual(2)
     } finally {
       off()
     }

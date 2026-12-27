@@ -10,6 +10,7 @@ import {
   type Repository
 } from '@shared/ipc'
 import { readJsonFile, writeJsonFileAtomic } from './json-store'
+import { createKnownRepositories } from './known-repos'
 import { parseStoredRepositories } from './stored-repos'
 import { decodeSecret, encodeSecret } from './secrets'
 import { WindowStateSchema, type WindowState } from './window-state'
@@ -53,7 +54,11 @@ export function loadRepositories(): Repository[] {
 
 export function saveRepositories(repos: Repository[]): void {
   writeJsonFileAtomic(join(dataDir(), 'repositories.json'), repos)
+  knownRepositories.invalidate()
 }
+
+/** Which folders the app may work in: the saved list, kept in memory until it is saved again. */
+export const knownRepositories = createKnownRepositories(loadRepositories)
 
 export function loadWindowState(): WindowState {
   const raw = readJsonFile<unknown>(join(dataDir(), 'window.json'), {})

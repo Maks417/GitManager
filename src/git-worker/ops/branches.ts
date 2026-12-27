@@ -28,7 +28,7 @@ export interface RemoteOpContext {
 export interface RefsSnapshot {
   branches: BranchInfo[]
   remoteBranches: RemoteBranchInfo[]
-  /** Changes when any ref (tags, stashes and remote branches included) moves. */
+  /** Changes when any ref moves (tags, stashes and remote branches included; recovery backups not). */
   fingerprint: string
 }
 
@@ -84,7 +84,8 @@ export async function readRefs(repoPath: string): Promise<RefsSnapshot> {
   const rows: { sha: string; ref: string; head: boolean; upstream: string; worktree: string }[] = []
   for (const line of out.split('\n')) {
     const [sha = '', ref = '', head = '', upstream = '', worktree = ''] = line.split('\0')
-    if (!ref) continue
+    // Recovery backups are listed only in their dialog; saving one must not look like a change to history.
+    if (!ref || ref.startsWith('refs/git-manager/')) continue
     shaOf.set(ref, sha)
     rows.push({ sha, ref, head: head === '*', upstream, worktree })
   }

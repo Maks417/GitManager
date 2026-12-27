@@ -10,13 +10,15 @@ import {
   RepoSessionSnapshotSchema,
   RepoRemoveOptionsSchema,
   type NewRepoTarget,
+  type PickedRepository,
   type RepoRemoveResult,
   type Repository
 } from '@shared/ipc'
 import * as git from '../../git-worker/client'
 import { cancelGitIn } from '../../git-worker/client'
+import { samePath } from '../../git-worker/ops/worktrees'
 import { isPathInside } from '../../git-worker/path-utils'
-import { loadPreferences, loadRepositories, saveRepositories } from '../storage'
+import { knownRepositories, loadPreferences, loadRepositories, saveRepositories } from '../storage'
 import { getRepoWatchState, getWatchedRepoPath, noteRepoRefreshed, startRepoWatch, stopRepoWatch } from '../repo-watcher'
 import { assertDeletableRepoDir } from '../repo-removal'
 import { repoNameFromUrl } from '../clone-target'
@@ -24,7 +26,8 @@ import { describeNewRepoTarget } from '../new-repo'
 import { runCloneOperation } from '../remote-ops'
 import { assertSender } from './assert-sender'
 import { upsertRepository } from './repo-store'
-import { NonEmptyStringSchema, parseAccountId, parseRepoPath } from './parse'
+import { parseRepoPath, parseRepository } from './known-repo'
+import { NonEmptyStringSchema, parseAccountId } from './parse'
 
 function storedRepository(rawId: unknown): Repository {
   const id = NonEmptyStringSchema.parse(rawId)
@@ -36,6 +39,29 @@ function storedRepository(rawId: unknown): Repository {
 /** How many saved repositories are inspected at once after the list is shown. */
 const INSPECT_CONCURRENCY = 4
 
+/**
+ * A saved repository as Git sees it now; as saved when it cannot be inspected. So it stays when its own `.git` is
+ * gone and Git finds the repository around it instead: that is one the user did not open.
+ */
+async function inspectSaved(repo: Repository): Promise<Repository> {
+  const fresh = await git.inspectRepository(repo.path).catch(() => repo)
+  return samePath(fresh.path, repo.path) ? fresh : repo
+}
+
+/**
+ * The folder of a worktree of the saved repository `rawRepoPath`, from Git's own list. Its `.git` must lead back to
+ * that repository, whose settings it then shares: the folder may have been replaced since it was listed.
+ */
+async function knownWorktreeFolder(rawRepoPath: unknown, folder: string): Promise<string> {
+  const repoPath = parseRepoPath(rawRepoPath)
+  const item = (await git.listWorktreeItems(repoPath)).find((i) => samePath(i.path, folder))
+  if (item) {
+    const [own, main] = await Promise.all([git.getGitDirs(item.path), git.getGitDirs(repoPath)])
+    if (samePath(own.commonDir, main.commonDir)) return item.path
+  }
+  throw new Error(`${folder} is not a worktree of this repository.`)
+}
+
 /** Each repository as Git sees it now, in the same order; one that cannot be inspected stays as saved. */
 async function inspectRepositories(stored: Repository[]): Promise<Repository[]> {
   const inspected = [...stored]
@@ -43,7 +69,7 @@ async function inspectRepositories(stored: Repository[]): Promise<Repository[]> 
   const work = async (): Promise<void> => {
     while (next < stored.length) {
       const index = next++
-      inspected[index] = await git.inspectRepository(stored[index].path).catch(() => stored[index])
+      inspected[index] = await inspectSaved(stored[index])
     }
   }
   await Promise.all(Array.from({ length: Math.min(INSPECT_CONCURRENCY, stored.length) }, work))
@@ -51,6 +77,9 @@ async function inspectRepositories(stored: Repository[]): Promise<Repository[]> 
 }
 
 export function registerRepoHandlers(): void {
+  /** The folder the user picked whose settings run programs, until it is added or another one is picked. */
+  let awaitingYes: string | null = null
+
   ipcMain.handle(IpcChannels.repo.list, async (event) => {
     assertSender(event)
     const stored = loadRepositories()
@@ -68,9 +97,14 @@ export function registerRepoHandlers(): void {
     return stored
   })
 
-  ipcMain.handle(IpcChannels.repo.add, async (event, path: unknown) => {
+  ipcMain.handle(IpcChannels.repo.add, async (event, rawPath: unknown, worktreeOf?: unknown) => {
     assertSender(event)
-    const repo = await git.inspectRepository(parseRepoPath(path))
+    // Not any folder the renderer names: that would let it work in every repository on the computer.
+    let path = NonEmptyStringSchema.parse(rawPath)
+    if (worktreeOf !== undefined && worktreeOf !== null) path = await knownWorktreeFolder(worktreeOf, path)
+    else if (path !== awaitingYes) throw new Error('Choose the folder with Add local repository.')
+    const repo = await git.inspectRepository(path)
+    awaitingYes = null
     upsertRepository(repo)
     return repo
   })
@@ -97,6 +131,7 @@ export function registerRepoHandlers(): void {
     if (!repo) return { warning: null }
 
     // Asked before the folder goes: afterwards Git can no longer tell which repository it belonged to.
+    // A failure (logged by the worker) only means that no worktree record is pruned.
     const mainPath = options.pruneWorktree
       ? (repo.worktreeOf ??
         (await git
@@ -137,16 +172,27 @@ export function registerRepoHandlers(): void {
     return { warning }
   })
 
-  ipcMain.handle(IpcChannels.repo.openDialog, async (event) => {
+  ipcMain.handle(IpcChannels.repo.openDialog, async (event): Promise<PickedRepository | null> => {
     assertSender(event)
     const win = BrowserWindow.fromWebContents(event.sender)
     const result = await dialog.showOpenDialog(win!, {
       properties: ['openDirectory']
     })
     if (result.canceled || !result.filePaths[0]) return null
-    const repo = await git.inspectRepository(result.filePaths[0])
+    let path = result.filePaths[0]
+    // A folder that was copied here brings its settings along, and some run programs as soon as Git shows the
+    // repository. They are read first, before any other command runs there. One on the list was opened before.
+    if (!knownRepositories.find(path)) {
+      const inspection = await git.invokeNewest(`inspectSettings:${event.sender.id}`, 'inspectRepoSettings', path)
+      path = inspection.path
+      if (inspection.settings.length > 0 && !knownRepositories.find(path)) {
+        awaitingYes = path
+        return { outcome: 'confirm', ...inspection }
+      }
+    }
+    const repo = await git.inspectRepository(path)
     upsertRepository(repo)
-    return repo
+    return { outcome: 'added', repo }
   })
 
   ipcMain.handle(IpcChannels.repo.inspectNewRepo, async (event, raw: unknown): Promise<NewRepoTarget> => {
@@ -211,15 +257,17 @@ export function registerRepoHandlers(): void {
       stopRepoWatch()
       return null
     }
-    // Linked worktrees and submodules keep HEAD, the index and refs outside the work tree.
+    // Linked worktrees and submodules keep HEAD, the index and refs outside the work tree. When Git cannot say
+    // (the worker logs why), the watcher looks for a plain `.git` folder.
     const gitDirs = await git.getGitDirs(path).catch(() => undefined)
     if (request !== watchRequest) return getRepoWatchState()
     startRepoWatch(path, {
       ignoreFilter: (root, paths) => git.filterIgnoredPaths(root, paths),
       ignoredFolderFilter: (root, folders) => git.filterIgnoredFolders(root, folders),
+      trackedNoise: (root) => git.invokeNewest('trackedNoise', 'getTrackedNoise', root),
       gitDirs,
-      // When the system refuses more watches (Linux's inotify limit), changes are polled instead, and
-      // only while one of the app's windows is focused.
+      // When the repository cannot be watched (Linux's inotify limit, a network drive that dropped), changes
+      // are polled instead, and only while one of the app's windows is focused.
       pollFingerprint: (root) => git.getWatchFingerprint(root),
       shouldPoll: () => BrowserWindow.getAllWindows().some((win) => win.isFocused())
     })
@@ -239,19 +287,23 @@ export function registerRepoHandlers(): void {
       (r) => r.id === key || normalize(r.path).toLowerCase() === normalize(key).toLowerCase()
     )
     if (!existing) return null
-    const fresh = await git.inspectRepository(existing.path)
+    const fresh = await inspectSaved(existing)
     upsertRepository(fresh)
     return fresh
   })
 
   ipcMain.handle(IpcChannels.repo.refresh, async (event, raw: unknown) => {
     assertSender(event)
-    const request = RepoRefreshRequestSchema.parse(raw)
+    const parsed = RepoRefreshRequestSchema.parse(raw)
+    // The record as saved, not as sent: its `worktreeOf` names a folder that removing the repository changes.
+    const saved = parseRepository(parsed.repoPath)
+    const request = { ...parsed, repoPath: saved.path, baseRepository: saved }
     const startedAt = performance.now()
     const snapshot = RepoSessionSnapshotSchema.parse(await git.refreshRepoSession(request))
     // Watch batches of changes made before this refresh started (the app's own action) are dropped.
     noteRepoRefreshed(request.repoPath, request.scope, startedAt)
-    if (request.persistRepository && snapshot.repository) {
+    // Not when it was removed from the list meanwhile.
+    if (request.persistRepository && snapshot.repository && knownRepositories.find(saved.path)) {
       upsertRepository(snapshot.repository)
     }
     return snapshot

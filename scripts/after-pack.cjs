@@ -10,6 +10,27 @@ const bundledPackages = [
   'monaco-editor', 'lucide-react', '@fontsource/ibm-plex-sans', '@fontsource/ibm-plex-mono'
 ]
 
+// Why each has its value is noted in electron-builder.yml.
+const requiredFuses = {
+  runAsNode: false,
+  enableNodeOptionsEnvironmentVariable: false,
+  enableNodeCliInspectArguments: false,
+  onlyLoadAppFromAsar: true,
+  enableEmbeddedAsarIntegrityValidation: true,
+  enableCookieEncryption: true,
+  grantFileProtocolExtraPrivileges: true
+}
+
+/** electron-builder flips the fuses after this hook, so what can be checked here is what it was told to do. */
+function verifyFuses(config) {
+  for (const [name, value] of Object.entries(requiredFuses)) {
+    const configured = config.electronFuses?.[name]
+    if (configured !== value) throw new Error(`electronFuses.${name} must be ${value}, not ${configured}`)
+  }
+  // Without the hash in the binary, the integrity fuse would stop the app from starting.
+  if (config.disableAsarIntegrity || !config.asar) throw new Error('The integrity fuse needs the asar and its hash')
+}
+
 async function filesUnder(directory, prefix = '') {
   const files = []
   for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
@@ -102,6 +123,7 @@ function verifyArchive(archive) {
 }
 
 async function afterPack(context) {
+  verifyFuses(context.packager.config)
   const projectDir = context.packager.projectDir ?? context.packager.info.projectDir
   const resources = context.packager.getResourcesDir(context.appOutDir)
   await fs.writeFile(path.join(resources, noticeName), await thirdPartyNotices(projectDir))
@@ -132,3 +154,4 @@ module.exports.filesUnder = filesUnder
 module.exports.encodeManifest = encodeManifest
 module.exports.thirdPartyNotices = thirdPartyNotices
 module.exports.verifyArchive = verifyArchive
+module.exports.verifyFuses = verifyFuses

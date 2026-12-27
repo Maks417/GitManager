@@ -130,8 +130,18 @@ export async function getMergeSides(repoPath: string, path: string): Promise<Mer
   }
 }
 
+/** Only a file Git lists as conflicted may be written: anything else is not a merge result. */
+async function assertUnmerged(repoPath: string, path: string): Promise<void> {
+  const out = await gitOk(repoPath, ['--literal-pathspecs', 'ls-files', '-u', '-z', '--', path])
+  // A folder's name lists the conflicts below it, so the path itself has to match.
+  if (!out.split('\0').some((record) => record.slice(record.indexOf('\t') + 1) === path)) {
+    throw new Error(`No unresolved conflict for ${path}`)
+  }
+}
+
 export async function saveMergeResult(repoPath: string, path: string, content: string): Promise<void> {
   const full = await resolveRepoPathForWrite(repoPath, path)
+  await assertUnmerged(repoPath, path)
   // The editor doesn't offer these files, but one that changed since it was opened must not be overwritten either.
   const { binary, tooLarge, notUtf8 } = await readConflict(repoPath, path)
   if (binary || tooLarge || notUtf8) {

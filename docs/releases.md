@@ -11,7 +11,23 @@ The release source of truth is the root [package.json](../package.json). Keep it
 5. Inspect the packaged app and smoke-test the changed flows with a disposable profile/repository. Check the displayed version, startup with saved repositories, window-mode restoration, remote publication, comparison, recovery and commit drafts.
 6. Commit the release changes, then create the matching annotated tag, for example `git tag -a v1.3.0 -m "Git Manager 1.3.0"`. Confirm it points at the release commit and the working tree is clean.
 
-[electron-builder.yml](../electron-builder.yml) includes only the production `out/main`, `out/preload` and `out/renderer` bundles and app metadata; libraries are bundled into them, so new packages belong in `devDependencies`. Temporary files or test profiles elsewhere in `out/` must stay out of installers. [`scripts/after-pack.cjs`](../scripts/after-pack.cjs) verifies the packaged archive and fails the build on unbundled imports or missing files.
+[electron-builder.yml](../electron-builder.yml) includes only the production `out/main`, `out/preload` and `out/renderer` bundles and app metadata; libraries are bundled into them, so new packages belong in `devDependencies`. Temporary files or test profiles elsewhere in `out/` must stay out of installers. [`scripts/after-pack.cjs`](../scripts/after-pack.cjs) verifies the packaged archive and fails the build on unbundled imports, missing files or missing fuses.
+
+### Electron fuses
+
+`electronFuses` in [electron-builder.yml](../electron-builder.yml) sets switches inside the packaged binary:
+
+| Fuse | Value | Effect |
+|---|---|---|
+| `runAsNode` | off | `ELECTRON_RUN_AS_NODE` is ignored. Git runs in a `utilityProcess`, which does not need it |
+| `enableNodeOptionsEnvironmentVariable` | off | `NODE_OPTIONS` and `NODE_EXTRA_CA_CERTS` are ignored |
+| `enableNodeCliInspectArguments` | off | `--inspect` and similar arguments are ignored |
+| `onlyLoadAppFromAsar` | on | A folder named `app` next to `app.asar` is not loaded |
+| `enableEmbeddedAsarIntegrityValidation` | on | `app.asar` must match the hash in the binary. Windows and macOS only |
+| `enableCookieEncryption` | on | Cookies are encrypted with a system key. Do not turn it off again: cookies written meanwhile become unreadable |
+| `grantFileProtocolExtraPrivileges` | on | Needed while the renderer loads over `file://` |
+
+electron-builder writes the archive's hash into the binary (Windows) or `Info.plist` (macOS), then runs `after-pack.cjs`, then flips the fuses, then signs. So `after-pack.cjs` must never change `app.asar`, and it can only check the configured fuses, not the flipped ones. To read them from a finished build, run `npx @electron/fuses read --app "release/win-unpacked/Git Manager.exe"`.
 
 ## Publication
 

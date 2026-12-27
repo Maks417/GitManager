@@ -3,7 +3,8 @@ import { IpcChannels } from '@shared/ipc'
 import { z } from 'zod'
 import * as git from '../../git-worker/client'
 import { assertSender } from './assert-sender'
-import { parseConflictSide, parseRepoPath, parseRepoRelativePath } from './parse'
+import { parseRepoPath } from './known-repo'
+import { parseConflictSide, parseRepoRelativePath } from './parse'
 
 export function registerMergeHandlers(): void {
   ipcMain.handle(IpcChannels.merge.listConflicts, async (event, repoPath: unknown) => {

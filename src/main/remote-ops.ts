@@ -54,6 +54,7 @@ export function runRemoteOperation(
   const result = runTracked<RemoteOpResult>(sender, request.opId, method, [request.repoPath], { repoPath: request.repoPath, kind })
   if (kind !== 'push') {
     // Fetched commits join the commit-graph, so history stays fast after large fetches.
+    // A failure is reported to the caller, which awaits `result` itself.
     void result.then(() => ensureCommitGraph(request.repoPath, { afterFetch: true }), () => undefined)
   }
   return result
