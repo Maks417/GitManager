@@ -98,7 +98,7 @@ export function BranchTreeList({
         }
         const view = renderBranch(row)
         return (
-          <li key={row.key} {...roving.rowProps(index)} role="treeitem" aria-level={row.depth + 1} {...view.props} style={indent}>
+          <li key={row.key} {...roving.rowProps(index)} role="treeitem" aria-level={row.depth + 1} data-branch={row.name} {...view.props} style={indent}>
             {view.content}
           </li>
         )

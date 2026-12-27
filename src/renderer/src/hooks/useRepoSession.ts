@@ -54,7 +54,10 @@ type UseRepoSessionArgs = {
 function sameRemotes(a: Repository['remotes'], b: Repository['remotes']): boolean {
   return (
     a.length === b.length &&
-    a.every((remote, index) => remote.name === b[index]?.name && remote.url === b[index]?.url)
+    a.every(
+      (remote, index) =>
+        remote.name === b[index]?.name && remote.url === b[index]?.url && remote.pushUrl === b[index]?.pushUrl
+    )
   )
 }
 

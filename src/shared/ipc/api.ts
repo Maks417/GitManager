@@ -148,6 +148,8 @@ export interface GitManagerApi {
     checkoutRemoteBranch: (repoPath: string, remoteRef: string) => Promise<void>
     /** At HEAD, or at `startPoint` when given. */
     createBranch: (repoPath: string, name: string, checkout?: boolean, startPoint?: string) => Promise<void>
+    /** Only here: a branch on a remote keeps its name, and stays the upstream. */
+    renameBranch: (repoPath: string, name: string, newName: string) => Promise<void>
     deleteBranch: (repoPath: string, name: string, force?: boolean) => Promise<void>
     worktreeList: (repoPath: string) => Promise<WorktreeItem[]>
     /** Resolves the new worktree's folder. */

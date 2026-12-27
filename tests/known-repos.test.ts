@@ -98,7 +98,7 @@ describe('IPC handlers', () => {
       [h.commitDetail, sha], [h.fileHistory, 'README.md'], [h.blame, 'README.md'],
       [g.remotes], [g.removeRemote, 'origin'], [g.recovery], [g.restoreRecovery, 'x'], [g.deleteRecovery, 'x'],
       [g.stage, ['secret.txt']], [g.unstage, ['secret.txt']], [g.commit, 'message'], [g.stopLong],
-      [g.checkout, 'main'], [g.checkoutRemoteBranch, 'origin/main'], [g.createBranch, 'x'], [g.deleteBranch, 'x'],
+      [g.checkout, 'main'], [g.checkoutRemoteBranch, 'origin/main'], [g.createBranch, 'x'], [g.renameBranch, 'main', 'x'], [g.deleteBranch, 'x'],
       [g.worktreeList], [g.worktreeRemove, 'x'], [g.worktreeLock, 'x'], [g.worktreeUnlock, 'x'], [g.worktreePrune],
       [g.merge, 'main'], [g.rebase, 'main'], [g.rebaseContinue], [g.rebaseAbort], [g.rebaseInProgress], [g.rebaseSkip],
       [g.mergeAbort], [g.mergeInProgress], [g.cherryPick, sha], [g.revert, sha], [g.sequencerOp],

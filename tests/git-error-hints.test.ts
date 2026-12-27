@@ -42,6 +42,7 @@ const KNOWN: [string, string, RegExp][] = [
   ['index.lock', "fatal: Unable to create 'C:/repo/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository", /delete C:\/repo\/\.git\/index\.lock\.$/],
   ['no upstream, push', 'fatal: The current branch topic has no upstream branch.\nTo push the current branch and set the remote as upstream, use', /Publish it first/],
   ['no upstream, pull', 'There is no tracking information for the current branch.\nPlease specify which branch you want to merge with.', /Publish it first/],
+  ['push, upstream of another name', 'fatal: The upstream branch of your current branch does not match\nthe name of your current branch.  To push to the upstream branch\non the remote, use\n\n    git push origin HEAD:old\n', /different names.*Push to/],
   ['not found, HTTPS', "remote: Repository not found.\nfatal: repository 'https://github.com/o/r.git/' not found", /repository was not found/],
   ['not found, SSH', `ERROR: Repository not found.\n${SSH_TAIL}`, /repository was not found/],
   ['not a repository', `fatal: '/srv/none.git' does not appear to be a git repository\n${SSH_TAIL}`, /repository was not found/]

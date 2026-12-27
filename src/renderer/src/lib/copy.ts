@@ -86,15 +86,19 @@ export const chooseMergeOrRebase = (branch: string, upstream: string): ConfirmRe
   alternative: { label: 'Rebase' }
 })
 
-export const confirmMerge = (ref: string): ConfirmRequest => ({
+/** After the question about a remote branch: merging or rebasing does not fetch it first. */
+const asLastFetched = (ref: string, onRemote: boolean): string =>
+  onRemote ? `\n\nThis uses ${ref} as of the last fetch. Newer commits on the remote are not included.` : ''
+
+export const confirmMerge = (ref: string, onRemote = false): ConfirmRequest => ({
   title: 'Merge',
-  message: `Merge ${ref} into the current branch?`,
+  message: `Merge ${ref} into the current branch?${asLastFetched(ref, onRemote)}`,
   confirmLabel: 'Merge'
 })
 
-export const confirmRebase = (ref: string): ConfirmRequest => ({
+export const confirmRebase = (ref: string, onRemote = false): ConfirmRequest => ({
   title: 'Rebase',
-  message: `Rebase the current branch onto ${ref}? ${RECOVERY_NOTE}`,
+  message: `Rebase the current branch onto ${ref}? ${RECOVERY_NOTE}${asLastFetched(ref, onRemote)}`,
   confirmLabel: 'Rebase'
 })
 

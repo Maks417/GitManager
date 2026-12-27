@@ -153,6 +153,7 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       checkout: done,
       checkoutRemoteBranch: done,
       createBranch: done,
+      renameBranch: done,
       deleteBranch: done,
       worktreeList: async () => [],
       worktreeAdd: async ({ path }) => path,

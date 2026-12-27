@@ -138,6 +138,10 @@ export function registerGitHandlers(): void {
       )
     }
   )
+  ipcMain.handle(IpcChannels.git.renameBranch, async (event, repoPath: unknown, name: unknown, newName: unknown) => {
+    assertSender(event)
+    await git.renameBranch(parseRepoPath(repoPath), parseRef(name), NonEmptyStringSchema.parse(newName))
+  })
   ipcMain.handle(
     IpcChannels.git.deleteBranch,
     async (event, repoPath: unknown, name: unknown, force?: unknown) => {

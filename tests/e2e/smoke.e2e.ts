@@ -107,6 +107,78 @@ describe('Git Manager', () => {
     expect(await headBranch(repo)).toBe('main')
   })
 
+  it('renames a branch from the sidebar', async () => {
+    const repo = await coffeeRepo()
+    await git(repo, 'branch', 'decaf')
+    const { page } = await launchApp({ repos: [repo] })
+    await branchRow(page, 'decaf').focus()
+    await page.keyboard.press('F2')
+    const dialog = page.getByRole('dialog', { name: 'Rename branch' })
+    // The old name is selected, so typing replaces it. A name that differs only in case is still free for it.
+    await page.keyboard.type('Decaf')
+    await page.keyboard.press('Enter')
+    await dialog.waitFor({ state: 'detached' })
+    await page.locator('[data-branch="Decaf"]:focus').waitFor()
+
+    await branchRow(page, 'main').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Rename…' }).click()
+    await dialog.getByLabel('Name').fill('drinks/hot')
+    await button(dialog, 'Rename').click()
+    await page.locator('.branch-summary-name', { hasText: 'drinks/hot' }).waitFor()
+    await page.locator('[data-branch="drinks/hot"]').waitFor()
+    expect(await git(repo, 'branch', '--format=%(refname:short)')).toBe('Decaf\ndrinks/hot\n')
+    expect(await headBranch(repo)).toBe('drinks/hot')
+  })
+
+  it('merges a remote branch from the sidebar', async () => {
+    const repo = await coffeeRepo()
+    const remote = tempFolder('remote')
+    await git(remote, 'init', '--bare', '-b', 'main')
+    await git(repo, 'remote', 'add', 'origin', remote)
+    await git(repo, 'checkout', '-b', 'tea')
+    writeFileSync(join(repo, 'tea.txt'), 'sencha\n')
+    await git(repo, 'add', '-A')
+    await git(repo, 'commit', '-m', 'Serve tea')
+    await git(repo, 'push', 'origin', 'main', 'tea')
+    await git(repo, 'checkout', 'main')
+    await git(repo, 'branch', '-D', 'tea')
+
+    const { page } = await launchApp({ repos: [repo] })
+    await button(page, 'Remote branches').click()
+    await page.locator('[data-branch="origin/tea"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Merge into current branch' }).click()
+    const question = page.getByRole('dialog', { name: 'Merge' })
+    await question.getByText('Merge origin/tea into the current branch?').waitFor()
+    await button(question, 'Merge').click()
+    await expect.poll(() => existsSync(join(repo, 'tea.txt'))).toBe(true)
+    await idle(page)
+    expect(await git(repo, 'rev-parse', 'main')).toBe(await git(repo, 'rev-parse', 'origin/tea'))
+  })
+
+  it("opens the host's page for a new pull request", async () => {
+    const repo = await coffeeRepo()
+    // Never contacted: the app only opens a page, and the browser is replaced below.
+    await git(repo, 'remote', 'add', 'origin', 'https://someone:secret@github.com/example/coffee.git')
+    await git(repo, 'checkout', '-b', 'feature/tea-#1')
+    await git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    await git(repo, 'update-ref', 'refs/remotes/origin/feature/tea-#1', 'HEAD')
+    await git(repo, 'branch', '--set-upstream-to', 'origin/feature/tea-#1')
+    const { app, page, menu } = await launchApp({ repos: [repo] })
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = []
+      Object.assign(globalThis, { opened })
+      shell.openExternal = async (url) => void opened.push(url)
+    })
+    const opened = (): Promise<string[]> => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)
+    const url = 'https://github.com/example/coffee/pull/new/feature/tea-%231'
+
+    await menu(MenuChannels.createRequest)
+    await expect.poll(opened).toEqual([url])
+    await page.locator('[data-branch="feature/tea-#1"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Create pull request…' }).click()
+    await expect.poll(opened).toEqual([url, url])
+  })
+
   it('shows why a checkout failed, until it is dismissed', async () => {
     const repo = await coffeeRepo()
     await git(repo, 'branch', 'old', 'HEAD~1')

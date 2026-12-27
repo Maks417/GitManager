@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Operate on branches and remotes: checkout (local and remote-tracking), create/delete, fetch/pull/push, merge, and rebase (including continue/abort while rebasing).
+Operate on branches and remotes: checkout (local and remote-tracking), create/rename/delete, fetch/pull/push, opening the host's page for a new pull request, merge, and rebase (including continue/abort while rebasing).
 
 ## User flow
 
@@ -11,9 +11,11 @@ Operate on branches and remotes: checkout (local and remote-tracking), create/de
    Without a filter, branches are grouped into folders at each `/`, and remote branches under one folder per remote ([`branch-tree.ts`](../../src/renderer/src/logic/branch-tree.ts)). Folders start closed, except those holding the current branch or its upstream and the remote folders. Opening or closing one is remembered per repository (localStorage `git-manager:branch-folders:<path>`). On a folder row, → opens it, ← closes it, and Enter or a click toggles it.
    A branch that another worktree has checked out shows a worktree mark. Checking it out offers to open that worktree instead, and it cannot be deleted from here ([Worktrees](worktrees.md#branches-in-other-worktrees)).
 2. Create branch modal; checkout by double-clicking anywhere in a branch row except its action buttons (or pressing Enter on it); checkout a remote branch via `git:checkout-remote-branch`; delete after confirming, with a second dialog to force delete when Git refuses. Action hints stay within the branch row for both mouse hover and keyboard focus.
+   **Rename…** in a local branch's menu, or F2 on its row, renames it. The branch on the remote keeps its name and stays the upstream; the dialog says so.
 3. Sync menu: Fetch, Pull, Push. It opens with its first item focused; ↑ / ↓ go round the items, and Escape closes it and returns focus to Sync.
    A branch without an upstream opens **Publish branch** for destination review. A tracked branch also offers **Push to**. URLs are managed through **Repository → Manage Remotes**; upstreams through the branch’s **⋯ → Tracking** ([Remotes & publishing](remotes-and-publishing.md)).
-4. Merge / Rebase open a branch picker; conflicts open the merge editor.
+   After a push, the success line offers **Create pull request** (**Create merge request** on GitLab), which opens the host's page for it in the browser. The same action is in the branch's menu, and for the current branch in the Repository menu.
+4. Merge / Rebase open a branch picker, and are in the menu of every local and remote branch; conflicts open the merge editor.
 5. While rebasing, Continue / Skip commit / Abort are available from the merge editor and the Changes pane. While merging (`MERGE_HEAD` exists), Abort merge is available in both, and committing from Changes concludes the merge. A cherry-pick or revert that stopped is continued, skipped or aborted in the same places ([Commit actions](commit-actions.md)).
 
 ## Key modules & files
@@ -22,6 +24,8 @@ Operate on branches and remotes: checkout (local and remote-tracking), create/de
 |---|---|
 | Shell / actions | [`src/renderer/src/App.tsx`](../../src/renderer/src/App.tsx), [`RepoSidebar.tsx`](../../src/renderer/src/shell/RepoSidebar.tsx) |
 | Create branch | [`src/renderer/src/features/branches/CreateBranchModal.tsx`](../../src/renderer/src/features/branches/CreateBranchModal.tsx) |
+| Rename branch | [`RenameBranchModal.tsx`](../../src/renderer/src/features/branches/RenameBranchModal.tsx), name clashes in [`branch-names.ts`](../../src/git-worker/ops/branch-names.ts) |
+| Pull request page | [`src/renderer/src/logic/request-page.ts`](../../src/renderer/src/logic/request-page.ts) |
 | Branch pick (merge/rebase) | [`src/renderer/src/features/branches/BranchPickModal.tsx`](../../src/renderer/src/features/branches/BranchPickModal.tsx) |
 | Branch / sync ops | [`src/git-worker/ops/branches.ts`](../../src/git-worker/ops/branches.ts) |
 | Git IPC | [`src/main/ipc/git-handlers.ts`](../../src/main/ipc/git-handlers.ts) |
@@ -37,10 +41,14 @@ Operate on branches and remotes: checkout (local and remote-tracking), create/de
 ## Edge cases & rules
 
 - Deleting a branch asks first. When Git refuses because the branch is not fully merged, a second dialog shows Git's reason and offers to force delete. Merging, rebasing and aborting a merge or rebase also ask first.
+- Rename works for any local branch, also one another worktree has checked out: that worktree's HEAD follows. A branch that is being rebased is refused. Where Git ignores case (`core.ignorecase`, as on Windows and macOS), changing only the case of a name works, but a name that differs only in case from another branch, or from another branch's folder, is refused: Git would mix them up. Exact `branch:` words of the history search follow the new name, and the branch's folder opens.
+- After a rename, a plain Push stops with Git's default settings, because the names here and on the remote differ. The error says to use **Push to**.
+- Merge and rebase in the branch menus follow one rule with the commit menu (`canMoveTo` in [`commit-actions.ts`](../../src/renderer/src/logic/commit-actions.ts)): not while another operation is unfinished, and not for the commit the current branch is on. With a remote branch nothing is fetched first, and the confirmation says so.
+- The pull request page is offered for github.com, gitlab.com, bitbucket.org and the exact host of a connected self-managed GitLab account; an unknown host gets nothing. No account is needed for the public hosts and nothing is asked from the host. The address is built from a fixed host and the repository's path, so credentials in a remote URL never reach the browser. It is not offered for the remote's default branch (when `origin/HEAD` tells), for a branch missing on the remote, or when the remote has no other known branch.
 - Merge/rebase return `{ conflicts: string[] }`; non-empty list opens merge UI.
 - Push/pull/fetch require configured remotes and credentials outside the app (SSH agent / credential helper).
 - While a fetch, pull or push runs, the toolbar shows Git's current step and percentage with a Cancel button. Cancelling stops Git together with the helpers it started (`git-remote-https`, ssh, the credential manager), so the connection closes; a cancel is not reported as an error.
-- A finished fetch, pull or push says so for a few seconds in the bottom right corner: "Pushed main to origin", "main is already up to date", "Fetched, nothing new".
+- A finished fetch, pull or push says so for a few seconds in the bottom right corner: "Pushed main to origin", "main is already up to date", "Fetched, nothing new". With **Create pull request** it stays until it is used, dismissed or followed by another action.
 - Common failures are explained in a sentence with what to do next: sign-in or SSH key refused, unknown host key, server not reachable, repository not found, rejected push, uncommitted changes in the way, a leftover lock file, no upstream. **Details** shows Git's own text, and the copy button always copies that. The error stays until it is closed or the same action succeeds.
 - One fetch, pull or push runs at a time. Starting another meanwhile (from the menu, say) names the one still running instead.
 - A fetch, pull or push that produces no output for 5 minutes (a stalled network, or a sign-in or passphrase prompt nobody can answer) is stopped with a message saying so.

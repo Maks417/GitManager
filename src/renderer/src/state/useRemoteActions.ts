@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BranchInfo, RemoteOpKind, RemoteOpResult } from '@shared/ipc'
+import type { BranchInfo, ProviderAccount, RemoteBranchInfo, RemoteOpKind, RemoteOpResult } from '@shared/ipc'
 import { useLatestRef } from '../hooks/useLatestRef'
 import { chooseMergeOrRebase, choosePullOrForcePush } from '../lib/copy'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
 import { errorSource } from '../logic/error-queue'
-import { remoteDoneText } from '../logic/remote-done'
+import { pushedTo, remoteDoneText } from '../logic/remote-done'
+import { requestPageFor } from '../logic/request-page'
 import type { Choose } from './ConfirmProvider'
 import type { DialogActions } from './DialogsProvider'
 import type { GitActionDeps, GitActions, RemoteOpOptions, RemoteOpState } from './git-action-types'
@@ -14,6 +15,9 @@ type RemoteDeps = Omit<GitActionDeps, 'openDialog'> &
   Pick<DialogActions, 'openBranchDialog'> &
   Pick<GitActions, 'runMergeOrRebase'> & {
     currentBranch: BranchInfo | null
+    remoteBranches: readonly RemoteBranchInfo[]
+    accounts: readonly ProviderAccount[]
+    openLink: (url: string) => void
     choose: Choose
   }
 
@@ -33,6 +37,9 @@ function remoteOpRunningMessage(op: RemoteOpState): string {
 /** Everything that talks to a remote, with its progress in the toolbar. */
 export function useRemoteActions({
   currentBranch,
+  remoteBranches,
+  accounts,
+  openLink,
   setBusy,
   setError,
   notify,
@@ -43,6 +50,8 @@ export function useRemoteActions({
   runMergeOrRebase
 }: RemoteDeps): RemoteActions {
   const currentBranchRef = useLatestRef(currentBranch)
+  const remoteBranchesRef = useLatestRef(remoteBranches)
+  const accountsRef = useLatestRef(accounts)
   const [remoteOp, setRemoteOp] = useState<RemoteOpState | null>(null)
   // Set the moment an operation starts, before any render, so a second one cannot start alongside it.
   const remoteOpRef = useRef<RemoteOpState | null>(null)
@@ -71,6 +80,8 @@ export function useRemoteActions({
       if (!repo) throw new Error('No repository is open.')
       const running = remoteOpRef.current
       if (running) throw new Error(remoteOpRunningMessage(running))
+      // Those of this repository: another one may be open by the time the push is done.
+      const remoteBranches = remoteBranchesRef.current
       const opId = crypto.randomUUID()
       publishRemoteOp({ opId, kind, repoName: repo.name, phase: null, percent: null, cancellable: true, cancelling: false })
       try {
@@ -83,21 +94,25 @@ export function useRemoteActions({
         }
         if (result.outcome === 'done') {
           const { remote, targetBranch } = options
-          const text = remoteDoneText({
-            kind,
-            result,
+          const push = {
             remotes: repo.remotes.map((item) => item.name),
             branch,
             destination: remote && targetBranch ? { remote, branch: targetBranch } : undefined
-          })
-          notify(sameRepoPath(getActiveRepo()?.path, repo.path) ? text : `${repo.name}: ${text}`)
+          }
+          const text = remoteDoneText({ kind, result, ...push })
+          const target = kind === 'push' && !result.upToDate ? pushedTo(push) : null
+          const page = target && requestPageFor(target, { remotes: repo.remotes, remoteBranches, accounts: accountsRef.current })
+          notify(
+            sameRepoPath(getActiveRepo()?.path, repo.path) ? text : `${repo.name}: ${text}`,
+            page ? { label: `Create ${page.noun}`, run: () => openLink(page.url) } : undefined
+          )
         }
         return result
       } finally {
         if (remoteOpRef.current?.opId === opId) publishRemoteOp(null)
       }
     },
-    [getActiveRepo, publishRemoteOp, currentBranchRef, setError, notify]
+    [getActiveRepo, publishRemoteOp, currentBranchRef, remoteBranchesRef, accountsRef, openLink, setError, notify]
   )
 
   const cancelRemote = useCallback((): void => {

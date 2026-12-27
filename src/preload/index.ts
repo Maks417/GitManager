@@ -82,6 +82,8 @@ const api = {
       ipcRenderer.invoke(IpcChannels.git.checkoutRemoteBranch, repoPath, remoteRef),
     createBranch: (repoPath: string, name: string, checkout?: boolean, startPoint?: string) =>
       ipcRenderer.invoke(IpcChannels.git.createBranch, repoPath, name, checkout, startPoint),
+    renameBranch: (repoPath: string, name: string, newName: string) =>
+      ipcRenderer.invoke(IpcChannels.git.renameBranch, repoPath, name, newName),
     deleteBranch: (repoPath: string, name: string, force?: boolean) =>
       ipcRenderer.invoke(IpcChannels.git.deleteBranch, repoPath, name, force),
     worktreeList: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.worktreeList, repoPath),

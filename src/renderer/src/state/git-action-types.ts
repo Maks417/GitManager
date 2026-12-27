@@ -54,6 +54,8 @@ export interface GitActions {
   runRemote: (kind: RemoteOpKind, options?: RemoteOpOptions) => Promise<RemoteOpResult>
   /** At HEAD, or at `startPoint` (a commit picked in History). */
   createBranch: (name: string, checkout: boolean, startPoint?: string) => Promise<void>
+  /** Here only; what the branch tracks on a remote keeps its name. */
+  renameBranch: (name: string, newName: string) => Promise<void>
   createTag: (name: string, sha: string, message?: string) => Promise<void>
   resetTo: (sha: string, mode: ResetMode) => Promise<void>
   /** Delete a tag here; errors go to the banner. */

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { Commit, GraphNode, Repository } from '@shared/ipc'
+import { renameBranchToken } from '@shared/branch-search'
 import { useHistory } from '../hooks/useHistory'
 import { useLatestRef } from '../hooks/useLatestRef'
 import { branchNotOnCurrentBranch, branchTipTooDeep, COMMIT_TOO_DEEP } from '../lib/copy'
@@ -54,6 +55,8 @@ export interface HistoryActions {
   revealCommit: (sha: string, branch?: string) => Promise<void>
   /** Open an immutable commit even when no branch reaches it, using a SHA search. */
   inspectCommit: (sha: string) => Promise<void>
+  /** Follow a renamed branch in the search box and in the search the next refresh runs. */
+  renameBranchInSearch: (name: string, newName: string) => void
   /** The list calls this once it has scrolled to a reveal request. */
   finishReveal: (seq: number) => void
   searchInputRef: React.RefObject<HTMLInputElement | null>
@@ -90,6 +93,7 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
     branchFilter,
     notice,
     setNotice,
+    renameInSearch,
     hasCommit,
     loadHistory,
     loadMoreHistory,
@@ -200,6 +204,14 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
     [getActiveRepo, loadHistory, showCommit, setViewMode]
   )
 
+  const renameBranchInSearch = useCallback(
+    (name: string, newName: string): void => {
+      renameInSearch(name, newName)
+      setSearch((text) => renameBranchToken(text, name, newName))
+    },
+    [renameInSearch]
+  )
+
   const finishReveal = useCallback((seq: number): void => {
     setRevealRequest((current) => (current?.seq === seq ? null : current))
   }, [])
@@ -244,10 +256,11 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
       showBranchHistory,
       revealCommit,
       inspectCommit,
+      renameBranchInSearch,
       finishReveal,
       searchInputRef
     }),
-    [loadHistory, loadMoreHistory, refreshHistoryTip, submitSearch, clearSearch, showBranchHistory, revealCommit, inspectCommit, finishReveal]
+    [loadHistory, loadMoreHistory, refreshHistoryTip, submitSearch, clearSearch, showBranchHistory, revealCommit, inspectCommit, renameBranchInSearch, finishReveal]
   )
 
   return (

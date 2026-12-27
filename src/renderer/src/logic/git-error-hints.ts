@@ -92,6 +92,10 @@ function hintFor(raw: string): string | null {
     return 'This branch is not linked to a branch on a remote yet. Publish it first with Sync → Publish branch.'
   }
 
+  if (has(raw, /^fatal: The upstream branch of your current branch does not match$/m)) {
+    return 'This branch and the branch it tracks on the remote have different names, so Git does not know which name to push to. Choose the destination with Sync → Push to.'
+  }
+
   const lock = /Unable to create '(.+\.lock)': File exists/.exec(raw)?.[1]
   if (lock) {
     return `Another Git process is working in this repository. Wait for it to finish, then try again. If no Git is running, an earlier one was cut off: delete ${lock}.`

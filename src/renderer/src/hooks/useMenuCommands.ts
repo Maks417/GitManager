@@ -5,6 +5,7 @@ import { openModals } from '../logic/modal-stack'
 import { focusChangesFilter } from '../features/changes/ChangesFilterBox'
 import { focusBranchFilter } from '../shell/BranchFilterBox'
 import { useExternalTools } from './useExternalTools'
+import { useRequestPage } from './useRequestPage'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
 import { useHistoryActions } from '../state/HistoryProvider'
@@ -15,9 +16,10 @@ import { useWorkingTreeActions } from '../state/WorkingTreeProvider'
 /** Runs the commands the application menu (File, View, Repository, Help) sends from the main process. */
 export function useMenuCommands(): void {
   const { openDialog, openWorktreeDialog } = useDialogActions()
-  const { activeRepo } = useSession()
+  const { activeRepo, currentBranch } = useSession()
+  const requestPage = useRequestPage(currentBranch)
   const { addRepo, openClone, openNewRepo, runSync } = useGitActions()
-  const { openInEditor, openInTerminal } = useExternalTools()
+  const { openInEditor, openInTerminal, openLink } = useExternalTools()
   const { searchInputRef } = useHistoryActions()
   const { goHistory, selectWorkingCopy } = useWorkingTreeActions()
   const { toggleDiffView, toggleDock, toggleSidebar, sidebarCollapsed, setSyntaxHighlighting, syntaxHighlighting } =
@@ -25,7 +27,11 @@ export function useMenuCommands(): void {
 
   // The menu is subscribed once; each command runs with the state of the latest render.
   const runCommand = useEffectEvent((channel: MenuChannel): void => {
-    if (!canRunMenuCommand(channel, { hasRepo: Boolean(activeRepo), modalOpen: !openModals.isEmpty() })) return
+    if (!canRunMenuCommand(channel, {
+      hasRepo: Boolean(activeRepo),
+      modalOpen: !openModals.isEmpty(),
+      requestNoun: requestPage?.noun
+    })) return
     const commands: Record<MenuChannel, () => void> = {
       [MenuChannels.newRepo]: openNewRepo,
       [MenuChannels.addRepo]: () => void addRepo(),
@@ -52,6 +58,9 @@ export function useMenuCommands(): void {
       [MenuChannels.fetch]: () => void runSync('fetch'),
       [MenuChannels.pull]: () => void runSync('pull'),
       [MenuChannels.push]: () => void runSync('push'),
+      [MenuChannels.createRequest]: () => {
+        if (requestPage) openLink(requestPage.url)
+      },
       [MenuChannels.updates]: () => openDialog('updates'),
       [MenuChannels.shortcuts]: () => openDialog('shortcuts'),
       [MenuChannels.about]: () => openDialog('about'),

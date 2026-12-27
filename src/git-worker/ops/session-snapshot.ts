@@ -4,6 +4,7 @@ import { basename, join, normalize } from 'path'
 import type { RepoRefreshRequest, RepoSessionSnapshot, Repository, SequencerOp } from '@shared/ipc'
 import { readRefs } from './branches'
 import { getGitIdentity } from './identity'
+import { parseRemotes } from './remotes'
 import { getStatus } from './status'
 import { currentBranchName, getGitDirs, resolveHeadSha, runGit } from './shared'
 import { linkedWorktreeMain } from './worktrees'
@@ -36,18 +37,12 @@ async function slimRepository(repoPath: string, branch: string | null, base?: Re
       ? Promise.resolve(base.worktreeOf)
       : linkedWorktreeMain(path).catch(() => null)
   ])
-  const map = new Map<string, string>()
-  for (const line of remotesOut.stdout.split('\n')) {
-    const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)/)
-    if (m) map.set(m[1]!, m[2]!)
-  }
-  const remotes = [...map.entries()].map(([name, url]) => ({ name, url }))
   return {
     id: base?.id ?? path,
     name: base?.name ?? basename(path),
     path,
     currentBranch: branch,
-    remotes,
+    remotes: parseRemotes(remotesOut.stdout),
     worktreeOf
   }
 }

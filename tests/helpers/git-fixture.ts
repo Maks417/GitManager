@@ -10,8 +10,14 @@ export function trackTempDirs(): (prefix: string) => string {
   afterEach(() => {
     while (dirs.length) {
       const d = dirs.pop()
-      // On Windows a Git process that has just ended can still hold the folder for a moment (EBUSY).
-      if (d) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      if (!d) continue
+      // On Windows a Git process that has just ended can still hold the folder for a while (EBUSY). A folder
+      // left in the temp directory is no reason to fail the test that made it.
+      try {
+        rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      } catch {
+        // Left for the system's cleanup.
+      }
     }
   })
   return (prefix) => {

@@ -18,7 +18,11 @@ export function createMenuStateReporter(send: (state: MenuState) => void, delayM
     update: (state) => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (sent && sent.hasRepo === state.hasRepo && sent.modalOpen === state.modalOpen) return
+        const same =
+          sent?.hasRepo === state.hasRepo &&
+          sent.modalOpen === state.modalOpen &&
+          (sent.requestNoun ?? null) === (state.requestNoun ?? null)
+        if (same) return
         sent = state
         send(state)
       }, delayMs)

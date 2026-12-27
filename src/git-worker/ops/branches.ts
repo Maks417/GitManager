@@ -6,6 +6,7 @@ import { GitCancelledError, type GitRunResult } from '../git-runner'
 import { throttleProgress } from '../progress'
 import { whileWriting } from '../write-tracker'
 import { listConflictFiles } from './merge'
+import { branchNameConflict } from './branch-names'
 import { assertRevision } from './guards'
 import { currentBranchName, gitOk, resolveHeadSha, runGit } from './shared'
 import { assertRemoteName } from './remotes'
@@ -62,7 +63,7 @@ async function countAheadBehind(repoPath: string, refs: string[]): Promise<Map<s
 let worktreePathAtom = true
 
 async function listRefs(repoPath: string): Promise<string> {
-  const fields = '%(objectname)%00%(refname)%00%(HEAD)%00%(upstream)'
+  const fields = '%(objectname)%00%(refname)%00%(HEAD)%00%(upstream)%00%(symref)'
   if (worktreePathAtom) {
     try {
       return await gitOk(repoPath, ['for-each-ref', `--format=${fields}%00%(worktreepath)`])
@@ -81,12 +82,15 @@ async function listRefs(repoPath: string): Promise<string> {
 export async function readRefs(repoPath: string): Promise<RefsSnapshot> {
   const out = await listRefs(repoPath)
   const shaOf = new Map<string, string>()
+  const defaults = new Set<string>()
   const rows: { sha: string; ref: string; head: boolean; upstream: string; worktree: string }[] = []
   for (const line of out.split('\n')) {
-    const [sha = '', ref = '', head = '', upstream = '', worktree = ''] = line.split('\0')
+    const [sha = '', ref = '', head = '', upstream = '', symref = '', worktree = ''] = line.split('\0')
     // Recovery backups are listed only in their dialog; saving one must not look like a change to history.
     if (!ref || ref.startsWith('refs/git-manager/')) continue
     shaOf.set(ref, sha)
+    // `origin/HEAD` names the remote's default branch.
+    if (symref && ref.startsWith('refs/remotes/') && ref.endsWith('/HEAD')) defaults.add(symref)
     rows.push({ sha, ref, head: head === '*', upstream, worktree })
   }
 
@@ -138,7 +142,13 @@ export async function readRefs(repoPath: string): Promise<RefsSnapshot> {
     const name = row.ref.slice('refs/remotes/'.length)
     const slash = name.indexOf('/')
     if (slash <= 0) continue
-    remoteBranches.push({ name, remote: name.slice(0, slash), shortName: name.slice(slash + 1), sha: row.sha })
+    remoteBranches.push({
+      name,
+      remote: name.slice(0, slash),
+      shortName: name.slice(slash + 1),
+      sha: row.sha,
+      ...(defaults.has(row.ref) ? { isDefault: true } : {})
+    })
   }
 
   const fingerprint = createHash('sha1')
@@ -395,6 +405,38 @@ export async function createBranch(
   const at = startPoint ? [assertRevision(startPoint, 'start point')] : []
   if (doCheckout) await gitOk(repoPath, ['checkout', '-b', name, ...at])
   else await gitOk(repoPath, ['branch', name, ...at])
+}
+
+/**
+ * Rename a local branch, checked out here, in another worktree or nowhere: Git moves its reflog, its tracking
+ * configuration and the HEAD of whichever worktree has it. Nothing changes on a remote.
+ */
+export async function renameBranch(repoPath: string, name: string, newName: string): Promise<void> {
+  assertRevision(name, 'branch name')
+  // Checked as a full ref name: Git would expand `@` and `@{-1}` to other branches.
+  const valid =
+    !/^-|\0/.test(newName) &&
+    newName !== '@' &&
+    newName !== 'HEAD' &&
+    (await runGit({ cwd: repoPath, args: ['check-ref-format', `refs/heads/${newName}`] })).code === 0
+  if (!valid) throw new Error(`"${newName}" is not a valid branch name.`)
+  const names = (await getBranches(repoPath)).map((branch) => branch.name)
+  if (!names.includes(name)) throw new Error(`There is no branch "${name}" any more.`)
+  if (newName === name) return
+  const config = await runGit({ cwd: repoPath, args: ['config', '--type=bool', '--get', 'core.ignorecase'] })
+  const ignoreCase = config.stdout.trim() === 'true'
+  const conflict = branchNameConflict(newName, names.filter((other) => other !== name), ignoreCase)
+  if (conflict) throw new Error(conflict)
+  // Where case is ignored, Git finds the new name taken: by this very branch, so forcing overwrites nothing.
+  const onlyCase = ignoreCase && newName.toLowerCase() === name.toLowerCase()
+  const result = await runGit({ cwd: repoPath, args: ['branch', onlyCase ? '-M' : '-m', name, newName] })
+  if (result.code === 0) return
+  const rebasedAt = /is being rebased at (.+)/.exec(result.stderr)?.[1]?.trim()
+  if (rebasedAt) {
+    const where = samePath(rebasedAt, repoPath) ? '' : ` in the worktree at ${normalize(rebasedAt)}`
+    throw new Error(`"${name}" is being rebased${where}. Finish or abort the rebase, then rename the branch.`)
+  }
+  throw new Error(result.stderr.trim() || `git branch failed (${result.code})`)
 }
 
 /** Push one tag to the default push remote, or delete it there. */

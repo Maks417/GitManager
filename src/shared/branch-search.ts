@@ -21,6 +21,13 @@ export function splitBranchTokens(raw: string | undefined): { branchPatterns: st
   return { branchPatterns, rest: rest.trim() }
 }
 
+/** The search with every `branch:` word that is exactly this branch naming it anew; patterns stay as typed. */
+export function renameBranchToken(search: string, name: string, newName: string): string {
+  return search.replace(BRANCH_TOKEN_RE, (token, lead: string, pattern: string) =>
+    pattern.toLowerCase() === name.toLowerCase() ? `${lead}branch:${newName}` : token
+  )
+}
+
 /** The name without its remote: `main` for both `main` and `origin/main`. */
 export function branchLocalName(branch: BranchName): string {
   return branch.remote ? branch.name.slice(branch.remote.length + 1) : branch.name

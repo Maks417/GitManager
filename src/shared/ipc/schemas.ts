@@ -11,7 +11,9 @@ export const RepositorySchema = z.object({
   remotes: z.array(
     z.object({
       name: z.string(),
-      url: z.string()
+      url: z.string(),
+      /** Where pushes go, when that is another address. */
+      pushUrl: z.string().optional()
     })
   ),
   /**
@@ -432,7 +434,9 @@ export const RemoteBranchInfoSchema = z.object({
   remote: z.string(),
   shortName: z.string(),
   /** Tip commit. */
-  sha: z.string()
+  sha: z.string(),
+  /** Set on the remote's default branch, when Git knows it (`origin/HEAD`). */
+  isDefault: z.literal(true).optional()
 })
 export type RemoteBranchInfo = z.infer<typeof RemoteBranchInfoSchema>
 
@@ -538,7 +542,9 @@ export type RendererErrorReport = z.infer<typeof RendererErrorReportSchema>
 /** What is open in the window, as far as it decides which menu commands can run. */
 export const MenuStateSchema = z.object({
   hasRepo: z.boolean(),
-  modalOpen: z.boolean()
+  modalOpen: z.boolean(),
+  /** What the host of the current branch's upstream calls a pull request; nothing when it has no page for one. */
+  requestNoun: z.enum(['pull request', 'merge request']).nullish()
 })
 export type MenuState = z.infer<typeof MenuStateSchema>
 

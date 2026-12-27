@@ -28,6 +28,16 @@ describe('createMenuStateReporter', () => {
     expect(send.mock.calls).toEqual([[DIALOG]])
   })
 
+  it('sends a change of what the host calls a pull request', () => {
+    const send = vi.fn()
+    const reporter = createMenuStateReporter(send, 50)
+    for (const requestNoun of [undefined, null, 'pull request', 'merge request', 'merge request'] as const) {
+      reporter.update({ ...REPO, requestNoun })
+      vi.advanceTimersByTime(50)
+    }
+    expect(send.mock.calls.map(([state]) => state.requestNoun)).toEqual([undefined, 'pull request', 'merge request'])
+  })
+
   it('sends nothing when one dialog gives way to another', () => {
     const send = vi.fn()
     const reporter = createMenuStateReporter(send, 50)

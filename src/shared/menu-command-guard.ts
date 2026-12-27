@@ -6,6 +6,8 @@ interface MenuCommandRule {
   needsRepo: boolean
   /** Safe while a dialog is open. */
   behindModal: boolean
+  /** Opens the host's page for a new pull request, which only some branches have. */
+  needsRequestPage?: true
 }
 
 /**
@@ -40,6 +42,7 @@ const RULES: Record<MenuChannel, MenuCommandRule> = {
   [MenuChannels.fetch]: { needsRepo: true, behindModal: false },
   [MenuChannels.pull]: { needsRepo: true, behindModal: false },
   [MenuChannels.push]: { needsRepo: true, behindModal: false },
+  [MenuChannels.createRequest]: { needsRepo: true, behindModal: false, needsRequestPage: true },
   [MenuChannels.updates]: { needsRepo: false, behindModal: false },
   [MenuChannels.shortcuts]: { needsRepo: false, behindModal: false },
   [MenuChannels.about]: { needsRepo: false, behindModal: false },
@@ -54,7 +57,7 @@ const RULES: Record<MenuChannel, MenuCommandRule> = {
   [MenuChannels.newWorktree]: { needsRepo: true, behindModal: false }
 }
 
-export function canRunMenuCommand(channel: MenuChannel, { hasRepo, modalOpen }: MenuState): boolean {
+export function canRunMenuCommand(channel: MenuChannel, { hasRepo, modalOpen, requestNoun }: MenuState): boolean {
   const rule = RULES[channel]
-  return (hasRepo || !rule.needsRepo) && (!modalOpen || rule.behindModal)
+  return (hasRepo || !rule.needsRepo) && (!modalOpen || rule.behindModal) && (Boolean(requestNoun) || !rule.needsRequestPage)
 }

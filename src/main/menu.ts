@@ -18,11 +18,18 @@ function command(channel: MenuChannel): Pick<Electron.MenuItemConstructorOptions
 
 const NOTHING_OPEN: MenuState = { hasRepo: false, modalOpen: false }
 
+/** The word of the host shown last. A menu item's label cannot change, so another word needs a new menu. */
+let requestNoun: NonNullable<MenuState['requestNoun']> = 'pull request'
+
 /**
  * Disables the items the window would ignore in this state. The window still checks each command itself. The
  * macOS app menu's About has no id, so it stays as it is.
  */
 export function setMenuState(state: MenuState): void {
+  if (state.requestNoun && state.requestNoun !== requestNoun) {
+    requestNoun = state.requestNoun
+    buildAppMenu()
+  }
   const menu = Menu.getApplicationMenu()
   if (!menu) return
   for (const channel of Object.values(MenuChannels)) {
@@ -174,6 +181,10 @@ export function buildAppMenu(): void {
           // and a push publishes commits.
           label: 'Push',
           ...command(MenuChannels.push)
+        },
+        {
+          label: requestNoun === 'merge request' ? 'Create Merge Request…' : 'Create Pull Request…',
+          ...command(MenuChannels.createRequest)
         },
         { type: 'separator' },
         {

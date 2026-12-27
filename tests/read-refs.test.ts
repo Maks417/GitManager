@@ -37,4 +37,15 @@ describe('readRefs', () => {
     expect(gone.branches.find((b) => b.name === 'feature')).toMatchObject({ upstream: 'base', ahead: 0, behind: 0 })
     expect(gone.remoteBranches).toEqual([])
   }, 30000)
+
+  it("marks a remote's default branch when Git knows it", async () => {
+    const dir = await initRepo(tempDir('gm-refs-'))
+    await git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    await git(dir, 'update-ref', 'refs/remotes/origin/topic', 'HEAD')
+    const defaults = async (): Promise<string[]> =>
+      (await readRefs(dir)).remoteBranches.filter((b) => b.isDefault).map((b) => b.name)
+    expect(await defaults()).toEqual([])
+    await git(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+    expect(await defaults()).toEqual(['origin/main'])
+  }, 30000)
 })

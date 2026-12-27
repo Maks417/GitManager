@@ -45,6 +45,7 @@ export {
   checkoutRef,
   checkoutRemoteBranch,
   createBranch,
+  renameBranch,
   mergeRef,
   rebaseOnto,
   rebaseContinue,

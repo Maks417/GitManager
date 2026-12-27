@@ -87,6 +87,7 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   checkoutRef: MUTATE,
   checkoutRemoteBranch: MUTATE,
   createBranch: MUTATE,
+  renameBranch: MUTATE,
   mergeRef: MUTATE,
   rebaseOnto: MUTATE,
   rebaseContinue: MUTATE,

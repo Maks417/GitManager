@@ -1,9 +1,11 @@
 import { createContext, useMemo } from 'react'
 import type React from 'react'
+import { useExternalTools } from '../hooks/useExternalTools'
 import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
 import { useChoose, useConfirm } from './ConfirmProvider'
 import { useRequiredContext } from './context'
 import { useDialogActions } from './DialogsProvider'
+import { useHistoryActions } from './HistoryProvider'
 import type { GitActions, RemoteOpState } from './git-action-types'
 import { useSession, useSessionActions } from './RepoSessionProvider'
 import { useSelectionActions } from './SelectionProvider'
@@ -23,9 +25,9 @@ const RemoteOpContext = createContext<{ remoteOp: RemoteOpState | null } | null>
  * repository that is active when it starts and refreshes whichever repository is active when it ends.
  */
 export function GitActionsProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { busy } = useAppStatus()
+  const { busy, accounts } = useAppStatus()
   const { setBusy, setError, notify } = useAppStatusActions()
-  const { gitMissing, currentBranch, repos } = useSession()
+  const { gitMissing, currentBranch, branches, remoteBranches, repos } = useSession()
   const {
     setActiveRepo,
     getActiveRepo,
@@ -38,6 +40,8 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
   const { openDialog, closeDialog, openBranchDialog } = useDialogActions()
   const confirm = useConfirm()
   const choose = useChoose()
+  const { renameBranchInSearch } = useHistoryActions()
+  const { openLink } = useExternalTools()
 
   const {
     requireGit,
@@ -74,6 +78,9 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
   const { remoteOp, runRemote, cancelRemote, pushCurrentBranch, resolveRemoteOutcome, runSync, pushTag } =
     useRemoteActions({
       currentBranch,
+      remoteBranches,
+      accounts,
+      openLink,
       setBusy,
       setError,
       notify,
@@ -83,8 +90,19 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       choose,
       runMergeOrRebase
     })
-  const { checkoutBranch, checkoutRemote, addWorktree, deleteBranch, createBranch, createTag, resetTo, deleteTag } =
-    useBranchActions({ busy, setBusy, setError, getActiveRepo, afterGitMutation, confirm, openWorktree })
+  const { checkoutBranch, checkoutRemote, addWorktree, deleteBranch, createBranch, renameBranch, createTag, resetTo, deleteTag } =
+    useBranchActions({
+      busy,
+      branches,
+      setBusy,
+      setError,
+      getActiveRepo,
+      afterGitMutation,
+      refreshRepos,
+      renameBranchInSearch,
+      confirm,
+      openWorktree
+    })
 
   const actions = useMemo<GitActions>(
     () => ({
@@ -107,6 +125,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       cancelRemote,
       runRemote,
       createBranch,
+      renameBranch,
       createTag,
       resetTo,
       deleteTag,
@@ -137,6 +156,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       cancelRemote,
       runRemote,
       createBranch,
+      renameBranch,
       createTag,
       resetTo,
       deleteTag,

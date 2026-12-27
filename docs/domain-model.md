@@ -4,7 +4,7 @@
 
 | Entity | Description | Key fields |
 |---|---|---|
-| Repository | Local Git repo tracked by the app | `id`, `name`, `path`, `currentBranch`, `remotes[]`, `worktreeOf` (main work tree of a linked worktree, else null) |
+| Repository | Local Git repo tracked by the app | `id`, `name`, `path`, `currentBranch`, `remotes[]` (`name`, `url`, `pushUrl` when pushes go elsewhere), `worktreeOf` (main work tree of a linked worktree, else null) |
 | Commit | History entry from `git log` | `sha`, `shortSha`, `subject`, `body`, author, `authoredAt`, `parents[]`, `refs[]` |
 | CommitRef | Decorations on a commit | `name`, `type` (`local` \| `remote` \| `tag` \| `head`), optional `color` |
 | GraphNode | Layout of one commit in the topology graph | `sha`, `lane`, `lanes[]`, `passThrough[]`, `joins[]`, `hasIncoming`, `connections[]` |
@@ -17,7 +17,7 @@
 | DiffResult | Text for Monaco (or binary flag) | `path`, `oldText`, `newText`, `binary`, optional `image` (preview) and `hunks` (work-tree diffs that allow partial staging); the renderer picks the syntax language from `path` |
 | StatusEntry | Working-tree / index status line | `path`, index/worktree letters, `staged`, `unstaged`, `untracked`, `conflicted`, optional `oldPath` (rename source) |
 | BranchInfo | Local branch + upstream divergence | `name`, `current`, `upstream`, `ahead`, `behind`, `sha` (tip; null before the first commit), `worktreePath` (another worktree that has it checked out, else null) |
-| RemoteBranchInfo | Remote-tracking branch | `name`, `remote`, `shortName`, `sha` |
+| RemoteBranchInfo | Remote-tracking branch | `name`, `remote`, `shortName`, `sha`, `isDefault` (the remote's default branch, when known) |
 | RemoteConfig | Remote URLs in the configuration dialog | `name`, `fetchUrl`, `pushUrl` |
 | Comparison | File changes between resolved snapshots | `baseSha`, `targetSha`, `files`, `additions`, `deletions`, `binaryFiles` |
 | RecoveryEntry | Saved backup or recent HEAD reflog entry | `id`, `sha`, `kind` (`commit`, `worktree` or `stash`), `label`, `createdAt`, `saved` |

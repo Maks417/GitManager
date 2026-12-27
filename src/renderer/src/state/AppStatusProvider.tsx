@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type React from 'react'
 import type { ProviderAccount, UpdateStatus } from '@shared/ipc'
 import { diagnosticsNotCopied } from '../lib/copy'
@@ -30,8 +30,12 @@ export interface AppStatusActions {
   dismissAllErrors: () => void
   /** Another repository is opened: errors of the one left go, or say where they are from. */
   leaveRepository: (name: string) => void
-  /** Shows a short success line for a few seconds ("Pushed main to origin"). It takes no focus. */
-  notify: (text: string) => void
+  /**
+   * Shows a short success line for a few seconds ("Pushed main to origin"). It takes no focus. With an action it
+   * stays until that is used, the line is dismissed, or something else is started.
+   */
+  notify: (text: string, action?: SuccessAction) => void
+  dismissSuccess: () => void
   /** Copies to the clipboard and says so with `done`, or shows an error. */
   copyText: (text: string, done?: string) => void
   /** Shows or replaces a notice, or takes it back with null. One the user closed stays closed. */
@@ -46,7 +50,16 @@ const AppStatusContext = createContext<AppStatus | null>(null)
 export interface SuccessMessage {
   id: number
   text: string
+  action?: SuccessAction
 }
+
+/** What can be done next, as a button in the success line. */
+export interface SuccessAction {
+  label: string
+  run: () => void
+}
+
+const withoutAction = (success: SuccessMessage | null): SuccessMessage | null => (success?.action ? null : success)
 
 /** Kept apart from the status: only the success line itself reads it. */
 const SuccessContext = createContext<{ success: SuccessMessage | null } | null>(null)
@@ -59,6 +72,7 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
   const [busyCount, setBusyCount] = useState(0)
   const [errorQueue, dispatchError] = useReducer(errorQueueReducer, NO_ERRORS)
   const [success, setSuccess] = useState<SuccessMessage | null>(null)
+  const successIdRef = useRef(0)
   const [noticeState, setNoticeState] = useState(NO_NOTICES)
   const [accounts, setAccounts] = useState<ProviderAccount[]>([])
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
@@ -84,18 +98,26 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
         const now = Date.now()
         if (message !== null) dispatchError({ type: 'report', message, source, now })
         else if (source !== undefined) dispatchError({ type: 'resolved', source, now })
-        else dispatchError({ type: 'actionStarted', now })
+        else {
+          dispatchError({ type: 'actionStarted', now })
+          setSuccess(withoutAction)
+        }
       },
       dismissError: (id) => dispatchError({ type: 'dismiss', id, now: Date.now() }),
       dismissAllErrors: () => dispatchError({ type: 'dismissAll' }),
-      leaveRepository: (name) => dispatchError({ type: 'repositoryLeft', name, now: Date.now() })
+      leaveRepository: (name) => {
+        dispatchError({ type: 'repositoryLeft', name, now: Date.now() })
+        setSuccess(withoutAction)
+      }
     }),
     []
   )
 
-  const notify = useCallback((text: string): void => {
-    setSuccess((prev) => ({ id: (prev?.id ?? 0) + 1, text }))
+  const notify = useCallback((text: string, action?: SuccessAction): void => {
+    successIdRef.current += 1
+    setSuccess({ id: successIdRef.current, text, action })
   }, [])
+  const dismissSuccess = useCallback((): void => setSuccess(null), [])
 
   const { setError } = errorActions
   const copyText = useCallback(
@@ -132,8 +154,8 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
     [busy, errors, notices, accounts, updateStatus]
   )
   const actions = useMemo<AppStatusActions>(
-    () => ({ setBusy, notify, copyText, setAccounts, setUpdateStatus, ...errorActions, ...noticeActions }),
-    [setBusy, notify, copyText, errorActions, noticeActions]
+    () => ({ setBusy, notify, dismissSuccess, copyText, setAccounts, setUpdateStatus, ...errorActions, ...noticeActions }),
+    [setBusy, notify, dismissSuccess, copyText, errorActions, noticeActions]
   )
 
   const successValue = useMemo(() => ({ success }), [success])

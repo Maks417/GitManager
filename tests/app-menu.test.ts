@@ -99,6 +99,19 @@ describe.each(['win32', 'linux', 'darwin'] as const)('application menu on %s', (
     expect(enabled()).toEqual(expected(false, false))
   })
 
+  it('uses the word of the host for a pull request', () => {
+    buildOn(name)
+    const open = { hasRepo: true, modalOpen: false }
+    setMenuState({ ...open, requestNoun: 'merge request' })
+    expect(byId(MenuChannels.createRequest)).toMatchObject({ label: 'Create Merge Request…', enabled: true })
+    // The menu was built anew; the rest of it still follows the window.
+    expect(byId(MenuChannels.fetch)?.enabled).toBe(true)
+    setMenuState({ ...open, requestNoun: null })
+    expect(byId(MenuChannels.createRequest)).toMatchObject({ label: 'Create Merge Request…', enabled: false })
+    setMenuState({ ...open, requestNoun: 'pull request' })
+    expect(byId(MenuChannels.createRequest)).toMatchObject({ label: 'Create Pull Request…', enabled: true })
+  })
+
   it('leaves every other item alone', () => {
     buildOn(name)
     setMenuState({ hasRepo: false, modalOpen: true })

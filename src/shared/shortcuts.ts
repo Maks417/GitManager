@@ -52,6 +52,7 @@ export const SHORTCUTS = [
   { id: 'find-branch', group: 'Sidebar', description: 'Filter branches', keys: ['CmdOrCtrl+Shift+B'], menu: MenuChannels.findBranch },
   { id: 'sidebar-open', group: 'Sidebar', description: 'Open the repository, check out the branch, or open or close the folder', keys: ['Enter'] },
   { id: 'sidebar-folder', group: 'Sidebar', description: 'Open / close a branch folder', keys: ['Right', 'Left'] },
+  { id: 'rename-branch', group: 'Sidebar', description: 'Rename the branch', keys: ['F2'] },
   { id: 'branch-filter-clear', group: 'Sidebar', description: 'Clear the branch filter', keys: ['Esc'] },
 
   { id: 'commit-files', group: 'History', description: "Go from the commit list to the commit's files", keys: ['Enter'] },

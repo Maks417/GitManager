@@ -1,17 +1,23 @@
 import { useCallback } from 'react'
-import type { AddWorktreeRequest, ResetMode } from '@shared/ipc'
+import type { AddWorktreeRequest, BranchInfo, ResetMode } from '@shared/ipc'
 import { worktreeConflictPath } from '@shared/git-messages'
 import { useLatestRef } from '../hooks/useLatestRef'
 import { branchHeldByWorktree, confirmForceDeleteBranch, confirmOpenWorktree, gitActionRunning } from '../lib/copy'
 import { toErrorMessage } from '../lib/errors'
+import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
 import { errorSource } from '../logic/error-queue'
 import type { Confirm } from './ConfirmProvider'
 import type { GitActionDeps, GitActions } from './git-action-types'
+import type { HistoryActions } from './HistoryProvider'
+import type { SessionActions } from './RepoSessionProvider'
 
 type BranchDeps = Omit<GitActionDeps, 'notify' | 'openDialog'> &
-  Pick<GitActions, 'openWorktree'> & {
+  Pick<GitActions, 'openWorktree'> &
+  Pick<SessionActions, 'refreshRepos'> &
+  Pick<HistoryActions, 'renameBranchInSearch'> & {
     busy: boolean
+    branches: readonly BranchInfo[]
     confirm: Confirm
   }
 
@@ -22,6 +28,7 @@ type BranchActions = Pick<
   | 'addWorktree'
   | 'deleteBranch'
   | 'createBranch'
+  | 'renameBranch'
   | 'createTag'
   | 'resetTo'
   | 'deleteTag'
@@ -30,15 +37,19 @@ type BranchActions = Pick<
 /** Branches, tags and worktrees of the open repository, without a remote. */
 export function useBranchActions({
   busy,
+  branches,
   setBusy,
   setError,
   getActiveRepo,
   afterGitMutation,
+  refreshRepos,
+  renameBranchInSearch,
   confirm,
   openWorktree
 }: BranchDeps): BranchActions {
   // Guards read the latest value without re-creating every action whenever `busy` toggles.
   const busyRef = useLatestRef(busy)
+  const branchesRef = useLatestRef(branches)
 
   /** Checks out with `run`; a branch another worktree holds offers that worktree instead of an error. */
   const checkoutOrOfferWorktree = useCallback(
@@ -129,6 +140,20 @@ export function useBranchActions({
     [getActiveRepo, afterGitMutation]
   )
 
+  const renameBranch = useCallback(
+    async (name: string, newName: string): Promise<void> => {
+      const repo = getActiveRepo()
+      if (!repo) return
+      const inWorktree = branchesRef.current.some((branch) => branch.name === name && branch.worktreePath)
+      await window.gitManager.git.renameBranch(repo.path, name, newName)
+      if (sameRepoPath(getActiveRepo()?.path, repo.path)) renameBranchInSearch(name, newName)
+      await afterGitMutation({ history: 'full' })
+      // The repository list names the branch of every worktree on it.
+      if (inWorktree) await refreshRepos({ activateFirst: false })
+    },
+    [getActiveRepo, branchesRef, renameBranchInSearch, afterGitMutation, refreshRepos]
+  )
+
   const createTag = useCallback(
     async (name: string, sha: string, message?: string): Promise<void> => {
       const repo = getActiveRepo()
@@ -167,5 +192,5 @@ export function useBranchActions({
     [getActiveRepo, afterGitMutation, setBusy, setError]
   )
 
-  return { checkoutBranch, checkoutRemote, addWorktree, deleteBranch, createBranch, createTag, resetTo, deleteTag }
+  return { checkoutBranch, checkoutRemote, addWorktree, deleteBranch, createBranch, renameBranch, createTag, resetTo, deleteTag }
 }

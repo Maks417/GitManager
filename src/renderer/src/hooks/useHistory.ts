@@ -17,6 +17,7 @@ import {
   layoutCommitGraphWithCheckpoint,
   type LayoutCheckpoint
 } from '@history-core/layout'
+import { renameBranchToken } from '@shared/branch-search'
 import { mergeTipPage, reuseLoadedCommits, sameCommitList } from '@history-core/tip-merge'
 import { searchSkipsCommits } from '@shared/history-query'
 import { toErrorMessage } from '../lib/errors'
@@ -143,6 +144,8 @@ export function useHistory({
   /** Why the list is empty or narrower than asked, when that needs saying. */
   notice: string | null
   setNotice: (notice: string | null) => void
+  /** The next refresh follows a renamed branch in the `branch:` words of the search. */
+  renameInSearch: (name: string, newName: string) => void
   /** Whether the list shown for the active repository contains this commit. */
   hasCommit: (sha: string) => boolean
   loadHistory: (
@@ -199,6 +202,11 @@ export function useHistory({
     (): boolean => Boolean(appliedSearchRef.current.trim() || requestedSearchRef.current.trim()),
     []
   )
+
+  const renameInSearch = useCallback((name: string, newName: string): void => {
+    appliedSearchRef.current = renameBranchToken(appliedSearchRef.current, name, newName)
+    requestedSearchRef.current = renameBranchToken(requestedSearchRef.current, name, newName)
+  }, [])
 
   const setNotice = useCallback(
     (notice: string | null): void => {
@@ -473,6 +481,7 @@ export function useHistory({
     branchFilter: shown?.branchFilter ?? null,
     notice: shown?.notice ?? null,
     setNotice,
+    renameInSearch,
     hasCommit,
     loadHistory,
     loadMoreHistory,

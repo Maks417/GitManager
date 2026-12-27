@@ -1,4 +1,4 @@
-import type { RemoteConfig, SaveRemoteRequest, SetUpstreamRequest } from '@shared/ipc'
+import type { RemoteConfig, Repository, SaveRemoteRequest, SetUpstreamRequest } from '@shared/ipc'
 import { assertRevision } from './guards'
 import { gitOk, runGit } from './shared'
 
@@ -10,6 +10,25 @@ export function assertRemoteName(name: string): string {
 function assertRemoteUrl(url: string): string {
   if (!url.trim() || url.startsWith('-') || /[\0\r\n]/.test(url)) throw new Error('Enter a valid Git remote URL or local repository path.')
   return url
+}
+
+/**
+ * The remotes in the output of `git remote -v`. A push address is only there when it differs from the one to fetch
+ * from; of several, the first.
+ */
+export function parseRemotes(output: string): Repository['remotes'] {
+  const fetchUrls = new Map<string, string>()
+  const pushUrls = new Map<string, string>()
+  for (const line of output.split('\n')) {
+    const m = line.match(/^(\S+)\s+(\S+)\s+\((fetch|push)\)/)
+    if (!m) continue
+    if (m[3] === 'fetch') fetchUrls.set(m[1]!, m[2]!)
+    else if (!pushUrls.has(m[1]!)) pushUrls.set(m[1]!, m[2]!)
+  }
+  return [...fetchUrls].map(([name, url]) => {
+    const pushUrl = pushUrls.get(name)
+    return pushUrl && pushUrl !== url ? { name, url, pushUrl } : { name, url }
+  })
 }
 
 export async function getRemotes(repoPath: string): Promise<RemoteConfig[]> {

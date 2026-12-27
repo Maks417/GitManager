@@ -63,7 +63,7 @@
 |---|---|
 | **History-first graph** | Large commit topology with search, branch filter, and inline or side-by-side diffs |
 | **Working tree** | Stage whole files, hunks or lines; commit with a message draft saved per repository; stash with a message and look inside a stash |
-| **Branches & sync** | Create/switch branches, merge/rebase, fetch, pull and push; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
+| **Branches & sync** | Create/switch/rename branches, merge/rebase with local and remote branches, fetch, pull and push; open the page for a new pull request on GitHub, GitLab or Bitbucket; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
 | **Worktrees** | Check out branches in folders of their own: create, open, lock and remove worktrees, and see which branches other worktrees hold |
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
 | **Recovery** | Restore tracked-change backups and dropped stashes, and create branches from saved commits or recent HEAD history |
@@ -205,6 +205,7 @@ Most of the other keys act on the part of the window that has the focus (<kbd>Al
 | <kbd>F11</kbd> | General | Turn full screen on or off |
 | <kbd>Enter</kbd> | Sidebar | Open the repository, check out the branch, or open or close the folder |
 | <kbd>→</kbd> / <kbd>←</kbd> | Sidebar | Open / close a branch folder |
+| <kbd>F2</kbd> | Sidebar | Rename the branch |
 | <kbd>Esc</kbd> | Sidebar | Clear the branch filter |
 | <kbd>Enter</kbd> | History | Go from the commit list to the commit's files |
 | <kbd>Esc</kbd> | History | Go back from the commit's files to the commit list |

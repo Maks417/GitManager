@@ -6,6 +6,7 @@ import type { CloneResult, CreateRepoResult, Repository } from '@shared/ipc'
 import { GitCancelledError, isGitRepo, runGit, type GitRunResult } from '../git-runner'
 import { throttleProgress } from '../progress'
 import { NETWORK_IDLE_TIMEOUT_MS, type RemoteOpContext } from './branches'
+import { parseRemotes } from './remotes'
 import { currentBranchName, gitOk } from './shared'
 import { linkedWorktreeMain } from './worktrees'
 
@@ -27,17 +28,12 @@ export async function inspectRepository(requestedPath: string): Promise<Reposito
     runGit({ cwd: path, args: ['remote', '-v'] }),
     linkedWorktreeMain(path).catch(() => null)
   ])
-  const remotes = new Map<string, string>()
-  for (const line of remotesOut.stdout.split('\n')) {
-    const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)/)
-    if (m) remotes.set(m[1]!, m[2]!)
-  }
   return {
     id: path,
     name: basename(path),
     path,
     currentBranch: branch,
-    remotes: [...remotes.entries()].map(([name, url]) => ({ name, url })),
+    remotes: parseRemotes(remotesOut.stdout),
     worktreeOf
   }
 }

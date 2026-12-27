@@ -29,6 +29,7 @@ const EXPECTED: Record<keyof typeof MenuChannels, [boolean, boolean]> = {
   fetch: [false, false],
   pull: [false, false],
   push: [false, false],
+  createRequest: [false, false],
   viewHistory: [false, false],
   viewChanges: [false, false],
   findBranch: [false, false],
@@ -40,9 +41,17 @@ describe('canRunMenuCommand', () => {
 
   it.each(rows)('%s', (name, channel) => {
     const [withoutRepo, behindModal] = EXPECTED[name]
-    expect(canRunMenuCommand(channel, { hasRepo: true, modalOpen: false })).toBe(true)
-    expect(canRunMenuCommand(channel, { hasRepo: false, modalOpen: false })).toBe(withoutRepo)
-    expect(canRunMenuCommand(channel, { hasRepo: true, modalOpen: true })).toBe(behindModal)
-    expect(canRunMenuCommand(channel, { hasRepo: false, modalOpen: true })).toBe(withoutRepo && behindModal)
+    const requestNoun = 'pull request'
+    expect(canRunMenuCommand(channel, { hasRepo: true, modalOpen: false, requestNoun })).toBe(true)
+    expect(canRunMenuCommand(channel, { hasRepo: false, modalOpen: false, requestNoun })).toBe(withoutRepo)
+    expect(canRunMenuCommand(channel, { hasRepo: true, modalOpen: true, requestNoun })).toBe(behindModal)
+    expect(canRunMenuCommand(channel, { hasRepo: false, modalOpen: true, requestNoun })).toBe(withoutRepo && behindModal)
+  })
+
+  it('opens the page for a new pull request only where the current branch has one', () => {
+    const open = { hasRepo: true, modalOpen: false }
+    expect(canRunMenuCommand(MenuChannels.createRequest, open)).toBe(false)
+    expect(canRunMenuCommand(MenuChannels.createRequest, { ...open, requestNoun: null })).toBe(false)
+    expect(canRunMenuCommand(MenuChannels.createRequest, { ...open, requestNoun: 'merge request' })).toBe(true)
   })
 })

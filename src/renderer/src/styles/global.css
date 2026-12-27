@@ -2815,6 +2815,22 @@ button.error-details-toggle {
   overflow-wrap: anywhere;
 }
 
+.success-text.with-action {
+  padding: 4px 4px 4px 12px;
+  pointer-events: auto;
+}
+
+.success-text .icon-btn {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.success-action {
+  flex-shrink: 0;
+  padding: 3px 10px;
+}
+
 .folder-drop {
   position: fixed;
   inset: 0;
@@ -3330,6 +3346,11 @@ body.resizing-row * {
 }
 
 /* Commit action dialogs */
+.rename-upstream {
+  margin: var(--space-3) 0 0;
+  overflow-wrap: anywhere;
+}
+
 .modal-lead {
   margin: 0 0 var(--space-3);
   overflow: hidden;
