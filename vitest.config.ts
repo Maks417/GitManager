@@ -33,7 +33,7 @@ export default defineConfig({
     ]
   },
   // Said here because the tsconfig found for tests/ need not have the JSX setting.
-  esbuild: { jsx: 'automatic' },
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: {
       '@shared': resolve('src/shared'),

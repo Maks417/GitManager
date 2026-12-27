@@ -1,5 +1,5 @@
 import { resolve } from 'path'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { fontsourceWoff2Only } from './services/build/fontsource-woff2'
@@ -35,7 +35,6 @@ export default defineConfig({
       // Set by the release workflow when it signs with a Developer ID; see src/main/updater.ts.
       __MAC_SIGNED__: JSON.stringify(process.env.GIT_MANAGER_MAC_SIGNED === '1')
     },
-    plugins: [externalizeDepsPlugin({ exclude: ['zod', 'electron-updater'] })],
     resolve: {
       alias: {
         '@shared': resolve('src/shared'),
@@ -45,7 +44,8 @@ export default defineConfig({
     },
     build: {
       minify: true,
-      rollupOptions: {
+      externalizeDeps: { exclude: ['zod', 'electron-updater'] },
+      rolldownOptions: {
         input: {
           index: resolve('src/main/index.ts'),
           'git-utility': resolve('src/git-worker/utility-entry.ts')
@@ -54,7 +54,6 @@ export default defineConfig({
     }
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
     resolve: {
       alias: {
         '@shared': resolve('src/shared')
