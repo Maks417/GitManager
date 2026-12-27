@@ -171,5 +171,5 @@ export const CANCELLABLE_GIT_METHODS = ['fetchRemote', 'pullRemote', 'pushRemote
 export type CancellableGitMethod = (typeof CANCELLABLE_GIT_METHODS)[number]
 
 export function getGitMethod(method: string): ((...args: never[]) => unknown) | undefined {
-  return GIT_METHODS[method as GitMethodName] as ((...args: never[]) => unknown) | undefined
+  return GIT_METHODS[method as GitMethodName]
 }

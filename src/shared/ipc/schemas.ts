@@ -588,7 +588,7 @@ export const AppPreferencesSchema = z.object({
   historyGraphColWidth: sizePref(80, 560, LAYOUT_DEFAULTS.historyGraphColWidth),
   historyDateColWidth: sizePref(72, 220, LAYOUT_DEFAULTS.historyDateColWidth),
   historyAuthorColWidth: sizePref(100, 360, LAYOUT_DEFAULTS.historyAuthorColWidth),
-  /** Watch the working tree and refresh status when files change (Windows + macOS). */
+  /** Watch the working tree and refresh status when files change. */
   liveStatusWatch: z.boolean().default(true).catch(true),
   /** Full path of the program for Open in editor / Open in terminal; null for the system's default. */
   externalEditor: z.string().nullable().default(null).catch(null),

@@ -89,7 +89,7 @@ export function ContextMenu({ x, y, items, ariaLabel, onClose }: ContextMenuProp
     })
     if (next === null) return
     e.preventDefault()
-    options[next].focus()
+    options[next]!.focus()
   }
 
   return createPortal(

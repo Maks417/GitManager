@@ -43,7 +43,7 @@ describe('the worker entry', () => {
     Reflect.deleteProperty(process, 'parentPort')
     events.forEach((event, i) => {
       for (const listener of process.listeners(event as 'exit')) {
-        if (!before[i].includes(listener)) process.removeListener(event, listener)
+        if (!before[i]!.includes(listener)) process.removeListener(event, listener)
       }
     })
     const { setLogSink } = await import('../src/shared/log')
@@ -103,10 +103,10 @@ describe('the client in main', () => {
   it('logs the life of the worker and passes on its entries', async () => {
     const client = await import('../src/git-worker/client')
     client.startGitWorker()
-    forked[0].emit('message', { type: 'ready' })
+    forked[0]!.emit('message', { type: 'ready' })
     const entry: LogEntry = { time: 't', level: 'warn', source: 'worker', message: 'from the worker' }
-    forked[0].emit('message', { type: 'log', entry })
-    forked[0].emit('exit', 3)
+    forked[0]!.emit('message', { type: 'log', entry })
+    forked[0]!.emit('exit', 3)
     client.startGitWorker()
     expect(entries.map((e) => [e.source, e.level, e.message])).toEqual([
       ['main', 'info', 'Git worker started'],
@@ -115,7 +115,7 @@ describe('the client in main', () => {
       ['main', 'error', 'Git worker crashed'],
       ['main', 'info', 'Git worker restarted']
     ])
-    expect(entries[3].details).toEqual({ code: 3, pendingRequests: 0 })
+    expect(entries[3]!.details).toEqual({ code: 3, pendingRequests: 0 })
   })
 
   it('logs the switch to the main process when the worker cannot start', async () => {

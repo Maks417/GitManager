@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import type React from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis, FolderGit2, ListFilter, Locate, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { confirmDeleteBranch, confirmMerge, confirmRebase } from '../lib/copy'
+import { confirmDeleteBranch, confirmMerge, confirmRebase, gitActionRunning } from '../lib/copy'
 import { loadBranchFolders, saveBranchFolders } from '../logic/branch-folders'
 import { buildBranchRows, filterBranchNames, folderChain, type BranchLeafRow, type BranchRow } from '../logic/branch-tree'
 import { orderRepos } from '../logic/worktree-paths'
@@ -49,7 +49,7 @@ function branchListView(
 
 export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
   const { busy } = useAppStatus()
-  const { copyText } = useAppStatusActions()
+  const { copyText, setError } = useAppStatusActions()
   const { openInEditor, openInTerminal, openFolder } = useExternalTools()
   const activeRepo = useActiveRepo()
   const { repos, branches, remoteBranches, currentBranch, localBranchNames } = useSession()
@@ -112,11 +112,16 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
     view.total === 0 ? (
       <li className="muted text-xs branch-list-note">No matching branches</li>
     ) : view.total > view.rows.length ? (
-      <li className="muted text-xs branch-list-note">{view.total - view.rows.length} more — refine the filter</li>
+      <li className="muted text-xs branch-list-note" role="none">{view.total - view.rows.length} more — refine the filter</li>
     ) : null
   const filterCount = (view: BranchListView, all: number): React.ReactNode =>
     filtering ? <span className="branch-filter-count" title={`${view.total} of ${all} match the filter`}>{view.total}/{all}</span> : null
 
+  /** A row cannot look disabled as a button does, so a double-click or Enter that has to wait says so. */
+  const activateBranch = (name: string, checkOut: (name: string) => Promise<void>): void => {
+    if (blocked) setError(gitActionRunning(`Could not check out ${name}`))
+    else void checkOut(name)
+  }
   const tracking = (name: string): void => openBranchDialog({ kind: 'tracking', repoPath: activeRepo.path, branchName: name })
   const pushTo = (name: string): void => openBranchDialog({ kind: 'publish', repoPath: activeRepo.path, branchName: name })
   const menuHandlers = (kind: 'local' | 'remote', name: string): React.HTMLAttributes<HTMLLIElement> => ({
@@ -161,7 +166,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
         title: branch?.worktreePath
           ? `Checked out in the worktree at ${branch.worktreePath}. Double-click or press Enter to open it`
           : 'Double-click or press Enter to check out',
-        onDoubleClick: () => { if (!blocked) void checkoutBranch(row.name) }
+        onDoubleClick: () => activateBranch(row.name, checkoutBranch)
       },
       content: <>
         <div className="branch-row-main">
@@ -184,7 +189,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
         title: hasLocal
           ? `Double-click or press Enter to check out local "${branch?.shortName}"`
           : 'Double-click or press Enter to create a local tracking branch and check it out',
-        onDoubleClick: () => { if (!blocked) void checkoutRemote(row.name) }
+        onDoubleClick: () => activateBranch(row.name, checkoutRemote)
       },
       content: <>
         <div className="branch-row-main"><BranchLabel row={row} />{hasLocal && <div className="muted text-xs">local</div>}</div>
@@ -288,7 +293,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
             rows={localView.rows}
             preferredIndex={localView.rows.findIndex((row) => row.kind === 'branch' && row.name === currentName)}
             onToggleFolder={toggleFolder('local')}
-            onActivateBranch={(name) => { if (!blocked) void checkoutBranch(name) }}
+            onActivateBranch={(name) => activateBranch(name, checkoutBranch)}
             renderBranch={renderLocal}
             footer={filtering && filterNote(localView)}
           />}
@@ -304,7 +309,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
             rows={remoteView.rows}
             preferredIndex={0}
             onToggleFolder={toggleFolder('remote')}
-            onActivateBranch={(name) => { if (!blocked) void checkoutRemote(name) }}
+            onActivateBranch={(name) => activateBranch(name, checkoutRemote)}
             renderBranch={renderRemote}
             footer={filtering ? filterNote(remoteView) : remoteBranches.length === 0 && <li className="muted text-xs branch-list-note">{activeRepo.remotes.length ? 'No remote branches — fetch to refresh' : 'No remotes configured'}</li>}
           />}

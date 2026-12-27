@@ -13,9 +13,9 @@ const byNumber = (a: number, b: number): number => a - b
 /** Every line leaving a row's bottom edge must enter the next row's top edge in the same lane. */
 function expectContinuity(nodes: GraphNode[]): void {
   for (let i = 0; i + 1 < nodes.length; i++) {
-    const below = new Set([...nodes[i].passThrough, ...nodes[i].connections.map((c) => c.toLane)])
+    const below = new Set([...nodes[i]!.passThrough, ...nodes[i]!.connections.map((c) => c.toLane)])
     const next = nodes[i + 1]
-    const above = new Set([...next.passThrough, ...next.joins, ...(next.hasIncoming ? [next.lane] : [])])
+    const above = new Set([...next!.passThrough, ...next!.joins, ...(next!.hasIncoming ? [next!.lane] : [])])
     expect([...below].sort(byNumber), `rows ${i} → ${i + 1}`).toEqual([...above].sort(byNumber))
   }
 }
@@ -43,8 +43,8 @@ describe('layoutCommitGraph', () => {
       { sha: 'c1', parents: [] }
     ])
     expect(nodes.map((n) => n.lane)).toEqual([0, 0, 0])
-    expect(nodes[0].hasIncoming).toBe(false)
-    expect(nodes[2].connections).toEqual([])
+    expect(nodes[0]!.hasIncoming).toBe(false)
+    expect(nodes[2]!.connections).toEqual([])
     expectContinuity(nodes)
   })
 
@@ -55,7 +55,7 @@ describe('layoutCommitGraph', () => {
       { sha: 'b', parents: ['root'] },
       { sha: 'root', parents: [] }
     ])
-    expect(nodes[0].connections).toEqual([
+    expect(nodes[0]!.connections).toEqual([
       { fromLane: 0, toLane: 0, type: 'parent' },
       { fromLane: 0, toLane: 1, type: 'merge' }
     ])
@@ -68,8 +68,8 @@ describe('layoutCommitGraph', () => {
     const nodes = layoutCommitGraph(mergedFeatureBranches(150))
     expect(maxLane(nodes)).toBe(1)
     const last = nodes[nodes.length - 1]
-    expect(last.passThrough).toEqual([])
-    expect(last.connections).toEqual([])
+    expect(last!.passThrough).toEqual([])
+    expect(last!.connections).toEqual([])
     expectContinuity(nodes)
   })
 
@@ -83,7 +83,7 @@ describe('layoutCommitGraph', () => {
       { sha: 'M1', parents: [] }
     ])
     expect(nodes.map((n) => n.lane)).toEqual([0, 1, 0, 1, 0, 0])
-    expect(nodes[5].joins).toEqual([1])
+    expect(nodes[5]!.joins).toEqual([1])
     expectContinuity(nodes)
   })
 
@@ -98,7 +98,7 @@ describe('layoutCommitGraph', () => {
       { sha: 'orphan-root', parents: [] }
     ])
     expect(maxLane(nodes)).toBe(2)
-    expect(nodes[4].joins).toEqual([1, 2])
+    expect(nodes[4]!.joins).toEqual([1, 2])
     expect(nodes[5]).toMatchObject({ lane: 0, hasIncoming: false })
     expectContinuity(nodes)
   })
@@ -181,7 +181,7 @@ describe('decorateCommitsWithColors', () => {
     ])
     const all = decorateCommitsWithColors([...shown, commit('c', [{ name: 'dev', type: 'local' }, { name: 'v2', type: 'tag' }])])
     const appended = decorateCommitsWithColors([commit('c', [{ name: 'dev', type: 'local' }, { name: 'v2', type: 'tag' }])], shown)
-    expect(appended[0].refs).toEqual(all[2].refs)
+    expect(appended[0]!.refs).toEqual(all[2]!.refs)
   })
 
   it('gives every ref a color, the same color for the same ref name', () => {
@@ -189,8 +189,8 @@ describe('decorateCommitsWithColors', () => {
       commit('abc1234ffff', [{ name: 'main', type: 'local' }]),
       commit('def5678ffff', [{ name: 'main', type: 'local' }, { name: 'v1', type: 'tag' }])
     ])
-    expect(decorated[0].refs[0].color).toBeTruthy()
-    expect(decorated[1].refs[0].color).toBe(decorated[0].refs[0].color)
-    expect(decorated[1].refs[1].color).not.toBe(decorated[0].refs[0].color)
+    expect(decorated[0]!.refs[0]!.color).toBeTruthy()
+    expect(decorated[1]!.refs[0]!.color).toBe(decorated[0]!.refs[0]!.color)
+    expect(decorated[1]!.refs[1]!.color).not.toBe(decorated[0]!.refs[0]!.color)
   })
 })

@@ -33,7 +33,7 @@ Work on several branches at once, each in a folder of its own (`git worktree`). 
 | Sidebar section | [`WorktreesSection.tsx`](../../src/renderer/src/shell/WorktreesSection.tsx) |
 | Dialog | [`CreateWorktreeModal.tsx`](../../src/renderer/src/features/worktrees/CreateWorktreeModal.tsx) |
 | Default folder, repository nesting | [`worktree-paths.ts`](../../src/renderer/src/logic/worktree-paths.ts) |
-| Opening, checkout offer | [`GitActionsProvider.tsx`](../../src/renderer/src/state/GitActionsProvider.tsx) (`openWorktree`, `checkoutBranch`) |
+| Opening, checkout offer | [`useRepoListActions.ts`](../../src/renderer/src/state/useRepoListActions.ts) (`openWorktree`), [`useBranchActions.ts`](../../src/renderer/src/state/useBranchActions.ts) (`checkoutBranch`) |
 
 ## Edge cases & rules
 

@@ -64,7 +64,7 @@ if (!port) {
         const fn = handlers[request.method]
         if (!fn) throw new Error(`Unknown git method: ${request.method}`)
         if (CONTROL_METHODS.has(request.method)) {
-          const result = await (fn as (...a: unknown[]) => Promise<unknown> | unknown)(
+          const result = await (fn as (...a: unknown[]) => unknown)(
             ...(request.args ?? [])
           )
           port.postMessage({ id: request.id, ok: true, result })
@@ -83,7 +83,7 @@ if (!port) {
         const result = await gitRepoScheduler.schedule(
           request.method,
           args,
-          () => guardRequest(() => (fn as (...a: unknown[]) => Promise<unknown> | unknown)(...args)),
+          () => guardRequest(() => (fn as (...a: unknown[]) => unknown)(...args)),
           request.id
         )
         port.postMessage({ id: request.id, ok: true, result })

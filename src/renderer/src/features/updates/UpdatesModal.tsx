@@ -1,15 +1,17 @@
 import type React from 'react'
 import type { UpdateStatus } from '@shared/ipc'
 import { Banner, Button, Modal } from '../../components/ui'
+import { useExternalTools } from '../../hooks/useExternalTools'
 import { ReleaseNotes } from './ReleaseNotes'
 
 interface Props {
   status: UpdateStatus | null
   onClose: () => void
-  onStatus: (s: UpdateStatus) => void
+  onCheck: () => void
 }
 
-export function UpdatesModal({ status, onClose, onStatus }: Props): React.JSX.Element {
+export function UpdatesModal({ status, onClose, onCheck }: Props): React.JSX.Element {
+  const { openLink } = useExternalTools()
   const releaseUrl = status?.releaseUrl ?? null
   return (
     <Modal
@@ -17,9 +19,9 @@ export function UpdatesModal({ status, onClose, onStatus }: Props): React.JSX.El
       onClose={onClose}
       footer={
         <div className="modal-actions">
-          <Button onClick={() => void window.gitManager.updater.check().then(onStatus)}>Check now</Button>
+          <Button onClick={onCheck}>Check now</Button>
           {releaseUrl ? (
-            <Button variant="primary" onClick={() => void window.gitManager.shell.openExternal(releaseUrl)}>
+            <Button variant="primary" onClick={() => openLink(releaseUrl)}>
               Open releases page
             </Button>
           ) : (

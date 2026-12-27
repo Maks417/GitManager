@@ -30,7 +30,7 @@ describe('saved recovery backups', () => {
     expect((await savedEntries(repo)).some((entry) => entry.saved && entry.sha === head)).toBe(true)
     const history = await loadHistory({ repoPath: repo, limit: 200 })
     expect(history.commits).toHaveLength(1)
-    expect(history.commits[0].refs.every((ref) => !ref.name.startsWith('refs/git-manager/'))).toBe(true)
+    expect(history.commits[0]!.refs.every((ref) => !ref.name.startsWith('refs/git-manager/'))).toBe(true)
   })
 
   it('restores the exact index and tracked edits after hard reset without touching the stash list', async () => {
@@ -137,16 +137,16 @@ describe('dropped stashes', () => {
     writeFileSync(join(repo, 'README.md'), 'first\n')
     await stashSave(repo, 'first')
     const [first] = await listStashes(repo)
-    expect(first.sha).toBe((await git(repo, 'rev-parse', 'stash@{0}')).trim())
+    expect(first!.sha).toBe((await git(repo, 'rev-parse', 'stash@{0}')).trim())
     // Another tool stashes after the list was shown.
     writeFileSync(join(repo, 'README.md'), 'second\n')
     await git(repo, 'stash', 'push', '-m', 'second')
 
     for (const action of [stashApply, stashPop, stashDrop]) {
-      await expect(action(repo, first.reflogSelector, first.sha)).rejects.toThrow(/stash list has changed/)
+      await expect(action(repo, first!.reflogSelector, first!.sha)).rejects.toThrow(/stash list has changed/)
     }
     // A position past the end of the list, as after a drop elsewhere.
-    await expect(stashDrop(repo, 'stash@{5}', first.sha)).rejects.toThrow(/stash list has changed/)
+    await expect(stashDrop(repo, 'stash@{5}', first!.sha)).rejects.toThrow(/stash list has changed/)
     expect((await listStashes(repo)).map((s) => s.message)).toEqual(['On main: second', 'On main: first'])
     expect((await git(repo, 'status', '--porcelain')).trim()).toBe('')
     expect(await savedEntries(repo)).toEqual([])
@@ -160,11 +160,11 @@ describe('dropped stashes', () => {
     writeFileSync(join(repo, 'notes.txt'), 'untracked\n')
     await stashSave(repo, 'my work')
     const [stash] = await listStashes(repo)
-    await stashDrop(repo, stash.reflogSelector, stash.sha)
+    await stashDrop(repo, stash!.reflogSelector, stash!.sha)
     expect(await listStashes(repo)).toEqual([])
 
     const backup = (await savedEntries(repo)).find((entry) => entry.kind === 'stash')!
-    expect(backup.sha).toBe(stash.sha)
+    expect(backup.sha).toBe(stash!.sha)
     expect(backup.label).toMatch(/^Dropped stash: On main: my work \(stashed \d{4}-\d\d-\d\d \d\d:\d\d\)$/)
     expect(existsSync(join(repo, 'notes.txt'))).toBe(false)
     await restoreRecovery(repo, backup.id)
@@ -181,7 +181,7 @@ describe('dropped stashes', () => {
     writeFileSync(join(repo, 'notes.txt'), 'untracked\n')
     await stashSave(repo, 'my work')
     const [stash] = await listStashes(repo)
-    await stashDrop(repo, stash.reflogSelector, stash.sha)
+    await stashDrop(repo, stash!.reflogSelector, stash!.sha)
     // The same change was committed since, so the staged patch cannot be applied again.
     writeFileSync(join(repo, 'README.md'), 'new title\n')
     await git(repo, 'commit', '-am', 'new title')
@@ -235,11 +235,11 @@ describe('backups before a discard', () => {
     expect(await git(repo, 'ls-files', '--stage')).toBe(index)
     const [backup] = await savedEntries(repo)
     expect(backup).toMatchObject({ kind: 'worktree', label: 'Before discarding' })
-    expect(await trees(repo, backup.sha)).toBe(await trees(repo, stashed))
+    expect(await trees(repo, backup!.sha)).toBe(await trees(repo, stashed))
 
     await git(repo, 'reset', '-q', '--hard')
     await git(repo, 'clean', '-fdq')
-    await restoreRecovery(repo, backup.id)
+    await restoreRecovery(repo, backup!.id)
     expect(readFileSync(join(repo, 'both.txt'), 'utf8')).toBe('unstaged\n')
     expect(await git(repo, 'show', ':both.txt')).toBe('staged\n')
     expect(existsSync(join(repo, 'gone.txt'))).toBe(false)
@@ -263,8 +263,8 @@ describe('backups before a discard', () => {
 
     await restoreWorktree(repo, ['README.md'])
     const [backup] = await savedEntries(repo)
-    expect((await git(repo, 'diff', '--name-only', 'HEAD', backup.sha)).trim()).toBe('README.md')
-    expect((await git(repo, 'diff', '--name-only', 'HEAD', `${backup.sha}^2`)).trim()).toBe('')
+    expect((await git(repo, 'diff', '--name-only', 'HEAD', backup!.sha)).trim()).toBe('README.md')
+    expect((await git(repo, 'diff', '--name-only', 'HEAD', `${backup!.sha}^2`)).trim()).toBe('')
     const blob = (await git(repo, 'hash-object', 'large.bin')).trim()
     expect((await runGit({ cwd: repo, args: ['cat-file', '-e', blob] })).code).not.toBe(0)
     expect(leftovers().filter((name) => !before.includes(name))).toEqual([])
@@ -278,7 +278,7 @@ describe('backups before a discard', () => {
     const [backup] = await savedEntries(repo)
     await git(repo, 'rm', '-qf', '--cached', 'intent.txt')
     rmSync(join(repo, 'intent.txt'))
-    await restoreRecovery(repo, backup.id)
+    await restoreRecovery(repo, backup!.id)
     expect(readFileSync(join(repo, 'intent.txt'), 'utf8').trim()).toBe('intent to add')
   }, 30000)
 
@@ -289,7 +289,7 @@ describe('backups before a discard', () => {
     writeFileSync(join(repo, 'README.md', 'inner.txt'), 'untracked\n')
     await saveWorktreeRecovery(repo, 'Before discarding', ['README.md'])
     const [backup] = await savedEntries(repo)
-    expect((await git(repo, 'diff', '--name-status', 'HEAD', backup.sha)).trim()).toBe('D\tREADME.md')
+    expect((await git(repo, 'diff', '--name-status', 'HEAD', backup!.sha)).trim()).toBe('D\tREADME.md')
   }, 30000)
 
   it('work during a merge, and need nothing saved for a file that did not change', async () => {
@@ -307,16 +307,16 @@ describe('backups before a discard', () => {
     await restoreWorktree(repo, ['tracked.txt'])
     expect(await git(repo, 'ls-files', '--stage')).toBe(stages)
     const [backup] = await savedEntries(repo)
-    expect(backup.label).toBe('Before discarding tracked files')
+    expect(backup!.label).toBe('Before discarding tracked files')
     await git(repo, 'reset', '-q', '--hard')
-    await restoreRecovery(repo, backup.id)
+    await restoreRecovery(repo, backup!.id)
     expect((await git(repo, 'status', '--porcelain')).trim()).toBe('M tracked.txt')
 
     // A conflicted path cannot be saved on its own: the whole tree is, as for a hard reset.
     await git(repo, 'reset', '-q', '--hard')
     await runGit({ cwd: repo, args: ['merge', 'theirs'] })
     await saveWorktreeRecovery(repo, 'Conflicted', ['clash.txt'])
-    expect((await savedEntries(repo))[0].label).toBe('Conflicted (unresolved index stages excluded)')
+    expect((await savedEntries(repo))[0]!.label).toBe('Conflicted (unresolved index stages excluded)')
   }, 30000)
 })
 
@@ -327,7 +327,7 @@ describe('retention', () => {
     const old = refName(now - RECOVERY_KEEP_DAYS * DAY - 1, 'worktree')
     const oldStash = refName(now - RECOVERY_KEEP_DAYS * DAY - 2, 'stash')
     const edge = refName(now - RECOVERY_KEEP_DAYS * DAY)
-    expect(expiredRecoveryRefs([edge, oldStash, old, recent[0]], now)).toEqual([old, oldStash])
+    expect(expiredRecoveryRefs([edge, oldStash, old, recent[0]!], now)).toEqual([old, oldStash])
     expect(expiredRecoveryRefs([...recent].reverse(), now)).toEqual(recent.slice(RECOVERY_KEEP_COUNT))
     expect(expiredRecoveryRefs(['refs/git-manager/recovery/notes', 'refs/heads/main', ''], now)).toEqual([])
   })

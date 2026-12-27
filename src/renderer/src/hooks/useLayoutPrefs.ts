@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import type { AppPreferences } from '@shared/ipc'
 import { LAYOUT_DEFAULTS } from '@shared/layout-defaults'
 import type { ThemePreference } from '@shared/theme'
+import { toErrorMessage } from '../lib/errors'
 import { resolveAndApplyTheme } from '../lib/theme'
+import { appErrorSource } from '../logic/error-queue'
+import { useAppStatusActions } from '../state/AppStatusProvider'
 
 export function useLayoutPrefs(): {
   prefs: AppPreferences | null
@@ -53,6 +56,7 @@ export function useLayoutPrefs(): {
   setSyntaxHighlighting: (enabled: boolean) => void
   setMergeEditorLayout: (layout: AppPreferences['mergeEditorLayout']) => void
 } {
+  const { setError } = useAppStatusActions()
   const [prefs, setPrefs] = useState<AppPreferences | null>(null)
   const [sidebarWidth, setSidebarWidth] = useState<number>(LAYOUT_DEFAULTS.sidebarWidth)
   const [inspectorHeight, setInspectorHeight] = useState<number>(LAYOUT_DEFAULTS.inspectorHeight)
@@ -88,6 +92,23 @@ export function useLayoutPrefs(): {
   const syntaxHighlighting = prefs?.syntaxHighlighting !== false
   const mergeEditorLayout = prefs?.mergeEditorLayout === 'stacked' ? 'stacked' : 'columns'
 
+  /** Something the user just chose: when it cannot be saved it does not change, so the banner says why. */
+  const save = useCallback(
+    (partial: Partial<AppPreferences>, then?: (saved: AppPreferences) => void): void => {
+      const source = appErrorSource('preferences')
+      window.gitManager.prefs.set(partial).then(
+        (saved) => {
+          setPrefs(saved)
+          then?.(saved)
+          setError(null, source)
+        },
+        (err: unknown) => setError(toErrorMessage(err), source)
+      )
+    },
+    [setError]
+  )
+
+  /** Pane and column sizes. They apply anyway, so a failed save only goes to the log (lib/error-reporting). */
   const persistLayout = useCallback((partial: Partial<AppPreferences>): void => {
     void window.gitManager.prefs.set(partial).then(setPrefs)
   }, [])
@@ -121,65 +142,56 @@ export function useLayoutPrefs(): {
   }, [themePref])
 
   const toggleDock = useCallback((): void => {
-    void window.gitManager.prefs
-      .set({ detailDock: detailDock === 'right' ? 'bottom' : 'right' })
-      .then(setPrefs)
-  }, [detailDock])
+    save({ detailDock: detailDock === 'right' ? 'bottom' : 'right' })
+  }, [save, detailDock])
 
   const toggleDiffView = useCallback((): void => {
-    void window.gitManager.prefs
-      .set({ diffView: diffView === 'side-by-side' ? 'inline' : 'side-by-side' })
-      .then(setPrefs)
-  }, [diffView])
+    save({ diffView: diffView === 'side-by-side' ? 'inline' : 'side-by-side' })
+  }, [save, diffView])
 
   const toggleSidebar = useCallback((): void => {
-    void window.gitManager.prefs.set({ sidebarCollapsed: !sidebarCollapsed }).then(setPrefs)
-  }, [sidebarCollapsed])
+    save({ sidebarCollapsed: !sidebarCollapsed })
+  }, [save, sidebarCollapsed])
 
   const toggleBranches = useCallback((): void => {
-    void window.gitManager.prefs.set({ branchesExpanded: !branchesExpanded }).then(setPrefs)
-  }, [branchesExpanded])
+    save({ branchesExpanded: !branchesExpanded })
+  }, [save, branchesExpanded])
 
   const toggleRemoteBranches = useCallback((): void => {
-    void window.gitManager.prefs
-      .set({ remoteBranchesExpanded: !remoteBranchesExpanded })
-      .then(setPrefs)
-  }, [remoteBranchesExpanded])
+    save({ remoteBranchesExpanded: !remoteBranchesExpanded })
+  }, [save, remoteBranchesExpanded])
 
   const toggleWorktrees = useCallback((): void => {
-    void window.gitManager.prefs.set({ worktreesExpanded: !worktreesExpanded }).then(setPrefs)
-  }, [worktreesExpanded])
+    save({ worktreesExpanded: !worktreesExpanded })
+  }, [save, worktreesExpanded])
 
   const setThemePref = useCallback((theme: ThemePreference): void => {
-    void window.gitManager.prefs.set({ theme }).then((p) => {
-      setPrefs(p)
-      resolveAndApplyTheme(p.theme)
-    })
-  }, [])
+    save({ theme }, (saved) => resolveAndApplyTheme(saved.theme))
+  }, [save])
 
   const setHistoryFilter = useCallback((historyFilter: AppPreferences['historyFilter']): void => {
-    void window.gitManager.prefs.set({ historyFilter }).then(setPrefs)
-  }, [])
+    save({ historyFilter })
+  }, [save])
 
   const setDiffView = useCallback((view: AppPreferences['diffView']): void => {
-    void window.gitManager.prefs.set({ diffView: view }).then(setPrefs)
-  }, [])
+    save({ diffView: view })
+  }, [save])
 
   const setDiffWordWrap = useCallback((enabled: boolean): void => {
-    void window.gitManager.prefs.set({ diffWordWrap: enabled }).then(setPrefs)
-  }, [])
+    save({ diffWordWrap: enabled })
+  }, [save])
 
   const setDiffIgnoreWhitespace = useCallback((enabled: boolean): void => {
-    void window.gitManager.prefs.set({ diffIgnoreWhitespace: enabled }).then(setPrefs)
-  }, [])
+    save({ diffIgnoreWhitespace: enabled })
+  }, [save])
 
   const setSyntaxHighlighting = useCallback((enabled: boolean): void => {
-    void window.gitManager.prefs.set({ syntaxHighlighting: enabled }).then(setPrefs)
-  }, [])
+    save({ syntaxHighlighting: enabled })
+  }, [save])
 
   const setMergeEditorLayout = useCallback((layout: AppPreferences['mergeEditorLayout']): void => {
-    void window.gitManager.prefs.set({ mergeEditorLayout: layout }).then(setPrefs)
-  }, [])
+    save({ mergeEditorLayout: layout })
+  }, [save])
 
   return {
     prefs,

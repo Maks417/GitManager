@@ -163,8 +163,8 @@ const api = {
     reloadWindow: () => ipcRenderer.invoke(IpcChannels.app.reloadWindow),
     reportError: (report: unknown) => ipcRenderer.send(IpcChannels.app.reportError, report),
     reportMenuState: (state: unknown) => ipcRenderer.send(IpcChannels.app.reportMenuState, state),
-    onDiagnosticsCopied: (callback: () => void) => {
-      const listener = (): void => callback()
+    onDiagnosticsCopied: (callback: (failure: unknown) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, failure: unknown): void => callback(failure)
       ipcRenderer.on(IpcChannels.app.onDiagnosticsCopied, listener)
       return () => ipcRenderer.removeListener(IpcChannels.app.onDiagnosticsCopied, listener)
     }

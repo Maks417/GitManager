@@ -1,5 +1,6 @@
 import type React from 'react'
 import { Download, ExternalLink, FolderPlus, Link, Plus, RefreshCw } from 'lucide-react'
+import { useExternalTools } from '../hooks/useExternalTools'
 import { GIT_STILL_MISSING } from '../lib/copy'
 import { GIT_DOWNLOAD_URL } from '../lib/git-install'
 import { Button } from '../components/ui'
@@ -14,11 +15,8 @@ export function WelcomeScreen(): React.JSX.Element {
   const { gitMissing } = useSession()
   const { addRepo, openClone, openNewRepo } = useGitActions()
   const { openDialog } = useDialogActions()
+  const { openLink } = useExternalTools()
   const { checking, stillMissing, check } = useGitCheck()
-
-  const openGitDownload = (): void => {
-    void window.gitManager.shell.openExternal(GIT_DOWNLOAD_URL)
-  }
 
   return (
     <div className="welcome">
@@ -47,7 +45,7 @@ export function WelcomeScreen(): React.JSX.Element {
                 icon={<ExternalLink size={16} strokeWidth={1.75} />}
                 hint="Open the official Git download page"
                 title="Open the official Git download page"
-                onClick={openGitDownload}
+                onClick={() => openLink(GIT_DOWNLOAD_URL)}
               >
                 Install Git
               </Button>

@@ -28,7 +28,7 @@ async function initRepo(content: string, config: string[][] = []): Promise<strin
   await git(dir, 'init')
   await git(dir, 'config', 'user.email', 'test@example.com')
   await git(dir, 'config', 'user.name', 'Test User')
-  for (const [key, value] of config) await git(dir, 'config', key, value)
+  for (const [key, value] of config) await git(dir, 'config', key!, value!)
   writeFileSync(join(dir, 'file.txt'), content)
   await git(dir, 'add', 'file.txt')
   await git(dir, 'commit', '-m', 'initial')
@@ -71,7 +71,7 @@ describe('parseUnifiedDiff', () => {
     ].join('\n')
     const parsed = parseUnifiedDiff(raw)
     expect(parsed?.header).toHaveLength(4)
-    expect(parsed?.hunks[0].lines).toEqual([
+    expect(parsed?.hunks[0]!.lines).toEqual([
       { kind: 'context', text: 'keep', noNewline: false, oldLine: 1, newLine: 1 },
       { kind: 'del', text: 'old', noNewline: true, oldLine: 2, newLine: null },
       { kind: 'add', text: 'new', noNewline: true, oldLine: null, newLine: 2 }

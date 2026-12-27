@@ -15,7 +15,7 @@ describe('redirects', () => {
   it.each([301, 302, 303, 307, 308])('follows a %i on the same origin with the token', async (status) => {
     const calls: Array<[string, string]> = []
     setHostFetch(async (url, init) => {
-      calls.push([url, init.headers['PRIVATE-TOKEN']])
+      calls.push([url, init.headers['PRIVATE-TOKEN']!])
       return url.endsWith('/v4/user') ? redirect('/moved/user', status) : json({ id: 7, username: 'me' })
     })
     const { account } = await connect()

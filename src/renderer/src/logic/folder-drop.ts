@@ -65,7 +65,7 @@ export function summarizeDrop(results: readonly DropResult[], knownIds: Readonly
       failures.length === 0
         ? null
         : results.length === 1
-          ? failures[0]
+          ? failures[0]!
           : [`Could not add ${failures.length} of ${results.length} dropped items:`, ...failures].join('\n'),
     notice: added > 1 ? `Added ${added} repositories` : null
   }

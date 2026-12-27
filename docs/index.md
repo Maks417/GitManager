@@ -11,8 +11,16 @@ Start at the root [README](../README.md).
 | [Architecture](architecture.md) | How the parts fit together |
 | [Domain model](domain-model.md) | Entities, relationships, invariants |
 | [Brandbook & design system](brandbook.md) | Ink & Ember brand, colors, typography, tokens, components |
+| [Testing](testing.md) | What runs where, hook tests, the smoke suite |
 | [Release preparation](releases.md) | Versioning, checks, publication and withdrawal |
+| [Troubleshooting](troubleshooting.md) | Git not found, blocked first launches, sign-in, logs, lost work |
+| [Privacy](privacy.md) | What goes over the network, what is stored where |
+| [Security policy](../SECURITY.md) | Reporting a vulnerability, what the app protects against |
 | [1.3.0 release notes](releases/1.3.0.md) | Worktrees, branch filter, resizable commit messages, speed and fixes |
+| [1.2.4 release notes](releases/1.2.4.md) | Smaller downloads and installs |
+| [1.2.3 release notes](releases/1.2.3.md) | Speed and memory on large repositories |
+| [1.2.2 release notes](releases/1.2.2.md) | Merge editor: conflict colors, navigation, layouts |
+| [1.2.1 release notes](releases/1.2.1.md) | Remotes, branch tracking and publishing as separate dialogs |
 | [1.2.0 release notes](releases/1.2.0.md) | New features and fixes in 1.2.0 |
 
 ### Features
@@ -21,6 +29,9 @@ Start at the root [README](../README.md).
 |---|---|
 | Repository management | [repository-management](features/repository-management.md) |
 | History graph | [history-graph](features/history-graph.md) |
+| Commit actions | [commit-actions](features/commit-actions.md) |
+| File history | [file-history](features/file-history.md) |
+| Blame | [blame](features/blame.md) |
 | Working tree & commits | [working-tree](features/working-tree.md) |
 | Branches & sync | [branches-and-sync](features/branches-and-sync.md) |
 | Worktrees | [worktrees](features/worktrees.md) |

@@ -17,7 +17,7 @@ One dialog for the choices the app remembers, and commands that open a file or a
 | Section | Preference | `AppPreferences` key |
 |---|---|---|
 | Appearance | Theme, inspector position | `theme`, `detailDock` |
-| Diffs | Default view, syntax colors | `diffView`, `syntaxHighlighting` |
+| Diffs | Default view, syntax colors, wrap long lines, ignore whitespace at the start and end of lines | `diffView`, `syntaxHighlighting`, `diffWordWrap`, `diffIgnoreWhitespace` |
 | Repositories | Watch files for changes ([live status](working-tree.md#live-status)) | `liveStatusWatch` |
 | Updates | Check for updates automatically (at start and every few hours) | `checkUpdatesOnStart` |
 | Tools | External editor, external terminal | `externalEditor`, `externalTerminal` |

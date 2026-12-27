@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu, app } from 'electron'
 import { IpcChannels, MenuChannels, type MenuChannel, type MenuState } from '@shared/ipc'
+import { describeThrown, log } from '@shared/log'
 import { canRunMenuCommand } from '@shared/menu-command-guard'
 import { menuAccelerator } from '@shared/shortcuts'
 import { copyDiagnostics, openLogsFolder } from './diagnostics'
@@ -36,8 +37,14 @@ export function resetMenuState(): void {
 
 /** Every window: none may have the focus by the time Git has answered. */
 async function copyDiagnosticsAndTell(): Promise<void> {
-  await copyDiagnostics()
-  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IpcChannels.app.onDiagnosticsCopied)
+  let failure: string | null = null
+  try {
+    await copyDiagnostics()
+  } catch (err) {
+    log('warn', 'The diagnostics could not be copied', describeThrown(err))
+    failure = describeThrown(err).error
+  }
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IpcChannels.app.onDiagnosticsCopied, failure)
 }
 
 export function buildAppMenu(): void {

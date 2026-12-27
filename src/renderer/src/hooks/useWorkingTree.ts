@@ -81,6 +81,8 @@ export function useWorkingTreeState(): {
 type UseWorkingTreeArgs = Omit<ReturnType<typeof useWorkingTreeState>, 'diff' | 'diffLoading'> & {
   activeRepo: Repository | null
   status: StatusEntry[]
+  /** Whether `status` is that of `activeRepo` yet. */
+  statusLoaded: boolean
   /** Every status refresh, also one that found the same status, with the files it was for. */
   statusChange: StatusChange
   commits: Commit[]
@@ -95,6 +97,7 @@ type UseWorkingTreeArgs = Omit<ReturnType<typeof useWorkingTreeState>, 'diff' | 
 export function useWorkingTree({
   activeRepo,
   status,
+  statusLoaded,
   statusChange,
   commits,
   headSha,
@@ -284,7 +287,8 @@ export function useWorkingTree({
   const diffRevision = diffReload.revision
 
   useEffect(() => {
-    if (!repoPath || selectionKind !== 'working-copy' || !focusedStatusPath) {
+    // Before the status of a repository just opened, the focused file is still one of the repository before it.
+    if (!repoPath || selectionKind !== 'working-copy' || !focusedStatusPath || !statusLoaded) {
       if (selectionKind === 'working-copy') {
         shownDiffKeyRef.current = null
         setDiff(null)
@@ -332,6 +336,7 @@ export function useWorkingTree({
     repoPath,
     selectionKind,
     focusedStatusPath,
+    statusLoaded,
     diffSide,
     diffRevision,
     setError,

@@ -40,8 +40,8 @@ export function parseIdentitySettings(out: string): GitIdentity {
   const identity: GitIdentity = { name: '', email: '', nameSource: 'unset', emailSource: 'unset' }
   const parts = out.split('\0')
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    const scope = parts[i]
-    const entry = parts[i + 1]
+    const scope = parts[i]!
+    const entry = parts[i + 1]!
     const newline = entry.indexOf('\n')
     const key = (newline < 0 ? entry : entry.slice(0, newline)).toLowerCase()
     const value = newline < 0 ? '' : entry.slice(newline + 1).trim()

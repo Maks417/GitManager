@@ -9,7 +9,7 @@ import { nextListIndex } from '../../logic/list-nav'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
-import { FileDiffViewer } from '../diff/FileDiffViewer'
+import { FileDiffViewer } from '../lazy-monaco-views'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 
 interface Props {

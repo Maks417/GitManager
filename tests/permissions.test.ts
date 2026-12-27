@@ -47,12 +47,12 @@ it('applies the allow-list to both requests and checks, and refuses devices', ()
   const details = { requestingUrl: getAppUrl(), isMainFrame: true }
   const request = (permission: string): boolean => {
     const callback = vi.fn()
-    handlers.setPermissionRequestHandler.mock.calls[0][0](null, permission, callback, details)
-    return callback.mock.calls[0][0]
+    handlers.setPermissionRequestHandler.mock.calls[0]![0](null, permission, callback, details)
+    return callback.mock.calls[0]![0]
   }
   const check = (permission: string): boolean =>
-    handlers.setPermissionCheckHandler.mock.calls[0][0](null, permission, 'file:///', details)
+    handlers.setPermissionCheckHandler.mock.calls[0]![0](null, permission, 'file:///', details)
   expect([request('clipboard-sanitized-write'), check('clipboard-sanitized-write')]).toEqual([true, true])
   expect([request('media'), check('media')]).toEqual([false, false])
-  expect(handlers.setDevicePermissionHandler.mock.calls[0][0]({})).toBe(false)
+  expect(handlers.setDevicePermissionHandler.mock.calls[0]![0]({})).toBe(false)
 })

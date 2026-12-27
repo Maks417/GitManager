@@ -22,7 +22,7 @@ describe('stashing with options', () => {
     const repo = await repoWith({ 'a.txt': 'a\n' })
     write(repo, 'a.txt', 'b\n')
     await stashSave(repo, '  --all\nof it ')
-    expect((await listStashes(repo))[0].message).toBe('On main: --all of it')
+    expect((await listStashes(repo))[0]!.message).toBe('On main: --all of it')
   }, 30000)
 
   it('takes untracked files unless told not to', async () => {
@@ -58,7 +58,7 @@ describe('stashing with options', () => {
 
     await git(repo, 'commit', '-m', 'staged part')
     const [stash] = await listStashes(repo)
-    await stashPop(repo, stash.reflogSelector, stash.sha)
+    await stashPop(repo, stash!.reflogSelector, stash!.sha)
     expect(read(repo, 'b.txt')).toBe('unstaged\n')
     expect(read(repo, 'new.txt')).toBe('new\n')
     expect(existsSync(join(repo, 'gone.txt'))).toBe(false)
@@ -85,7 +85,7 @@ describe('files in a stash', () => {
     await git(repo, 'reset', '-q', '--', 'tracked.txt')
     write(repo, 'untracked file.txt', 'fresh\n')
     await stashSave(repo, 'all kinds')
-    const [{ reflogSelector: ref, sha }] = await listStashes(repo)
+    const { reflogSelector: ref, sha } = (await listStashes(repo))[0]!
 
     const { files, omittedFiles } = await getStashFiles(repo, ref, sha)
     expect(omittedFiles).toBeUndefined()
@@ -117,15 +117,15 @@ describe('files in a stash', () => {
     write(repo, 'new.txt', 'new\n')
     await stashSave(repo)
     const [untracked, tracked] = await listStashes(repo)
-    expect((await getStashFiles(repo, untracked.reflogSelector, untracked.sha)).files).toEqual([
+    expect((await getStashFiles(repo, untracked!.reflogSelector, untracked!.sha)).files).toEqual([
       { path: 'new.txt', status: 'added', untracked: true }
     ])
-    expect((await getStashFiles(repo, tracked.reflogSelector, tracked.sha)).files).toEqual([
+    expect((await getStashFiles(repo, tracked!.reflogSelector, tracked!.sha)).files).toEqual([
       { path: 'a.txt', status: 'modified' }
     ])
     await expect(
       getStashFileDiff(repo, {
-        repoPath: repo, ref: tracked.reflogSelector, sha: tracked.sha, path: 'new.txt', untracked: true
+        repoPath: repo, ref: tracked!.reflogSelector, sha: tracked!.sha, path: 'new.txt', untracked: true
       })
     ).rejects.toThrow(/no untracked files/)
   }, 30000)
@@ -137,7 +137,7 @@ describe('files in a stash', () => {
     const [first] = await listStashes(repo)
     write(repo, 'a.txt', 'second\n')
     await git(repo, 'stash', 'push', '-m', 'second')
-    const { reflogSelector: ref, sha } = first
+    const { reflogSelector: ref, sha } = first!
     await expect(getStashFiles(repo, ref, sha)).rejects.toThrow(/stash list has changed/)
     await expect(getStashFileDiff(repo, { repoPath: repo, ref, sha, path: 'a.txt' })).rejects.toThrow(
       /stash list has changed/

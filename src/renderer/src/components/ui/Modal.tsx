@@ -99,7 +99,7 @@ export function Modal({
     )
     if (target === null) return
     e.preventDefault()
-    ;(target < 0 ? dialog : focusable[target]).focus()
+    ;(target < 0 ? dialog : focusable[target]!).focus()
   }
 
   return (

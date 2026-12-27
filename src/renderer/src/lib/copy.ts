@@ -191,6 +191,12 @@ export const GIT_MISSING_MESSAGE =
 /** Under "Check again", when another look did not find Git either. */
 export const GIT_STILL_MISSING = 'Git is still not found. Finish installing it, then check again.'
 
+/** `failed` says what did not happen, such as "Could not check out main". */
+export const gitActionRunning = (failed: string): string =>
+  `${failed}: another Git action is still running. Wait for it to finish, then try again.`
+
+export const diagnosticsNotCopied = (reason: string): string => `Could not copy the diagnostics: ${reason}`
+
 export const CLONE_URL_SESSION_KEY = 'gm.cloneUrl'
 
 export const MONACO_FONT_FAMILY = 'IBM Plex Mono, Cascadia Code, Consolas, monospace'

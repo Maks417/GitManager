@@ -100,7 +100,7 @@ describe('log', () => {
     log('warn', 'loud', { a: 1 })
     expect(entries).toMatchObject([{ level: 'warn', source: 'worker', message: 'loud', details: { a: 1 } }])
     setLogSink('main', vi.fn(() => { throw new Error('disk full') }), 'debug')
-    expect(() => forwardLog(entries[0])).not.toThrow()
+    expect(() => forwardLog(entries[0]!)).not.toThrow()
   })
 
   it('reads the level from the environment', () => {

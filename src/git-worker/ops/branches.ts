@@ -236,20 +236,27 @@ export async function pullRemote(repoPath: string, ctx: RemoteOpContext = {}): P
   return done(/^Already up to date/m.test(merged.stdout))
 }
 
-/** Remote for a branch that has no upstream yet: `origin` if present, else the only remote. */
-async function defaultPushRemote(repoPath: string): Promise<string> {
+/** Where a push goes that names no remote: `origin` if present, else the only remote. */
+async function defaultPushRemote(repoPath: string, severalRemotes: (names: string) => string): Promise<string> {
   const remotes = (await gitOk(repoPath, ['remote']))
     .split('\n')
     .map((r) => r.trim())
     .filter(Boolean)
   if (remotes.includes('origin')) return 'origin'
-  if (remotes.length === 1) return remotes[0]
+  if (remotes.length === 1) return remotes[0]!
   throw new Error(
     remotes.length === 0
       ? 'This repository has no remote to push to.'
-      : `This branch has no upstream and there are several remotes (${remotes.join(', ')}). Set one from a terminal with git push -u <remote>.`
+      : severalRemotes(remotes.join(', '))
   )
 }
+
+const branchNeedsRemote = (names: string): string =>
+  `This branch has no upstream and there are several remotes (${names}). Set one from a terminal with git push -u <remote>.`
+
+const tagNeedsRemote = (tag: string, remove: boolean) => (names: string): string =>
+  `Tags are ${remove ? 'deleted on' : 'pushed to'} the remote called "origin", and this repository has several others instead (${names}). ` +
+  `Choose one from a terminal with git push ${remove ? '--delete ' : ''}<remote> refs/tags/${tag}.`
 
 /** A ref Git refused to update: a non-fast-forward push, or a force push whose lease no longer holds. */
 const REJECTED_RE = /^\s*! \[rejected\]/m
@@ -316,7 +323,7 @@ async function pushBranch(repoPath: string, force: boolean, ctx: RemoteOpContext
   })
   // A branch created here has no upstream yet: publish it and remember where it went.
   const target =
-    upstream.code === 0 ? [] : ['--set-upstream', await defaultPushRemote(repoPath), `HEAD:refs/heads/${branch}`]
+    upstream.code === 0 ? [] : ['--set-upstream', await defaultPushRemote(repoPath, branchNeedsRemote), `HEAD:refs/heads/${branch}`]
   const forceArgs = force ? ['--force-with-lease', '--force-if-includes'] : []
   let upToDate = false
   try {
@@ -398,7 +405,7 @@ export async function pushTag(
   ctx: RemoteOpContext = {}
 ): Promise<RemoteOpResult> {
   assertRevision(name, 'tag name')
-  const remote = await defaultPushRemote(repoPath)
+  const remote = await defaultPushRemote(repoPath, tagNeedsRemote(name, remove))
   const refspec = remove ? `:refs/tags/${name}` : `refs/tags/${name}:refs/tags/${name}`
   try {
     const result = await runNetwork(repoPath, ['push', '--progress', remote, refspec], ctx)

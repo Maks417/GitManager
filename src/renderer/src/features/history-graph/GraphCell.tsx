@@ -22,7 +22,7 @@ function GraphCellInner({ node, maxLane, isHead, width }: Props): React.JSX.Elem
   }
 
   const x = (lane: number): number => pad + lane * laneW + laneW / 2
-  const color = (lane: number): string => LANE_COLORS[lane % LANE_COLORS.length]
+  const color = (lane: number): string => LANE_COLORS[lane % LANE_COLORS.length]!
   const mid = h / 2
   const dotX = x(node.lane)
 

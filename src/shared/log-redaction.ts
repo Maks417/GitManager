@@ -44,8 +44,8 @@ const GLOBAL_OPTIONS_WITH_VALUE = new Set(['-c', '-C', '--git-dir', '--work-tree
 /** Index of the Git command (`commit` in `-c a=b commit -m x`), or -1. */
 export function gitCommandIndex(args: readonly string[]): number {
   for (let i = 0; i < args.length; i++) {
-    if (GLOBAL_OPTIONS_WITH_VALUE.has(args[i])) i++
-    else if (!args[i].startsWith('-')) return i
+    if (GLOBAL_OPTIONS_WITH_VALUE.has(args[i]!)) i++
+    else if (!args[i]!.startsWith('-')) return i
   }
   return -1
 }
@@ -55,11 +55,11 @@ const messageMarker = (message: string): string => `<message, ${message.length} 
 /** Git's arguments as they may be logged. Messages keep only their length. */
 export function redactGitArgs(args: readonly string[]): string[] {
   const commandIndex = gitCommandIndex(args)
-  const takesMessage = commandIndex >= 0 && !NO_MESSAGE_COMMANDS.has(args[commandIndex])
+  const takesMessage = commandIndex >= 0 && !NO_MESSAGE_COMMANDS.has(args[commandIndex]!)
   const result: string[] = []
   let onlyPaths = false
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i]
+    const arg = args[i]!
     const next = args[i + 1]
     if (arg === '--') onlyPaths = true
     if (!onlyPaths && takesMessage && i > commandIndex) {
@@ -72,7 +72,7 @@ export function redactGitArgs(args: readonly string[]): string[] {
       // `--message=x`, `-mx`
       const joined = /^(--message=|-m)([\s\S]+)$/.exec(arg)
       if (joined) {
-        result.push(`${joined[1]}${messageMarker(joined[2])}`)
+        result.push(`${joined[1]}${messageMarker(joined[2]!)}`)
         continue
       }
     }

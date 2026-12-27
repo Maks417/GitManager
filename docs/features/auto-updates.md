@@ -34,7 +34,7 @@ Check for and install updates published to GitHub Releases via `electron-updater
 
 ## Edge cases & rules
 
-- Requires packaged app + publish config / `GH_TOKEN` for release pipelines.
+- Only a packaged app checks. The feed is the GitHub repository named under `publish` in `electron-builder.yml`; no token is needed to read it.
 - Releases are built from `v*` tags that match `package.json`. Each platform uploads to a draft release, and the release is published only after the Windows and macOS jobs succeed, so those clients never see a release without its `latest.yml` / `latest-mac.yml`. Linux is optional (`continue-on-error`): when its job fails, the release is published without Linux files or `latest-linux.yml`.
 - `autoDownload` and `autoInstallOnAppQuit` are enabled when checking in packaged mode, except on macOS builds without a Developer ID: Squirrel.Mac refuses their updates, so a download would only end in an error. There `UpdateStatus.releaseUrl` carries the releases page instead (it is `null` everywhere else).
 - The build-time constant `__MAC_SIGNED__` ([`electron.vite.config.ts`](../../electron.vite.config.ts)) says whether a macOS build is signed. It is true only when `GIT_MANAGER_MAC_SIGNED=1` is set, which the release workflow does when the `MAC_CSC_LINK` secret is present.

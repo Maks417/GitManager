@@ -24,7 +24,7 @@ import { StashFilesModal } from './StashFilesModal'
 import { StashModal } from './StashModal'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
-import { FileDiffViewer } from '../diff/FileDiffViewer'
+import { FileDiffViewer } from '../lazy-monaco-views'
 import { OperationBar } from '../../components/OperationBar'
 import { Splitter } from '../../components/Splitter'
 import { Button, IconButton, SegmentedControl } from '../../components/ui'
@@ -77,7 +77,7 @@ const NONE_CHECKED: ReadonlySet<string> = new Set()
 
 export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): React.JSX.Element {
   const repoPath = useActiveRepo().path
-  const { status } = useStatus()
+  const { status, statusLoaded } = useStatus()
   const { identity, rebaseInProgress, mergeInProgress, sequencerOp } = useSession()
   const { afterGitMutation } = useSessionActions()
   const { focusedStatusPath: focusedPath, diffSide } = useSelectionFocus()
@@ -481,20 +481,24 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     return (
       <div className="changes-workspace changes-workspace-empty">
         <div className="empty-state changes-empty">
-          <div>
-            <h3>Working tree clean</h3>
-            <p className="muted">No uncommitted changes.</p>
-            <Button
-              variant="primary"
-              className="mt-3"
-              icon={<History size={16} strokeWidth={1.75} />}
-              hint="Browse commit history"
-              title="Browse commit history"
-              onClick={goHistory}
-            >
-              Browse History
-            </Button>
-          </div>
+          {statusLoaded ? (
+            <div>
+              <h3>Working tree clean</h3>
+              <p className="muted">No uncommitted changes.</p>
+              <Button
+                variant="primary"
+                className="mt-3"
+                icon={<History size={16} strokeWidth={1.75} />}
+                hint="Browse commit history"
+                title="Browse commit history"
+                onClick={goHistory}
+              >
+                Browse History
+              </Button>
+            </div>
+          ) : (
+            <p className="muted">Loading changes…</p>
+          )}
         </div>
         <div className="changes-footer-stack">
           <LongRunningNotice busy={busy && !remoteOp} repoPath={repoPath} />

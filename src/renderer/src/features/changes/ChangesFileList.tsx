@@ -189,9 +189,9 @@ export const ChangesFileList = memo(function ChangesFileList({
   const navCount = stagedNavCount + (changesExpanded ? changesEntries.length : 0)
   const rowAt = (index: number): { entry: StatusEntry; side: DiffSide; sectionIndex: number } | null => {
     if (index < 0 || index >= navCount) return null
-    if (index < stagedNavCount) return { entry: stagedEntries[index], side: 'staged', sectionIndex: index }
+    if (index < stagedNavCount) return { entry: stagedEntries[index]!, side: 'staged', sectionIndex: index }
     const sectionIndex = index - stagedNavCount
-    return { entry: changesEntries[sectionIndex], side: 'unstaged', sectionIndex }
+    return { entry: changesEntries[sectionIndex]!, side: 'unstaged', sectionIndex }
   }
 
   const activeSectionIndex = useMemo(() => {

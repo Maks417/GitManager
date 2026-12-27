@@ -45,4 +45,4 @@ After publication, install or update on each supported platform and verify start
 
 If a published release has a critical regression, return it to draft to stop offering it through the release feed, investigate, and publish a corrected version with a new tag. Do not move an already published tag. Users already on the affected version can reinstall a previous release; auto-update does not automatically downgrade them.
 
-Keep the user's profile and repositories intact when reinstalling. Recovery refs introduced in 1.2.0 live in each repository and remain reachable independently of the app version. Save current edits before attempting a manual Git repair.
+Keep the user's profile and repositories intact when reinstalling. Recovery refs introduced in 1.2.0 live in each repository, whatever the app version. Versions after 1.3.0 delete those older than 90 days or beyond the newest 300 ([Recovery](features/recovery.md#how-long-backups-are-kept)). Save current edits before attempting a manual Git repair.

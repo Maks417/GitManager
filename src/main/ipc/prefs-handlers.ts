@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { IpcChannels } from '@shared/ipc'
+import { AppPreferencesSchema, IpcChannels } from '@shared/ipc'
 import { assertToolsAllowed } from '../open-external'
 import { loadPreferences, savePreferences } from '../storage'
 import { applyThemePreference } from '../theme'
@@ -11,10 +11,11 @@ export function registerPrefsHandlers(): void {
     assertSender(event)
     return loadPreferences()
   })
-  ipcMain.handle(IpcChannels.prefs.set, async (event, partial: unknown) => {
+  ipcMain.handle(IpcChannels.prefs.set, async (event, raw: unknown) => {
     assertSender(event)
+    const partial = AppPreferencesSchema.partial().parse(raw)
     assertToolsAllowed(partial)
-    const next = savePreferences(partial as Record<string, unknown>)
+    const next = savePreferences(partial)
     applyThemePreference(next.theme)
     setPeriodicChecks(next.checkUpdatesOnStart)
     return next

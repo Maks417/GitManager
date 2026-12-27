@@ -6,8 +6,8 @@ import { fileStatusLabel, fileStatusLetter, statusKindFor } from '../src/rendere
 function tracked(xy: string): StatusEntry {
   return {
     path: 'file.txt',
-    indexStatus: xy[0],
-    workTreeStatus: xy[1],
+    indexStatus: xy[0]!,
+    workTreeStatus: xy[1]!,
     staged: xy[0] !== '.',
     unstaged: xy[1] !== '.',
     untracked: false,

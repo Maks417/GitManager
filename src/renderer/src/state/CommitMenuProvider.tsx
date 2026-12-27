@@ -14,6 +14,7 @@ import {
   confirmRebase,
   confirmRevert
 } from '../lib/copy'
+import { canMoveTo, operationBlocked } from '../logic/commit-actions'
 import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
 import { useConfirm } from './ConfirmProvider'
 import { useRequiredContext } from './context'
@@ -59,8 +60,9 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
   const itemsFor = (commit: Commit): MenuItem[] => {
     const short = commit.shortSha
     const isHead = commit.sha === headSha
-    // Another merge, rebase, cherry-pick or revert must finish first.
-    const blocked = busy || rebaseInProgress || mergeInProgress || sequencerOp !== null
+    const activity = { busy, rebaseInProgress, mergeInProgress, sequencerOp }
+    const blocked = operationBlocked(activity)
+    const stays = !canMoveTo(commit.sha, headSha, activity)
     const hasRemote = (activeRepo?.remotes.length ?? 0) > 0
     const tags = commit.refs.filter((r) => r.type === 'tag').map((r) => r.name)
     const afterConfirm = (request: Parameters<typeof confirm>[0], then: () => void) => (): void => {
@@ -88,17 +90,17 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
       {
         label: `Merge into ${onto}`,
         separatorBefore: true,
-        disabled: blocked || isHead,
+        disabled: stays,
         onSelect: afterConfirm(confirmMerge(short), () => void actions.runMergeOrRebase('merge', commit.sha))
       },
       {
         label: `Rebase ${onto} onto this`,
-        disabled: blocked || isHead,
+        disabled: stays,
         onSelect: afterConfirm(confirmRebase(short), () => void actions.runMergeOrRebase('rebase', commit.sha))
       },
       {
         label: `Cherry-pick onto ${onto}`,
-        disabled: blocked || isHead,
+        disabled: stays,
         onSelect: afterConfirm(confirmCherryPick(short, commit.subject, onto), () =>
           void actions.runMergeOrRebase('cherryPick', commit.sha)
         )
@@ -113,7 +115,7 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
       {
         label: `Reset ${onto} to here`,
         danger: true,
-        disabled: blocked || isHead,
+        disabled: stays,
         onSelect: () => setDialog({ kind: 'reset', commit })
       }
     ]

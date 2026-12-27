@@ -16,8 +16,8 @@ History-first view of commits: a multi-lane topology graph, searchable log, and 
 6. Preference `historyFilter` can limit to the current branch (branch pages use portable `git log --skip`). An applied `branch:` search replaces that filter.
 7. Click a commit → detail pane lists files and loads the commit body; pick a file → its diff, inline or side by side as in Changes ([Diff view](working-tree.md#diff-view); blob size probed, text capped for Monaco).
 8. Working-copy row / Changes mode shows the working tree. Going back to History selects the commit that was selected before when it is still listed (otherwise the newest), without loading its details again.
-9. **Compare…** reviews two branches, tags or commits as exact snapshots or changes since their common ancestor ([Reference comparison](reference-comparison.md)). A commit's actions menu has **Compare with HEAD…**.
-10. **Recovery…** lists saved backups and recent HEAD history. Recovery refs are excluded from the normal all-branches graph ([Recovery](recovery.md)).
+9. **Compare** reviews two branches, tags or commits as exact snapshots or changes since their common ancestor ([Reference comparison](reference-comparison.md)). A commit's menu (right-click, Shift+F10, or **More** in the inspector) has **Compare with HEAD** and the other [commit actions](commit-actions.md); a file's menu has [File history](file-history.md) and [Blame](blame.md).
+10. **Recovery** lists saved backups and recent HEAD history. Recovery refs are excluded from the normal all-branches graph ([Recovery](recovery.md)).
 
 Commit rows name their refs in pills before the message: the current branch (check icon, or `HEAD` when detached), then local branches (branch icon), remote branches (cloud icon, dashed border) and tags (tag icon). A branch and its namesake on a remote at the same commit share one pill, `main` with the remote's name after it; with several remotes, `origin` joins and the others keep their own pill. Rows show up to three pills and a `+N` pill for the rest; hover any of them for full names. Long names are cut first, and the pills never take more than 60% of the message column. A remote's `HEAD` pointer gets no pill. Both All branches and Current branch show the refs of their displayed commits.
 
@@ -39,13 +39,13 @@ All shortcuts: **Help → Keyboard Shortcuts** ([Keyboard shortcuts](keyboard-sh
 
 Search suggestions have their own keys (step 4 above). The commit list and the file list keep keyboard focus on the list itself and mark the active row with `aria-activedescendant`, so focus survives rows leaving the virtualized list.
 
-## Performance notes (Windows + macOS)
+## Performance notes
 
 - List `git log` omits commit bodies; body is loaded only in commit detail.
 - Commit detail loads 120 ms after the selection stops changing, and a file diff only once that commit's detail has arrived, so holding an arrow key does not run Git for every commit it passes.
 - A commit's details never change, so they load once per selection: coming back to the commit or refreshing the list does not run `git show` again.
 - History paging uses portable argv (`shell: false`, `LC_ALL=C`) so Apple Xcode CLT Git and Homebrew Git behave like Git for Windows.
-- Minimum practical Git: **2.20+** (common on current Apple CLT and Homebrew). Features used: `log --date-order --decorate=full --skip --exclude --stdin`, `--fixed-strings --regexp-ignore-case`, `for-each-ref`, `diff-tree -z -M --root`, `cat-file -s`, `status --porcelain=v2 -z`.
+- The app needs Git 2.23 or newer ([`git-messages.ts`](../../src/shared/git-messages.ts)). Git features History uses: `log --date-order --decorate=full --skip --exclude --stdin`, `--fixed-strings --regexp-ignore-case`, `for-each-ref`, `diff-tree -z -M --root`, `cat-file -s`, `status --porcelain=v2 -z`.
 - Git ops run in an Electron `utilityProcess` worker, with in-process fallback if the worker cannot start.
 - The history list is window-virtualized (fixed 34px rows) so multi-page loads stay responsive on Retina displays. Scroll updates batch on animation frames and only re-render when the visible row window changes.
 - The worker returns commits only; the renderer lays out the graph once. Load-more appends graph lanes from a saved checkpoint in O(page size); tip splice/rewrite still relayouts the full list because the prefix can change. A tip refresh keeps the loaded objects of unchanged commits, and a refresh that changed nothing keeps the whole list, so rows do not render again. Ref colors continue from the commits already shown, so a ref keeps its color across pages and refreshes.
@@ -75,7 +75,7 @@ Search suggestions have their own keys (step 4 above). The commit list and the f
 ## Data touched
 
 - Reads: commits, refs, graph nodes, file lists, blob text for diffs
-- Does not mutate the repository
+- Changes no commits, refs or files. The only thing it writes is Git's commit-graph file ([Performance notes](#performance-notes))
 
 ## Edge cases & rules
 
@@ -104,13 +104,13 @@ sequenceDiagram
   participant UI as HistoryGraph
   participant Main as Main IPC
   participant Git as git-worker
-  participant Layout as history-core
+  participant Layout as history-core (in the renderer)
   User->>UI: open repo / search / scroll
   UI->>Main: history.load
   Main->>Git: loadHistory
-  Git->>Layout: layoutCommitGraph
-  Layout-->>Git: GraphNode[]
   Git-->>UI: HistoryPage
+  UI->>Layout: layoutCommitGraphWithCheckpoint
+  Layout-->>UI: GraphNode[]
   User->>UI: select commit + file
   UI->>Main: history.commitDetail / fileDiff
   Main->>Git: getCommitDetail / getFileDiff

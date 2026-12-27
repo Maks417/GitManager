@@ -1,15 +1,16 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MenuChannels, type MenuChannel } from '../src/shared/ipc'
+import { IpcChannels, MenuChannels, type MenuChannel } from '../src/shared/ipc'
 import { canRunMenuCommand } from '../src/shared/menu-command-guard'
+import { copyDiagnostics } from '../src/main/diagnostics'
 import { buildAppMenu, resetMenuState, setMenuState } from '../src/main/menu'
 
 type Item = MenuItemConstructorOptions & { enabled: boolean }
 
-const electron = vi.hoisted(() => ({ items: [] as unknown[], send: vi.fn() }))
+const electron = vi.hoisted(() => ({ items: [] as unknown[], send: vi.fn(), windows: [] as unknown[] }))
 vi.mock('electron', () => ({
   app: { name: 'Git Manager' },
-  BrowserWindow: { getFocusedWindow: () => ({ webContents: { send: electron.send } }), getAllWindows: () => [] },
+  BrowserWindow: { getFocusedWindow: () => ({ webContents: { send: electron.send } }), getAllWindows: () => electron.windows },
   Menu: {
     buildFromTemplate: (template: MenuItemConstructorOptions[]) => {
       const flatten = (list: MenuItemConstructorOptions[]): Item[] =>
@@ -102,5 +103,22 @@ describe.each(['win32', 'linux', 'darwin'] as const)('application menu on %s', (
     buildOn(name)
     setMenuState({ hasRepo: false, modalOpen: true })
     expect(items().filter((item) => !item.id && !item.enabled)).toEqual([])
+  })
+})
+
+describe('Copy Diagnostics', () => {
+  afterEach(() => void (electron.windows = []))
+
+  it.each([
+    ['says so once the text is on the clipboard', undefined, null],
+    ['says why it is not', new Error('clipboard is locked'), 'clipboard is locked']
+  ])('%s', async (_name, error, told) => {
+    const send = vi.fn()
+    electron.windows = [{ webContents: { send } }]
+    if (error) vi.mocked(copyDiagnostics).mockRejectedValueOnce(error)
+    buildAppMenu()
+    ;(items().find((item) => item.label === 'Copy Diagnostics')?.click as () => void)()
+    await vi.waitFor(() => expect(send).toHaveBeenCalled())
+    expect(send.mock.calls).toEqual([[IpcChannels.app.onDiagnosticsCopied, told]])
   })
 })

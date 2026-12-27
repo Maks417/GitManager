@@ -77,7 +77,7 @@ function parseListCommitRecord(record: string): Commit | null {
 
 /** The commit id a list record starts with. */
 function recordSha(record: string): string {
-  return record.trimStart().split('\x1f', 1)[0]
+  return record.trimStart().split('\x1f', 1)[0]!
 }
 
 function appendSearchArgs(args: string[], search: HistorySearch | null, author: string | undefined): void {
@@ -249,7 +249,7 @@ export async function loadHistory(query: HistoryQuery): Promise<HistoryPage> {
     maxRecords: reveal ? undefined : limit + 2,
     stopWhen: reveal
       ? (records) => {
-          if (revealIndex < 0 && recordSha(records[records.length - 1]) === reveal) {
+          if (revealIndex < 0 && recordSha(records[records.length - 1]!) === reveal) {
             revealIndex = records.length - 1
           }
           return revealIndex >= 0 ? records.length > revealIndex + limit : records.length >= REVEAL_MAX_COMMITS
@@ -350,7 +350,7 @@ export async function getCommitDetail(repoPath: string, sha: string): Promise<Co
 
   const files = parseNameStatusZ(nameStatus)
   return {
-    commit: decorateCommitsWithColors([commit])[0],
+    commit: decorateCommitsWithColors([commit])[0]!,
     ...limitFileList(files, MAX_DETAIL_FILES)
   }
 }

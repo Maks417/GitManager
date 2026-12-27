@@ -30,4 +30,35 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # Not `npm run build`, which would repeat the typecheck.
+      - run: npx electron-vite build
       - run: npm test
+      # The smoke suite starts the built app; a Linux runner has no display.
+      - name: Smoke suite (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" npm run test:e2e
+      - name: Smoke suite
+        if: runner.os != 'Linux'
+        run: npm run test:e2e
+      # Screenshots of the failed checks.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-${{ matrix.os }}
+          path: test-results/
+          if-no-files-found: ignore
+
+  package:
+    # The release's packaging step up to the unpacked app, so that a break shows here and not on release day:
+    # scripts/after-pack.cjs checks the archive, the fuses and the license notices. On Windows, because the
+    # compression manifest and the locale check only run there. Nothing is signed (no certificate) or uploaded.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-vite build
+      - run: npx electron-builder --dir --publish never

@@ -200,20 +200,23 @@ export function planWatchTargets(repoPath: string, gitDirs?: GitDirs): WatchTarg
   return targets
 }
 
+function errorText(err: unknown): string {
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- whatever was thrown, only searched for known words
+  return err instanceof Error ? err.message : String(err ?? '')
+}
+
 /** ENOSPC is Linux's inotify watch limit; EMFILE, too many open files. Either way more watches fail too. */
 export function isWatchLimitError(err: unknown): boolean {
   const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : ''
   if (code === 'ENOSPC' || code === 'EMFILE') return true
-  const message = err instanceof Error ? err.message : String(err ?? '')
+  const message = errorText(err)
   return /\b(ENOSPC|EMFILE)\b|limit for number of file watchers|too many open files/i.test(message)
 }
 
 /** What to tell the user when watching fell back to polling, including how to lift the limit on Linux. */
 export function watchLimitReason(err: unknown, platform: NodeJS.Platform = process.platform): string {
   const seconds = Math.round(POLL_INTERVAL_MS / 1000)
-  const detail = `${err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : ''} ${
-    err instanceof Error ? err.message : String(err ?? '')
-  }`
+  const detail = `${err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : ''} ${errorText(err)}`
   if (platform === 'linux' && /ENOSPC|file watchers/i.test(detail)) {
     return (
       `This computer's limit on watched folders (fs.inotify.max_user_watches) is used up, so changes are ` +
@@ -359,7 +362,7 @@ export function createIgnoredFolderCache(): IgnoredFolderCache {
 
 export interface TrackedNoiseGate {
   /** Whether this noisy path matters. While that is unknown: false, and `onTracked` reports it later if so. */
-  keeps(rel: string): boolean
+  keeps: (rel: string) => boolean
   /** The index changed: what is tracked may have too. */
   invalidate(): void
 }

@@ -13,7 +13,8 @@ const electron = vi.hoisted(() => ({
   userData: '',
   picked: '',
   handlers: new Map<string, unknown>(),
-  trashed: [] as string[]
+  trashed: [] as string[],
+  shown: [] as string[]
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => electron.userData, getAppPath: () => electron.userData, getVersion: () => '1.0.0' },
@@ -24,9 +25,10 @@ vi.mock('electron', () => ({
     handle: (channel: string, handler: unknown) => electron.handlers.set(channel, handler),
     on: () => undefined
   },
-  shell: { trashItem: async (path: string) => void electron.trashed.push(path), showItemInFolder: () => undefined }
+  shell: { trashItem: async (path: string) => void electron.trashed.push(path), showItemInFolder: (path: string) => void electron.shown.push(path) }
 }))
-vi.mock('../src/main/updater', () => ({ subscribeUpdateStatus: () => undefined }))
+vi.mock('../src/main/updater', () => ({ subscribeUpdateStatus: () => undefined, setPeriodicChecks: () => undefined }))
+vi.mock('../src/main/theme', () => ({ applyThemePreference: () => undefined }))
 vi.mock('../src/main/quit', () => ({ quitGuard: {} }))
 vi.mock('../src/main/ipc/assert-sender', () => ({ assertSender: () => undefined }))
 
@@ -159,6 +161,14 @@ describe('IPC handlers', () => {
     expect(await call(IpcChannels.repo.status, wt)).toEqual([])
   }, 60000)
 
+  it('show a file in its folder, and say so when it is gone', async () => {
+    const dir = await initRepo(tempDir('gm-shown-'))
+    await pick(dir)
+    await call(IpcChannels.shell.showInFolder, dir, 'README.md')
+    await expect(call(IpcChannels.shell.showInFolder, dir, 'gone.txt')).rejects.toThrow(/gone\.txt is not in the working tree/)
+    expect(electron.shown).toEqual([join(dir, 'README.md')])
+  }, 60000)
+
   it('add a repository whose settings run programs only after a yes', async () => {
     const dir = await initRepo(tempDir('gm-asked-'))
     const marker = join(dir, 'marker.txt').replace(/\\/g, '/')
@@ -198,6 +208,14 @@ describe('IPC handlers', () => {
     await call(IpcChannels.repo.add, asked)
     expect(storage.loadRepositories()).toHaveLength(2)
   }, 60000)
+
+  it('change only the preferences they are given', async () => {
+    const set = (prefs: unknown): Promise<unknown> => call(IpcChannels.prefs.set, prefs)
+    await set({ detailDock: 'right', sidebarWidth: 300 })
+    expect(await set({ diffWordWrap: true, unknown: 1 })).toMatchObject({ detailDock: 'right', sidebarWidth: 300, diffWordWrap: true })
+    await expect(set('dark')).rejects.toThrow()
+    expect(await call(IpcChannels.prefs.get)).toMatchObject({ detailDock: 'right', sidebarWidth: 300, diffWordWrap: true })
+  })
 
   it('never discard, or save over, what is in .git', async () => {
     const dir = await initRepo(tempDir('gm-gitdir-'))

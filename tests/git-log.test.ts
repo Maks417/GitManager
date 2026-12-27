@@ -69,6 +69,6 @@ describe('git runner', () => {
       message: 'Git command failed',
       details: { args: ['no-such-command'], code: result.code, repo: tmpdir() }
     })
-    expect(entries[0].details?.stderr).toContain('no-such-command')
+    expect(entries[0]!.details?.stderr).toContain('no-such-command')
   })
 })

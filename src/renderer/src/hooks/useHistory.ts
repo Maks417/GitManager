@@ -436,7 +436,14 @@ export function useHistory({
       setSelectedFile(null)
       setDiff(null)
       setRemoteBranches([])
-      void refreshRepoMeta(activeRepo)
+      const { path } = activeRepo
+      const source = errorSource('refresh', path)
+      refreshRepoMeta(activeRepo).then(
+        () => setError(null, source),
+        (err: unknown) => {
+          if (isCurrentRepo(path)) setError(toErrorMessage(err), source)
+        }
+      )
     }
     // The Git action that changed the branch may be loading this list already.
     if (loads.needsLoad(key)) void loadHistory(activeRepo, search, { background: true })

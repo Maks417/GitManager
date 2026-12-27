@@ -2,15 +2,15 @@
 
 ## Purpose
 
-Resolve merge and rebase conflicts with a VS Code-style flow: list conflicted files, show three-way sides, parse conflict markers into regions, choose ours/theirs/both or edit manually, then stage the result.
+Resolve the conflicts of a merge, rebase, cherry-pick, revert or stash with a VS Code-style flow: list conflicted files, show three-way sides, parse conflict markers into regions, choose ours/theirs/both or edit manually, then stage the result.
 
 ## User flow
 
-1. Merge/rebase leaves conflicts, or status already has conflicted paths → modal opens (nearly full window).
+1. A merge, rebase, cherry-pick or revert that leaves conflicts opens the editor (nearly full window). **Resolve conflicts** in the toolbar opens it whenever there are conflicted files.
 2. Select a conflicted file (a row of buttons, or a column beside the editors when there are more than four); each shows its conflicts left, and files saved in this session stay listed with a check. The result buffer is the work-tree file Git produced — non-overlapping changes from both sides are already merged and markers remain only around real conflicts. The editor jumps to the first conflict.
 3. Find conflicts: they are colored in every pane (ours green, theirs blue, base grey, markers red) and marked on each scrollbar; lines each side changed from the base are tinted lightly. **‹ / ›** or **F7 / Shift+F7** move between conflicts and scroll every pane to it. With **Scroll together** on (default), scrolling any pane scrolls the others to the matching lines.
 4. Resolve: the toolbar pinned at the active conflict offers **Accept ours / Accept theirs / Both / Both, theirs first**; the main toolbar has the same for the conflict under the cursor. Each resolution is one Ctrl+Z step; **Start over** goes back to Git's merge. Or edit the result directly. **Save & stage** or **Ctrl+S** (⌘S on macOS) stages the file and opens the next one; leaving a file with unsaved changes asks first, and so do **Close**, **Continue** and **Skip commit**. **Take ours / Take theirs** resolves the whole file instead (for a modify/delete conflict, taking the deleting side removes the file); with unsaved changes it asks first too.
-5. If rebasing: **Continue rebase**, **Skip commit**, or **Abort rebase** from the modal. If merging: **Abort merge** here, or commit from Changes to finish the merge (allowed even when the resolution changes nothing).
+5. If rebasing: **Continue rebase**, **Skip commit**, or **Abort rebase** from the modal. A [cherry-pick or revert](commit-actions.md#cherry-pick-and-revert) has the same three buttons. If merging: **Abort merge** here, or commit from Changes to finish the merge (allowed even when the resolution changes nothing).
 
 Layout: **Columns** (ours | result | theirs) or **Stacked** (ours and theirs above a full-width result), saved as `AppPreferences.mergeEditorLayout`. **Base** adds the common ancestor as a fourth pane, with the lines each side replaced colored. The chosen layout applies at any window size; in a window under 700 px high the editors keep 260 px and the dialog scrolls, with its buttons in view.
 
@@ -19,8 +19,11 @@ Layout: **Columns** (ours | result | theirs) or **Stacked** (ours and theirs abo
 | Piece | File |
 |---|---|
 | Modal UI | [`src/renderer/src/features/merge-editor/MergeEditorModal.tsx`](../../src/renderer/src/features/merge-editor/MergeEditorModal.tsx) |
-| Conflict colors / inline toolbar | [`merge-decorations.ts`](../../src/renderer/src/features/merge-editor/merge-decorations.ts), [`merge-conflict-actions.ts`](../../src/renderer/src/features/merge-editor/merge-conflict-actions.ts) |
-| Pane line matching (scrolling together) | [`src/renderer/src/logic/merge-scroll.ts`](../../src/renderer/src/logic/merge-scroll.ts) |
+| Its parts: file list, toolbar, panes, footer | [`MergeFileButtons.tsx`](../../src/renderer/src/features/merge-editor/MergeFileButtons.tsx), [`MergeToolbar.tsx`](../../src/renderer/src/features/merge-editor/MergeToolbar.tsx), [`MergePanes.tsx`](../../src/renderer/src/features/merge-editor/MergePanes.tsx), [`MergeFooter.tsx`](../../src/renderer/src/features/merge-editor/MergeFooter.tsx) |
+| Conflicted files and the open one's sides | [`useMergeFiles.ts`](../../src/renderer/src/features/merge-editor/useMergeFiles.ts) |
+| Mounted editors, moving between and resolving conflicts | [`usePaneEditors.ts`](../../src/renderer/src/features/merge-editor/usePaneEditors.ts), [`useConflictNavigation.ts`](../../src/renderer/src/features/merge-editor/useConflictNavigation.ts) |
+| Conflict colors / inline toolbar | [`useConflictMarks.ts`](../../src/renderer/src/features/merge-editor/useConflictMarks.ts), [`merge-decorations.ts`](../../src/renderer/src/features/merge-editor/merge-decorations.ts), [`merge-conflict-actions.ts`](../../src/renderer/src/features/merge-editor/merge-conflict-actions.ts) |
+| Pane line matching (scrolling together) | [`useLinkedScroll.ts`](../../src/renderer/src/features/merge-editor/useLinkedScroll.ts), [`src/renderer/src/logic/merge-scroll.ts`](../../src/renderer/src/logic/merge-scroll.ts) |
 | Marker parse / locate / resolve | [`src/merge-core/conflict.ts`](../../src/merge-core/conflict.ts) |
 | Git sides + save | [`src/git-worker/ops/merge.ts`](../../src/git-worker/ops/merge.ts) |
 | Merge IPC | [`src/main/ipc/merge-handlers.ts`](../../src/main/ipc/merge-handlers.ts) |

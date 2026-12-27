@@ -35,6 +35,8 @@ export type SessionState = Pick<
 /** Kept apart from the session: status changes on every file edit while live watch is on. */
 export interface StatusState {
   status: StatusEntry[]
+  /** False until the repository just opened has answered. */
+  statusLoaded: boolean
   conflictCount: number
 }
 
@@ -95,6 +97,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
     repoRemoveError,
     repoRemoveWarning,
     status,
+    statusLoaded,
     statusChange,
     setActiveRepo,
     getActiveRepo,
@@ -162,8 +165,8 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
   )
 
   const statusState = useMemo<StatusState>(
-    () => ({ status, conflictCount: status.filter((s) => s.conflicted).length }),
-    [status]
+    () => ({ status, statusLoaded, conflictCount: status.filter((s) => s.conflicted).length }),
+    [status, statusLoaded]
   )
 
   const actions = useMemo<SessionActions>(

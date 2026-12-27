@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type React from 'react'
 import type { AppInfo, UpdateStatus } from '@shared/ipc'
 import { Banner, Button, IconButton, Modal } from '../../components/ui'
+import { useExternalTools } from '../../hooks/useExternalTools'
 import { toErrorMessage } from '../../lib/errors'
 import logoUrl from '../../../favicon.svg'
 import { GitHubIcon, LinkedInIcon } from './BrandIcons'
@@ -15,14 +16,11 @@ const AUTHOR = {
 interface Props {
   status: UpdateStatus | null
   onClose: () => void
-  onStatus: (s: UpdateStatus) => void
+  onCheck: () => void
 }
 
-function openExternal(url: string): void {
-  void window.gitManager.shell.openExternal(url)
-}
-
-export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Element {
+export function AboutModal({ status, onClose, onCheck }: Props): React.JSX.Element {
+  const { openLink } = useExternalTools()
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -82,7 +80,7 @@ export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Elem
             <>
               {' '}
               (
-              <button type="button" className="link-btn" onClick={() => openExternal(releasesUrl)}>
+              <button type="button" className="link-btn" onClick={() => openLink(releasesUrl)}>
                 release notes
               </button>
               )
@@ -93,10 +91,10 @@ export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Elem
         <div className="about-author">
           <span className="about-author-name">Created by {AUTHOR.name}</span>
           <div className="about-social">
-            <IconButton label={`${AUTHOR.name} on GitHub`} onClick={() => openExternal(AUTHOR.github)}>
+            <IconButton label={`${AUTHOR.name} on GitHub`} onClick={() => openLink(AUTHOR.github)}>
               <GitHubIcon />
             </IconButton>
-            <IconButton label={`${AUTHOR.name} on LinkedIn`} onClick={() => openExternal(AUTHOR.linkedin)}>
+            <IconButton label={`${AUTHOR.name} on LinkedIn`} onClick={() => openLink(AUTHOR.linkedin)}>
               <LinkedInIcon />
             </IconButton>
           </div>
@@ -110,13 +108,13 @@ export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Elem
               Restart & install
             </Button>
           ) : updateUrl ? (
-            <Button variant="primary" onClick={() => openExternal(updateUrl)}>
+            <Button variant="primary" onClick={() => openLink(updateUrl)}>
               Open releases page
             </Button>
           ) : (
             <Button
               disabled={Boolean(status?.checking || (status?.available && !status.error))}
-              onClick={() => void window.gitManager.updater.check().then(onStatus)}
+              onClick={onCheck}
             >
               Check for Updates
             </Button>
@@ -127,12 +125,12 @@ export function AboutModal({ status, onClose, onStatus }: Props): React.JSX.Elem
 
         <div className="about-links">
           {info && (
-            <button type="button" className="link-btn" onClick={() => openExternal(info.homepage)}>
+            <button type="button" className="link-btn" onClick={() => openLink(info.homepage)}>
               View on GitHub
             </button>
           )}
           {licenseUrl && (
-            <button type="button" className="link-btn" onClick={() => openExternal(licenseUrl)}>
+            <button type="button" className="link-btn" onClick={() => openLink(licenseUrl)}>
               License and Open Source Notices
             </button>
           )}

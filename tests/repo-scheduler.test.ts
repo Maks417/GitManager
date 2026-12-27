@@ -57,9 +57,9 @@ describe('createRepoScheduler', () => {
 
     await flush()
     expect(maxActive).toBe(2)
-    gates[0].resolve()
-    gates[1].resolve()
-    gates[2].resolve()
+    gates[0]!.resolve()
+    gates[1]!.resolve()
+    gates[2]!.resolve()
     await Promise.all(jobs)
     expect(maxActive).toBe(2)
   })

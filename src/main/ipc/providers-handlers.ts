@@ -1,6 +1,5 @@
 import { ipcMain } from 'electron'
 import { IpcChannels, ProviderIdSchema } from '@shared/ipc'
-import type { ProviderId } from '@shared/providers'
 import { connectWithToken, listRemoteRepos } from '../providers'
 import { getAccountToken, loadAccounts, saveAccounts, storeAccountToken } from '../storage'
 import { assertSender } from './assert-sender'
@@ -24,7 +23,7 @@ export function registerProvidersHandlers(): void {
     IpcChannels.providers.saveToken,
     async (event, providerRaw: unknown, tokenRaw: unknown, username?: unknown, baseUrl?: unknown) => {
       assertSender(event)
-      const provider = ProviderIdSchema.parse(providerRaw) as ProviderId
+      const provider = ProviderIdSchema.parse(providerRaw)
       const token = NonEmptyStringSchema.parse(tokenRaw)
       const { account, authUser } = await connectWithToken(provider, token, optionalText(username), {
         baseUrl: optionalText(baseUrl)

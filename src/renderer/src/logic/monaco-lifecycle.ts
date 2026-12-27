@@ -31,6 +31,7 @@ export function disposeWhenDiffSettled(
 ): void {
   let done = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  // eslint-disable-next-line prefer-const -- teardown may run before it is assigned, and would throw on a const
   let subscription: { dispose(): void } | undefined
 
   const teardown = (): void => {

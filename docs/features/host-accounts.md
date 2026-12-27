@@ -6,9 +6,9 @@ Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal
 
 ## User flow
 
-1. Open Accounts modal → choose provider → paste token. For a self-managed GitLab, also enter its address (for example `https://gitlab.example.com`); leave it empty for GitLab.com. Bitbucket also needs the Atlassian account email; API calls use HTTP Basic auth with email + API token.
+1. Open **File → Accounts** (or **Connect GitHub / GitLab / Bitbucket** on the welcome screen), choose a provider and paste a token. For a self-managed GitLab, also enter its address (for example `https://gitlab.example.com`); leave it empty for GitLab.com. Bitbucket also needs the Atlassian account email; API calls use HTTP Basic auth with email + API token.
 2. Token is validated against the host `/user` API (`<address>/api/v4/user` for GitLab); account metadata is stored; token encrypted at rest.
-3. List remote repos for the selected account; pick one to clone (HTTPS or SSH URL).
+3. Connecting an account lists its repositories, and so does clicking it under **Connected**; pick one to clone (HTTPS or SSH URL).
 4. Disconnect removes the account record (and encrypted token).
 
 ## Key modules & files
@@ -26,7 +26,7 @@ Connect GitHub or GitLab (GitLab.com or a self-managed instance) with a personal
 
 ## Data touched
 
-- `accounts.json` (`ProviderAccount` + `tokenEnc`)
+- `accounts.json` (`ProviderAccount` + `tokenEnc`, `tokenScheme` and, for Bitbucket, the email as `authUser`, unencrypted)
 - Host REST APIs (user + repos)
 - Clone creates a local `Repository`
 

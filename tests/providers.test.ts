@@ -39,7 +39,7 @@ describe('provider contracts', () => {
     expect(account).toMatchObject({ provider: 'github', username: 'octo', id: 'github:1' })
     const repos = await listRemoteRepos(account, 'token')
     expect(repos.map((r) => r.fullName)).toEqual(['octo/repo-1', 'octo/repo-2', 'octo/repo-3'])
-    expect(repos[0].cloneUrlSsh).toContain('git@')
+    expect(repos[0]!.cloneUrlSsh).toContain('git@')
   })
 
   it('maps a GitLab user', async () => {

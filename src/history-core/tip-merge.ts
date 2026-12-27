@@ -19,13 +19,13 @@ export function mergeTipPage<T extends { sha: string }>(
   if (boundary === -1) return null
   const pageShas = new Set(page.map((c) => c.sha))
   for (let i = 0; i < boundary; i++) {
-    if (!pageShas.has(loaded[i].sha)) return null
+    if (!pageShas.has(loaded[i]!.sha)) return null
   }
   return [...page, ...loaded.slice(boundary + 1).filter((c) => !pageShas.has(c.sha))]
 }
 
 function sameRefs(a: Commit, b: Commit): boolean {
-  return a.refs.length === b.refs.length && a.refs.every((ref, i) => ref.name === b.refs[i].name && ref.type === b.refs[i].type)
+  return a.refs.length === b.refs.length && a.refs.every((ref, i) => ref.name === b.refs[i]!.name && ref.type === b.refs[i]!.type)
 }
 
 /**

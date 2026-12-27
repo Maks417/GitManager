@@ -137,7 +137,8 @@ if (!hasInstanceLock) {
   })
 }
 
-app.whenReady().then(() => {
+// A failure in here reaches the unhandledRejection handler, which logs it.
+void app.whenReady().then(() => {
   if (!hasInstanceLock) return
   restrictPermissions(session.defaultSession)
   // CSP is a <meta> tag generated per build mode (see electron.vite.config.ts): response-header

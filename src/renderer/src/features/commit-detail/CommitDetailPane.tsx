@@ -4,12 +4,13 @@ import { Copy, Ellipsis, GitBranch, GitMerge } from 'lucide-react'
 import { CommitBody } from './CommitBody'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
-import { FileDiffViewer } from '../diff/FileDiffViewer'
+import { FileDiffViewer } from '../lazy-monaco-views'
 import { Splitter } from '../../components/Splitter'
 import { LIST_ROW_ATTR, ListSpacer, useListWindow } from '../../hooks/useListWindow'
 import { Button, FileStatusDot, isMenuKey, menuPointFor } from '../../components/ui'
 import { confirmMerge, confirmRebase, omittedFilesNote } from '../../lib/copy'
 import { formatRelativeDate } from '../../lib/format'
+import { canMoveTo } from '../../logic/commit-actions'
 import { nextListIndex } from '../../logic/list-nav'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { INSPECTOR_FILES_MIN } from '../../logic/pane-fit'
@@ -19,11 +20,13 @@ import type { FileTarget } from '../../state/FileMenuProvider'
 import { useConfirm } from '../../state/ConfirmProvider'
 import { useFileMenu } from '../../state/FileMenuProvider'
 import { useGitActions } from '../../state/GitActionsProvider'
+import { useHistoryState } from '../../state/HistoryProvider'
 import {
   useLayoutActions,
   useLayoutPaneFiles,
   useLayoutPrefsState
 } from '../../state/LayoutProvider'
+import { useSession } from '../../state/RepoSessionProvider'
 import {
   useSelectionActions,
   useSelectionCore,
@@ -35,6 +38,8 @@ const fileOptionId = (index: number): string => `inspector-file-${index}`
 
 export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Element {
   const { busy } = useAppStatus()
+  const { rebaseInProgress, mergeInProgress, sequencerOp } = useSession()
+  const { headSha } = useHistoryState()
   const { copyText } = useAppStatusActions()
   const { detail, selectedFile } = useSelectionDetail()
   const { diff, diffLoading } = useSelectionDiffContent()
@@ -80,13 +85,15 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
   const { commit, files } = detail
   // Moving to another commit: this one stays shown, dimmed, until the new detail arrives.
   const stale = commit.sha !== selectedSha
+  const canCombine = !stale && canMoveTo(commit.sha, headSha, { busy, rebaseInProgress, mergeInProgress, sequencerOp })
   const selectedIndex = files.findIndex((f) => f.path === selectedFile?.path)
 
   const fileTarget = (f: (typeof files)[number]): FileTarget => ({
     path: f.path,
     sha: commit.sha,
     deletedInCommit: f.status === 'deleted',
-    inWorkTree: true
+    // Not known for the others: one deleted later gets an error that says so.
+    inWorkTree: f.status !== 'deleted'
   })
 
   const onFilesKeyDown = (e: React.KeyboardEvent<HTMLUListElement>): void => {
@@ -115,7 +122,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
     const next = nextListIndex(e.key, selectedIndex, files.length)
     if (next === null) return
     e.preventDefault()
-    setSelectedFile(files[next])
+    setSelectedFile(files[next]!)
     filesWindow.scrollToRow(next)
   }
 
@@ -150,7 +157,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
               icon={<GitMerge size={14} strokeWidth={1.75} />}
               hint="Merge this commit into the current branch"
               title="Merge this commit into the current branch"
-              disabled={busy || stale}
+              disabled={!canCombine}
               onClick={() =>
                 void confirm(confirmMerge(commit.shortSha)).then((ok) => {
                   if (ok) void runMergeOrRebase('merge', commit.sha)
@@ -164,7 +171,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
               icon={<GitBranch size={14} strokeWidth={1.75} />}
               hint="Rebase the current branch onto this commit"
               title="Rebase the current branch onto this commit"
-              disabled={busy || stale}
+              disabled={!canCombine}
               onClick={() =>
                 void confirm(confirmRebase(commit.shortSha)).then((ok) => {
                   if (ok) void runMergeOrRebase('rebase', commit.sha)

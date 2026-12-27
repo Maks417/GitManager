@@ -190,7 +190,7 @@ describe('branch search', () => {
     const page = await loadHistory({ repoPath: dir, search: 'branch:topic/*', limit: 500 })
     expect(page.branches).toHaveLength(2500)
     expect(page.commits).toHaveLength(500)
-    expect(page.commits[0].sha).toBe(tip)
+    expect(page.commits[0]!.sha).toBe(tip)
     expect(page.nextCursor).not.toBeNull()
   }, 60000)
 })
@@ -233,10 +233,10 @@ describe('jump to a commit', () => {
     expect(page.revealed).toBe(true)
     expect(page.commits.findIndex((c) => c.sha === target)).toBe(100)
     expect(page.commits).toHaveLength(151)
-    expect(page.nextCursor).toBe(page.commits[150].sha)
+    expect(page.nextCursor).toBe(page.commits[150]!.sha)
 
     const next = await loadHistory({ repoPath: dir, limit: 50, skip: page.commits.length })
-    expect(next.commits[0].sha).toBe((await git(dir, 'rev-parse', 'main~151')).trim())
+    expect(next.commits[0]!.sha).toBe((await git(dir, 'rev-parse', 'main~151')).trim())
   }, 30000)
 
   it('reports a commit that the walk does not reach', async () => {
@@ -244,7 +244,7 @@ describe('jump to a commit', () => {
     const page = await loadHistory({ repoPath: dir, limit: 50, branch: 'main', revealSha: old })
     expect(page.revealed).toBe(false)
     expect(page.commits).toHaveLength(50)
-    expect(page.nextCursor).toBe(page.commits[49].sha)
+    expect(page.nextCursor).toBe(page.commits[49]!.sha)
   }, 30000)
 
   it('gives up after 10,000 commits', async () => {

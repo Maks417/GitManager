@@ -79,7 +79,7 @@ export function nextLink(link: string | null): string | null {
   if (!link) return null
   for (const part of link.split(',')) {
     const m = /<([^>]+)>\s*;\s*rel="?next"?/.exec(part)
-    if (m) return m[1]
+    if (m) return m[1]!
   }
   return null
 }

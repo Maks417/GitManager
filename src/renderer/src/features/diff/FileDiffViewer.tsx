@@ -146,7 +146,7 @@ function attachChangeNavigation(editor: monaco.editor.IStandaloneDiffEditor, nav
     const changes = (editor.getLineChanges() ?? []).map((change) => changeLines(change, lineCount))
     const index = changeToGoTo(changes.map((change) => change.start), direction, origin())
     if (index < 0) return
-    const { start, end } = changes[index]
+    const { start, end } = changes[index]!
     // Moving the cursor also moves the hunk toolbar of a work-tree diff to this change.
     modified.setPosition({ lineNumber: start, column: 1 })
     modified.revealRangeInCenter({ startLineNumber: start, startColumn: 1, endLineNumber: end, endColumn: 1 })

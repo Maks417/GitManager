@@ -30,7 +30,7 @@ export async function inspectRepository(requestedPath: string): Promise<Reposito
   const remotes = new Map<string, string>()
   for (const line of remotesOut.stdout.split('\n')) {
     const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)/)
-    if (m) remotes.set(m[1], m[2])
+    if (m) remotes.set(m[1]!, m[2]!)
   }
   return {
     id: path,

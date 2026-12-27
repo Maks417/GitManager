@@ -22,10 +22,10 @@ export interface ConfirmQueue<T, A = boolean> {
   /** Resolves with the answer, e.g. true when confirmed and false when cancelled. */
   enqueue(request: T): Promise<A>
   /** The request to show now: the same object until it is settled. */
-  current(): QueuedConfirm<T> | null
+  current: () => QueuedConfirm<T> | null
   /** Answer the current request and move on to the next one. */
   settle(answer: A): void
-  subscribe(listener: () => void): () => void
+  subscribe: (listener: () => void) => () => void
 }
 
 export function createConfirmQueue<T, A = boolean>(): ConfirmQueue<T, A> {

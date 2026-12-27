@@ -51,7 +51,7 @@ describe('filterBranchNames', () => {
   })
 
   it('joins overlapping matches', () => {
-    expect(filterBranchNames('feat eat', names).rows[0].match).toEqual([[0, 4]])
+    expect(filterBranchNames('feat eat', names).rows[0]!.match).toEqual([[0, 4]])
   })
 
   it('reads * and ? as a glob, also against the name without its remote', () => {

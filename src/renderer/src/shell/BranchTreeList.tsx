@@ -66,7 +66,8 @@ export function BranchTreeList({
   )
 
   return (
-    <ul className="branch-list" aria-label={label} onKeyDown={roving.onKeyDown}>
+    // A tree only with rows: a note about there being none is a plain list item.
+    <ul className="branch-list" role={rows.length > 0 ? 'tree' : undefined} aria-label={label} onKeyDown={roving.onKeyDown}>
       {rows.map((row, index) => {
         const indent = { paddingLeft: 10 + row.depth * INDENT }
         if (row.kind === 'folder') {
@@ -74,6 +75,8 @@ export function BranchTreeList({
             <li
               key={`folder:${row.key}`}
               {...roving.rowProps(index)}
+              role="treeitem"
+              aria-level={row.depth + 1}
               className="branch-folder"
               style={indent}
               aria-expanded={row.open}
@@ -95,7 +98,7 @@ export function BranchTreeList({
         }
         const view = renderBranch(row)
         return (
-          <li key={row.key} {...roving.rowProps(index)} {...view.props} style={indent}>
+          <li key={row.key} {...roving.rowProps(index)} role="treeitem" aria-level={row.depth + 1} {...view.props} style={indent}>
             {view.content}
           </li>
         )

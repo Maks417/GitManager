@@ -3,6 +3,7 @@ import type React from 'react'
 import type { ProviderAccount, RemoteRepo } from '@shared/ipc'
 import type { ProviderId } from '@shared/providers'
 import { Banner, Button, Field, Input, Modal, Select } from '../../components/ui'
+import { useRovingList } from '../../hooks/useRovingList'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 
 interface Props {
@@ -50,6 +51,11 @@ export function AccountsModal({ accounts, onClose, onChanged, onCloneRemote }: P
       setRepos(await window.gitManager.providers.listRepos(id))
     })
   }
+
+  const accountRows = useRovingList(accounts.length, accounts.findIndex((a) => a.id === activeAccount), (index) => {
+    const account = accounts[index]
+    if (account) loadRepos(account.id)
+  })
 
   return (
     <Modal
@@ -120,9 +126,9 @@ export function AccountsModal({ accounts, onClose, onChanged, onCloneRemote }: P
       </div>
 
       <div className="panel-title">Connected</div>
-      <ul className="repo-list">
-        {accounts.map((a) => (
-          <li key={a.id} className={a.id === activeAccount ? 'active' : ''} onClick={() => loadRepos(a.id)}>
+      <ul className="repo-list" aria-label="Connected accounts" onKeyDown={accountRows.onKeyDown}>
+        {accounts.map((a, index) => (
+          <li key={a.id} {...accountRows.rowProps(index)} className={a.id === activeAccount ? 'active' : ''} onClick={() => loadRepos(a.id)}>
             <strong>{a.provider}</strong> {a.displayName} (@{a.username})
             {a.baseUrl && <span className="muted"> · {a.host}</span>}
             {a.secureStorage === false && (
@@ -133,7 +139,10 @@ export function AccountsModal({ accounts, onClose, onChanged, onCloneRemote }: P
                 className="mt-1"
                 onClick={(e) => {
                   e.stopPropagation()
-                  void window.gitManager.providers.disconnect(a.id).then(onChanged)
+                  void run(async () => {
+                    await window.gitManager.providers.disconnect(a.id)
+                    await onChanged()
+                  })
                 }}
               >
                 Disconnect

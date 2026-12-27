@@ -56,15 +56,15 @@ export function parseUnifiedDiff(raw: string): ParsedPatch | null {
   const header: string[] = []
   const hunks: PatchHunk[] = []
   let i = 0
-  for (; i < lines.length && !lines[i].startsWith('@@'); i++) {
-    const line = lines[i]
+  for (; i < lines.length && !lines[i]!.startsWith('@@'); i++) {
+    const line = lines[i]!
     if (line.startsWith('diff --cc') || line.startsWith('diff --combined')) return null
     if (line.startsWith('Binary files') || line.startsWith('GIT binary patch')) return null
     if (/^(index [0-9a-f]+\.\.[0-9a-f]+ |(new|deleted) file mode |old mode |new mode )160000\b/.test(line)) return null
     header.push(line)
   }
   while (i < lines.length) {
-    const m = HUNK_HEADER_RE.exec(lines[i])
+    const m = HUNK_HEADER_RE.exec(lines[i]!)
     if (!m) return null
     const hunk: PatchHunk = {
       oldStart: Number(m[1]),
@@ -78,8 +78,8 @@ export function parseUnifiedDiff(raw: string): ParsedPatch | null {
     let newLine = hunk.newStart
     let oldLeft = hunk.oldLines
     let newLeft = hunk.newLines
-    while (i < lines.length && (oldLeft > 0 || newLeft > 0 || lines[i].startsWith('\\'))) {
-      const line = lines[i++]
+    while (i < lines.length && (oldLeft > 0 || newLeft > 0 || lines[i]!.startsWith('\\'))) {
+      const line = lines[i++]!
       const prefix = line[0]
       const text = line.slice(1)
       if (prefix === '\\') {

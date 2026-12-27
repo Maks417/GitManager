@@ -86,7 +86,7 @@ export function AppToolbar(): React.JSX.Element {
     })
     if (next === null) return
     e.preventDefault()
-    items[next].focus()
+    items[next]!.focus()
   }
 
   const syncBadge =

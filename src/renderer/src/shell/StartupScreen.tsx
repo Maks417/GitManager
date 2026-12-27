@@ -1,5 +1,6 @@
 import type React from 'react'
 import { Button } from '../components/ui'
+import { useExternalTools } from '../hooks/useExternalTools'
 import { GIT_STILL_MISSING } from '../lib/copy'
 import { GIT_DOWNLOAD_URL } from '../lib/git-install'
 import { useSession, useSessionActions } from '../state/RepoSessionProvider'
@@ -8,6 +9,7 @@ import { useGitCheck } from './useGitCheck'
 
 export function StartupScreen(): React.JSX.Element {
   const { startupStatus, gitMissing } = useSession()
+  const { openLink } = useExternalTools()
   const { retryStartup } = useSessionActions()
   const { checking, stillMissing, check } = useGitCheck()
   const failed = startupStatus === 'failed'
@@ -19,7 +21,7 @@ export function StartupScreen(): React.JSX.Element {
           ? 'Could not open your saved repositories.'
           : gitMissing ? 'Install Git to open your saved repositories.' : 'Opening repositories…'}</p>
         <div className="startup-actions">
-          {gitMissing && <Button onClick={() => void window.gitManager.shell.openExternal(GIT_DOWNLOAD_URL)}>Install Git</Button>}
+          {gitMissing && <Button onClick={() => openLink(GIT_DOWNLOAD_URL)}>Install Git</Button>}
           {failed && <Button onClick={retryStartup}>Retry</Button>}
           {gitMissing && !failed && (
             <Button className="git-check-btn" aria-disabled={checking} onClick={check}>

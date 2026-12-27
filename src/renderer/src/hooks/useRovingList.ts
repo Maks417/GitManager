@@ -49,7 +49,7 @@ export function useRovingList(
       const next = nextListIndex(e.key, index, rows.length)
       if (next === null) return
       e.preventDefault()
-      rows[next].focus()
+      rows[next]!.focus()
     }
   }
 }

@@ -66,8 +66,8 @@
 | **Branches & sync** | Create/switch branches, merge/rebase, fetch, pull and push; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
 | **Worktrees** | Check out branches in folders of their own: create, open, lock and remove worktrees, and see which branches other worktrees hold |
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
-| **Recovery** | Restore tracked-change backups and create branches from saved commits or recent HEAD history |
-| **Commit actions** | Cherry-pick, revert, reset, create/delete tags and push tags from the commit actions menu |
+| **Recovery** | Restore tracked-change backups and dropped stashes, and create branches from saved commits or recent HEAD history |
+| **Commit actions** | Check out, cherry-pick, revert, reset, compare, and create, push or delete tags from a commit's menu |
 | **File history & blame** | Follow a file across renames and see which commits introduced its lines |
 | **Merge editor** | Three-way conflict resolution: colored conflicts and scrollbar marks, F7 navigation, inline accept actions, panes that scroll together, columns or stacked layout |
 | **Your editor & terminal** | Open files and repositories in the editor and terminal you choose in Preferences |
@@ -105,9 +105,9 @@ The app probes for Git at startup and guides you to install it if missing. With 
 
 ## Connect host accounts
 
-Use **Host accounts** from the welcome screen, or **Accounts** in the app menu, to link GitHub, GitLab (GitLab.com or your own instance), or Bitbucket. The app uses OS secure storage when available and marks accounts whose tokens were stored without OS encryption. It lists remote repos so you can clone them (HTTPS or SSH).
+Use **File → Accounts**, or **Connect GitHub / GitLab / Bitbucket** on the welcome screen, to link GitHub, GitLab (GitLab.com or your own instance), or Bitbucket. The app uses OS secure storage when available and marks accounts whose tokens were stored without OS encryption. It lists remote repos so you can clone them (HTTPS or SSH).
 
-1. Open **Host accounts**.
+1. Open **File → Accounts**.
 2. Choose a provider.
 3. Paste a personal access token (for a self-managed GitLab, also enter its address; for Bitbucket: an Atlassian API token plus your Atlassian account email).
 4. Click **Connect**.
@@ -119,13 +119,13 @@ Use **Host accounts** from the welcome screen, or **Accounts** in the app menu, 
 | **GitLab** | [Personal access token](https://gitlab.com/-/user_settings/personal_access_tokens) | Needs API access to read your user and projects (e.g. `read_api`). For a self-managed instance, create the token there and enter the instance's HTTPS address, e.g. `https://gitlab.example.com`; leave the address empty for `gitlab.com`. |
 | **Bitbucket** | [API token](https://id.atlassian.com/manage-profile/security/api-tokens) | Enter your Atlassian account **email** plus the API token (Bitbucket app passwords were retired). Needs read access to your account and repositories. |
 
-Clone, fetch, and push still use your normal Git credentials: **HTTPS** via Git Credential Manager, **SSH** via your OpenSSH agent and keys. Connecting an account only unlocks browsing and one-click clone from the host listing.
+Clone, fetch, and push still use your normal Git credentials: **HTTPS** through the credential helper Git is set up with (Git Credential Manager, say), **SSH** through your agent and keys. The app cannot ask for a password or passphrase itself ([Troubleshooting](docs/troubleshooting.md#sign-in-and-ssh-keys)). Connecting an account only unlocks browsing and one-click clone from the host listing.
 
 More detail: [`docs/features/host-accounts.md`](docs/features/host-accounts.md).
 
 ## Search history
 
-To review a whole feature branch, use **Compare…** above History, enter a base and target, and leave **Changes since common ancestor** checked. Uncheck it to compare exact snapshots. A commit's actions menu also offers **Compare with HEAD…**. [Reference comparison](docs/features/reference-comparison.md) explains the modes.
+To review a whole feature branch, use **Compare** above History, enter a base and target, and leave **Changes since common ancestor** checked. Uncheck it to compare exact snapshots. A commit's actions menu also offers **Compare with HEAD**. [Reference comparison](docs/features/reference-comparison.md) explains the modes.
 
 Type in the search box above the history and press Enter. Search runs in Git across all branches, unless you narrow it:
 
@@ -144,15 +144,15 @@ More detail: [`docs/features/history-graph.md`](docs/features/history-graph.md).
 
 ## Publish and recover work
 
-**Repository → Remotes & Publishing…** adds or edits remote URLs, changes branch tracking and publishes the current branch to a selected remote/destination branch. The server repository must already exist. Fetch to load its branches before choosing an upstream. See [Remotes & publishing](docs/features/remotes-and-publishing.md).
+**Repository → Manage Remotes** adds or edits remote URLs. **Sync → Publish branch** or **Push to** sends the current branch to a remote and destination branch you choose, and **Tracking** in a branch's menu changes its upstream. The server repository must already exist. Fetch to load its branches before choosing an upstream. See [Remotes & publishing](docs/features/remotes-and-publishing.md).
 
 Commit messages restore after switching views or repositories and after restarting. Successful commits clear their draft; failed commits keep it.
 
-**Repository → Recovery…** (also above History) lists previous commits and tracked-change snapshots saved before amend, reset, rebase, branch deletion and tracked discard. Create a branch to recover a commit. Restore a snapshot onto a clean working tree/index to recover staged and unstaged edits. Untracked files discarded from Changes are in the Trash. See [Recovery](docs/features/recovery.md) for limits and retention.
+**Repository → Recovery** (also above History) lists previous commits, tracked-change snapshots and dropped stashes, saved before amend, reset, rebase, branch deletion, tracked discard and stash drop. Create a branch to recover a commit. Restore a snapshot or stash onto a clean working tree/index to recover its edits. Backups are kept for 90 days, up to the newest 300. Untracked files discarded from Changes are in the Trash. See [Recovery](docs/features/recovery.md) for limits and retention.
 
 ## Keyboard
 
-The app remembers its last maximized/full-screen mode. On startup, it opens saved repositories directly; repository setup appears when the saved list is empty.
+The window reopens at its last place, size and maximized/full-screen mode. On startup, it opens saved repositories directly; repository setup appears when the saved list is empty.
 
 **Help → Keyboard Shortcuts** (<kbd>Ctrl</kbd>+<kbd>/</kbd>) lists all of these in the app, with a filter.
 
@@ -209,14 +209,26 @@ Most of the other keys act on the part of the window that has the focus (<kbd>Al
 
 ## Troubleshooting
 
+[Troubleshooting](docs/troubleshooting.md) covers Git that is not found, blocked first launches, sign-in and SSH keys, late updates on Linux, and lost work. Report bugs in [Issues](https://github.com/Maks417/GitManager/issues) and security problems as [SECURITY.md](SECURITY.md) says.
+
 Git Manager keeps a log of errors, failed or slow Git commands and crashes. For a bug report:
 
 - **Help → Copy Diagnostics** copies the app, system and Git versions with the last 200 log lines, ready to paste. Your home folder is written as `~` there. "Diagnostics copied" confirms it.
 - **Help → Open Logs Folder** opens the folder with the full log, `git-manager.log`, and up to two older files.
 
-The app sends no telemetry: the log stays on your computer unless you share it. Commit messages, passwords in addresses and the usual kinds of access tokens are left out. Repository paths, branch and file names and remote addresses are not, so read it through before posting it.
+The log stays on your computer unless you share it. Commit messages, passwords in addresses and the usual kinds of access tokens are left out. Repository paths, branch and file names and remote addresses are not, so read it through before posting it.
 
 To log every Git command as well, start the app with the environment variable `GIT_MANAGER_LOG=debug`.
+
+## Privacy
+
+Git Manager sends no telemetry and has no server of its own. It goes online only for these:
+
+- **Update checks** ask GitHub Releases at start and about every 6 hours. Turn them off in Preferences → Updates.
+- **Host accounts** ask GitHub, GitLab or Bitbucket when you connect an account or select it to list its repositories.
+- **Git** talks to your remotes when you fetch, pull, push or clone.
+
+[Privacy](docs/privacy.md) has the details, and says where tokens, settings and logs are stored.
 
 ## Build from source
 
@@ -298,7 +310,12 @@ Full write-up: [`docs/architecture.md`](docs/architecture.md).
 | [Domain model](docs/domain-model.md) | Entities and invariants |
 | [Brandbook](docs/brandbook.md) | Ink & Ember design system |
 | [Repository management](docs/features/repository-management.md) | Open, create, clone, remove |
+| [Troubleshooting](docs/troubleshooting.md) | Known problems and what to do |
+| [Privacy](docs/privacy.md) | What goes over the network, what is stored where |
 | [History graph](docs/features/history-graph.md) | Topology UI |
+| [Commit actions](docs/features/commit-actions.md) | Cherry-pick, revert, reset, checkout, tags |
+| [File history](docs/features/file-history.md) | One file's commits, across renames |
+| [Blame](docs/features/blame.md) | The commit behind each line |
 | [Working tree](docs/features/working-tree.md) | Changes & commits |
 | [Branches & sync](docs/features/branches-and-sync.md) | Branch ops and remotes |
 | [Worktrees](docs/features/worktrees.md) | Branches checked out in folders of their own |

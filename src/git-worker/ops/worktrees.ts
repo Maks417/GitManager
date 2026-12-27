@@ -136,7 +136,7 @@ async function linkedEntry(repoPath: string, path: string): Promise<WorktreeEntr
   if (index < 0) throw new Error(`${path} is not a worktree of this repository.`)
   if (index === 0) throw new Error('The main work tree cannot be removed or locked from here.')
   if (samePath(path, repoPath)) throw new Error('Switch to another worktree before removing this one.')
-  return entries[index]
+  return entries[index]!
 }
 
 /**

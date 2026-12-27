@@ -186,7 +186,7 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
   const { startIndex, endIndex, offsetY } = windowRange
   // Only a rendered row can be the active descendant.
   const activeRowId =
-    selectedIndex >= startIndex && selectedIndex < endIndex ? commitRowId(commits[selectedIndex].sha) : undefined
+    selectedIndex >= startIndex && selectedIndex < endIndex ? commitRowId(commits[selectedIndex]!.sha) : undefined
 
   const maybeLoadMore = useCallback(
     (target: HTMLDivElement): void => {
@@ -259,7 +259,7 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
     const next = nextListIndex(e.key, selectedIndex, commits.length, { pageSize })
     if (next === null) return
     e.preventDefault()
-    selectCommit(commits[next].sha)
+    selectCommit(commits[next]!.sha)
     scrollRowIntoView(next, 'nearest')
     if (hasMore && !loadingMore && commits.length - next <= LOAD_MORE_WITHIN) void loadMoreHistory()
   }

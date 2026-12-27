@@ -4,7 +4,7 @@ import type { Commit, GraphNode, Repository } from '@shared/ipc'
 import { useHistory } from '../hooks/useHistory'
 import { useLatestRef } from '../hooks/useLatestRef'
 import { branchNotOnCurrentBranch, branchTipTooDeep, COMMIT_TOO_DEEP } from '../lib/copy'
-import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
+import { useAppStatusActions } from './AppStatusProvider'
 import { useRequiredContext } from './context'
 import { useLayoutPrefsState } from './LayoutProvider'
 import { useSession, useSessionActions } from './RepoSessionProvider'
@@ -63,7 +63,6 @@ const HistoryContext = createContext<HistoryState | null>(null)
 const HistoryActionsContext = createContext<HistoryActions | null>(null)
 
 export function HistoryProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const { busy } = useAppStatus()
   const { setBusy, setError, leaveRepository } = useAppStatusActions()
   const { prefs } = useLayoutPrefsState()
   const { activeRepo } = useSession()

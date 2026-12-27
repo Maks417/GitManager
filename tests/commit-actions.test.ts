@@ -184,4 +184,24 @@ describe('branches and tags at a commit', () => {
     expect(await pushTag(dir, 'v2', true)).toEqual({ outcome: 'done' })
     expect((await runGit({ cwd: remote, args: ['rev-parse', '-q', '--verify', 'refs/tags/v2'] })).code).not.toBe(0)
   }, 30000)
+
+  it('says what to do when no remote stands out, in words about the tag', async () => {
+    const { dir, a } = await initRepo()
+    await createTag(dir, 'v2', a)
+    await expect(pushTag(dir, 'v2', false)).rejects.toThrow('This repository has no remote to push to.')
+
+    const fork = tempDir('gm-remote-')
+    await git(fork, 'init', '--bare')
+    await git(dir, 'remote', 'add', 'fork', fork)
+    await git(dir, 'remote', 'add', 'upstream', tempDir('gm-remote-'))
+    await expect(pushTag(dir, 'v2', false)).rejects.toThrow(
+      /^Tags are pushed to .*\(fork, upstream\).*git push <remote> refs\/tags\/v2\.$/
+    )
+    await expect(pushTag(dir, 'v2', true)).rejects.toThrow(/^Tags are deleted on .*git push --delete <remote> refs\/tags\/v2\.$/)
+    // The advice works.
+    await git(dir, 'push', 'fork', 'refs/tags/v2')
+    expect(await git(fork, 'rev-parse', 'v2')).toBe(a)
+    await git(dir, 'push', '--delete', 'fork', 'refs/tags/v2')
+    expect(await git(fork, 'tag')).toBe('')
+  }, 30000)
 })

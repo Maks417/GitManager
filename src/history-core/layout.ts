@@ -29,7 +29,7 @@ function layoutCommitStep(lanes: (string | null)[], commit: LayoutCommit): Graph
   })
 
   const hasIncoming = incoming.length > 0
-  const lane = hasIncoming ? incoming[0] : firstFreeLane(lanes)
+  const lane = hasIncoming ? incoming[0]! : firstFreeLane(lanes)
   const joins = incoming.slice(1)
   for (const i of joins) lanes[i] = null
   if (lane === lanes.length) lanes.push(null)
@@ -135,7 +135,7 @@ export function decorateCommitsWithColors(commits: Commit[], shown: readonly Com
     ...commit,
     refs: commit.refs.map((ref) => {
       if (!colorMap.has(ref.name)) {
-        colorMap.set(ref.name, palette[colorIndex % palette.length])
+        colorMap.set(ref.name, palette[colorIndex % palette.length]!)
         colorIndex++
       }
       return { ...ref, color: colorMap.get(ref.name) }

@@ -225,8 +225,8 @@ export interface GitManagerApi {
     reportError: (report: RendererErrorReport) => void
     /** Enables and disables the application menu's items to match. One way. */
     reportMenuState: (state: MenuState) => void
-    /** Help → Copy Diagnostics has put the text on the clipboard. */
-    onDiagnosticsCopied: (callback: () => void) => () => void
+    /** Help → Copy Diagnostics is done: null when the text is on the clipboard, else why it is not. */
+    onDiagnosticsCopied: (callback: (failure: string | null) => void) => () => void
   }
   shell: {
     openExternal: (url: string) => Promise<void>

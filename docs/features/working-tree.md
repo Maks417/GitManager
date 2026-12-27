@@ -34,7 +34,7 @@ Under 1400 px wide the file list is shown narrower than its saved width when the
 
 Each row shows the file name first and its folder dimmed after it; a long folder is cut off, and the tooltip has the full path. A rename or copy also shows where it came from.
 
-**Stage**, **Unstage** and **Discard** act on the checked files they apply to and show how many: `Stage (3)`. With nothing checked they act on the active row, which their tooltip names. Discard leaves conflicted files out. The hovered and the active row have buttons for the same actions, and so has the file menu (right-click, Shift+F10); those act on that one file.
+**Stage**, **Unstage** and **Discard** act on the checked files they apply to and show how many: `Stage (3)`. With nothing checked they act on the active row, which their tooltip names. Discard leaves conflicted files out. The hovered and the active row have buttons for the same actions, and so has the file menu (right-click, Shift+F10); those act on that one file. The menu also has [File history](file-history.md), [Blame](blame.md), **Open in editor**, **Copy path** and **Show in folder** (**Reveal in Finder** on macOS).
 
 The filter above the list narrows both sections by path: words in any order, or `*` and `?` as wildcards for the path or the file name. While it is active, files it hides are never staged, unstaged or discarded by an action: **Stage all** becomes **Stage shown (3)**, the select-all boxes check only shown files, and the counts read `3 of 120`. Checked files that are hidden stay checked and are counted as hidden. Committing is not filtered: it always commits everything staged. The filter is cleared when the tree is clean or the view is left.
 

@@ -19,7 +19,7 @@ export async function listConflictFiles(repoPath: string): Promise<ConflictFile[
     const m = /^\d+ [0-9a-f]+ ([123])\t([\s\S]+)$/.exec(record)
     if (!m) continue
     const stage = Number(m[1])
-    const path = m[2]
+    const path = m[2]!
     const entry = byPath.get(path) || { path, hasBase: false, hasOurs: false, hasTheirs: false }
     if (stage === 1) entry.hasBase = true
     if (stage === 2) entry.hasOurs = true
@@ -99,7 +99,7 @@ async function changesFromBase(repoPath: string, side: 2 | 3, path: string): Pro
   const changes: SideChange[] = []
   for (const line of out.split('\n')) {
     const m = HUNK_HEADER_RE.exec(line)
-    if (m) changes.push({ base: headerRange(m[1], m[2]), side: headerRange(m[3], m[4]) })
+    if (m) changes.push({ base: headerRange(m[1]!, m[2]), side: headerRange(m[3]!, m[4]) })
   }
   return changes
 }

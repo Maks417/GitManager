@@ -63,14 +63,14 @@ describe('error queue', () => {
     expect(folded.items[SHOWN_ERRORS]).toMatchObject({ message: 'old', shownAt: null })
     expect(run(folded, { type: 'actionStarted', now: READ_MS * 2 })).toBe(folded)
     const now = READ_MS * 2
-    const back = run(folded, { type: 'dismiss', id: folded.items[0].id, now })
+    const back = run(folded, { type: 'dismiss', id: folded.items[0]!.id, now })
     expect(back.items.at(-1)).toMatchObject({ message: 'old', shownAt: now })
   })
 
   it('keeps a limited number', () => {
     const queue = run(NO_ERRORS, ...Array.from({ length: KEPT_ERRORS + 5 }, (_, i) => report(`error ${i}`)))
     expect(queue.items).toHaveLength(KEPT_ERRORS)
-    expect(queue.items[0].message).toBe(`error ${KEPT_ERRORS + 4}`)
+    expect(queue.items[0]!.message).toBe(`error ${KEPT_ERRORS + 4}`)
   })
 
   it('dismisses one or all', () => {
@@ -85,8 +85,8 @@ describe('error queue', () => {
     const left: ErrorQueueAction = { type: 'repositoryLeft', name: 'a', now: READ_MS }
     const queue = run(NO_ERRORS, report('add failed', appErrorSource('add-repo')), report('old', PUSH), report('new', FETCH, 1), left)
     expect(messages(queue)).toEqual(['new', 'add failed'])
-    expect(queue.items[0].repoName).toBe('a')
-    expect(queue.items[1].repoName).toBeUndefined()
+    expect(queue.items[0]!.repoName).toBe('a')
+    expect(queue.items[1]!.repoName).toBeUndefined()
     // The same message in the other repository is another error.
     expect(messages(run(queue, report('new', errorSource('fetch', '/b'))))).toEqual(['new', 'new', 'add failed'])
     expect(run(NO_ERRORS, left)).toBe(NO_ERRORS)

@@ -7,8 +7,9 @@
 export function worktreeConflictPath(message: string): string | null {
   const match = /(?:used by worktree|checked out) at '([^']+)'/.exec(message)
   if (!match) return null
+  const path = match[1]!
   // Git for Windows writes `C:/x/y`; the app names folders as Windows does.
-  return /^[a-zA-Z]:\//.test(match[1]) ? match[1].replace(/\//g, '\\') : match[1]
+  return /^[a-zA-Z]:\//.test(path) ? path.replace(/\//g, '\\') : path
 }
 
 /** Oldest Git the app supports: `for-each-ref %(worktreepath)` marks branches other worktrees hold. */
@@ -18,7 +19,7 @@ export const MIN_GIT_VERSION = '2.23'
 export function isGitTooOld(version: string | null): boolean {
   const match = /^(\d+)\.(\d+)/.exec(version ?? '')
   if (!match) return false
-  const [major, minor] = MIN_GIT_VERSION.split('.').map(Number)
+  const [major = 0, minor = 0] = MIN_GIT_VERSION.split('.').map(Number)
   const [have, haveMinor] = [Number(match[1]), Number(match[2])]
   return have < major || (have === major && haveMinor < minor)
 }

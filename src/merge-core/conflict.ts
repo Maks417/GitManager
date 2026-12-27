@@ -56,30 +56,30 @@ export function parseConflictMarkers(text: string): ConflictRegion[] {
   let regionIndex = 0
 
   while (i < lines.length) {
-    if (!OURS_MARKER.test(lines[i])) {
+    if (!OURS_MARKER.test(lines[i]!)) {
       i++
       continue
     }
     const startLine = i
-    const oursLabel = markerLabel(lines[i])
+    const oursLabel = markerLabel(lines[i]!)
     i++
     const oursStart = i
-    while (i < lines.length && !BASE_MARKER.test(lines[i]) && !SEPARATOR.test(lines[i])) i++
+    while (i < lines.length && !BASE_MARKER.test(lines[i]!) && !SEPARATOR.test(lines[i]!)) i++
     const oursLines = { start: oursStart, end: i }
     let baseLines: LineRange | undefined
-    if (i < lines.length && BASE_MARKER.test(lines[i])) {
+    if (i < lines.length && BASE_MARKER.test(lines[i]!)) {
       i++
       const baseStart = i
-      while (i < lines.length && !SEPARATOR.test(lines[i])) i++
+      while (i < lines.length && !SEPARATOR.test(lines[i]!)) i++
       baseLines = { start: baseStart, end: i }
     }
-    if (i < lines.length && SEPARATOR.test(lines[i])) i++
+    if (i < lines.length && SEPARATOR.test(lines[i]!)) i++
     const theirsStart = i
-    while (i < lines.length && !THEIRS_MARKER.test(lines[i])) i++
+    while (i < lines.length && !THEIRS_MARKER.test(lines[i]!)) i++
     const theirsLines = { start: theirsStart, end: i }
     let theirsLabel = ''
-    if (i < lines.length && THEIRS_MARKER.test(lines[i])) {
-      theirsLabel = markerLabel(lines[i])
+    if (i < lines.length && THEIRS_MARKER.test(lines[i]!)) {
+      theirsLabel = markerLabel(lines[i]!)
       i++
     }
 
@@ -193,9 +193,9 @@ function locateSide(
       }
     }
     // The line just above the region, unless that line closes the previous region.
-    const previousEnd = index > 0 ? regions[index - 1].endLine : -1
+    const previousEnd = index > 0 ? regions[index - 1]!.endLine : -1
     if (region.startLine - 1 > previousEnd) {
-      const at = findBlock(lines, [resultLines[region.startLine - 1]], cursor)
+      const at = findBlock(lines, [resultLines[region.startLine - 1]!], cursor)
       if (at !== -1) cursor = at + 1
     }
     return { start: cursor + 1, end: cursor + 1 }
@@ -212,7 +212,7 @@ export function locateRegions(
   const resultLines = resultText.split(/\r?\n/)
   const ours = locateSide(resultLines, regions, oursText, 'ours')
   const theirs = locateSide(resultLines, regions, theirsText, 'theirs')
-  return regions.map((_, i) => ({ ours: ours[i], theirs: theirs[i] }))
+  return regions.map((_, i) => ({ ours: ours[i]!, theirs: theirs[i]! }))
 }
 
 export function hasUnresolvedMarkers(text: string): boolean {

@@ -33,7 +33,7 @@ describe('non-ASCII output', () => {
       args: ['log', '-1', '--format=%b%x1e'],
       delimiter: '\x1e'
     })
-    expect(delimited.records[0].trim()).toBe(body)
+    expect(delimited.records[0]!.trim()).toBe(body)
   }, 60000)
 
   it('keeps Cyrillic file names intact in history, detail, diff and status', async () => {
@@ -47,10 +47,10 @@ describe('non-ASCII output', () => {
     await git(dir, 'commit', '-am', 'обновить отчёт')
 
     const page = await loadHistory({ repoPath: dir, limit: 10 })
-    expect(page.commits[0].subject).toBe('обновить отчёт')
-    const detail = await getCommitDetail(dir, page.commits[0].sha)
+    expect(page.commits[0]!.subject).toBe('обновить отчёт')
+    const detail = await getCommitDetail(dir, page.commits[0]!.sha)
     expect(detail.files).toEqual([{ path: name, status: 'modified' }])
-    const diff = await getFileDiff(dir, page.commits[0].sha, name)
+    const diff = await getFileDiff(dir, page.commits[0]!.sha, name)
     expect(diff.oldText).toBe('первая версия\n')
     expect(diff.newText).toBe('вторая версия\n')
 
@@ -74,7 +74,7 @@ describe('commit detail', () => {
   it('lists the files of the root commit', async () => {
     const dir = await initRepo(tempDir('gm-detail-'))
     const page = await loadHistory({ repoPath: dir, limit: 5 })
-    const detail = await getCommitDetail(dir, page.commits[0].sha)
+    const detail = await getCommitDetail(dir, page.commits[0]!.sha)
     expect(detail.files).toEqual([{ path: 'README.md', status: 'added' }])
   }, 30000)
 

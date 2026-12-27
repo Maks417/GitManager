@@ -8,7 +8,7 @@ import { nextListIndex } from '../../logic/list-nav'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
-import { FileDiffViewer } from '../diff/FileDiffViewer'
+import { FileDiffViewer } from '../lazy-monaco-views'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 
 interface Props {
@@ -35,7 +35,10 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
   const [entries, setEntries] = useState<FileHistoryEntry[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
+  /** Why the list, or more of it, could not be loaded. */
   const [error, setError] = useState<string | null>(null)
+  /** Kept with its commit: another commit's diff is not the one that failed. */
+  const [diffError, setDiffError] = useState<{ sha: string; message: string } | null>(null)
   const [selected, setSelected] = useState(0)
   const [diff, setDiff] = useState<{ sha: string; result: DiffResult } | null>(null)
 
@@ -46,6 +49,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
         if (cancelled) return
         setEntries(page.entries)
         setHasMore(page.hasMore)
+        setError(null)
         setLoading(false)
       },
       (err) => {
@@ -70,10 +74,12 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
       .fileDiff({ repoPath, sha: entrySha, path: entryPath, oldPath: entryOldPath, parentIndex: 0 })
       .then(
         (result) => {
-          if (!cancelled) setDiff({ sha: entrySha, result })
+          if (cancelled) return
+          setDiff({ sha: entrySha, result })
+          setDiffError(null)
         },
         (err) => {
-          if (!cancelled) setError(toErrorMessage(err))
+          if (!cancelled) setDiffError({ sha: entrySha, message: toErrorMessage(err) })
         }
       )
     return () => {
@@ -87,6 +93,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
       (page) => {
         setEntries((prev) => [...prev, ...page.entries])
         setHasMore(page.hasMore)
+        setError(null)
         setLoading(false)
       },
       (err) => {
@@ -104,6 +111,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
     document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' })
   }
 
+  const failure = diffError && diffError.sha === entrySha ? diffError.message : null
   const shown = diff && diff.sha === entrySha ? diff.result : null
 
   return (
@@ -131,6 +139,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
       }
     >
       {error && <Banner>{error}</Banner>}
+      {failure && <Banner>{failure}</Banner>}
       <div className="file-history-layout">
         <ul
           className="file-list file-history-list"
@@ -199,7 +208,7 @@ export function FileHistoryModal({ repoPath, path, onClose, onShowInHistory, onB
                 navigation={diffNavigation}
               />
             ) : (
-              <div className="empty-state muted">{entry ? 'Loading diff…' : ''}</div>
+              <div className="empty-state muted">{entry && !failure ? 'Loading diff…' : ''}</div>
             )}
           </div>
         </div>

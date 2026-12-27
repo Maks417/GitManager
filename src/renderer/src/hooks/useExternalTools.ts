@@ -7,11 +7,15 @@ export interface ExternalToolActions {
   /** Opens a repository, or with `path` a file in it, in the editor chosen in the preferences. */
   openInEditor: (repoPath: string, path?: string) => void
   openInTerminal: (repoPath: string) => void
+  /** Shows a repository file in Explorer / Finder / the file manager. */
+  showInFolder: (repoPath: string, path: string) => void
   /** Shows a repository's folder in Explorer / Finder / the file manager. */
   openFolder: (repoPath: string) => void
+  /** Opens a web page in the browser. */
+  openLink: (url: string) => void
 }
 
-/** Open a repository or file in another program; a failure goes to the error banner. */
+/** Open a repository, file or web page in another program; a failure goes to the error banner. */
 export function useExternalTools(): ExternalToolActions {
   const { setError } = useAppStatusActions()
   return useMemo(() => {
@@ -21,11 +25,12 @@ export function useExternalTools(): ExternalToolActions {
         (err: unknown) => setError(toErrorMessage(err), source)
       )
     }
-    const { shell } = window.gitManager
     return {
-      openInEditor: (repoPath, path) => run(appErrorSource('open-in-editor'), shell.openInEditor(repoPath, path)),
-      openInTerminal: (repoPath) => run(appErrorSource('open-in-terminal'), shell.openInTerminal(repoPath)),
-      openFolder: (repoPath) => run(appErrorSource('open-folder'), shell.openWorktreeFolder(repoPath, repoPath))
+      openInEditor: (repoPath, path) => run(appErrorSource('open-in-editor'), window.gitManager.shell.openInEditor(repoPath, path)),
+      openInTerminal: (repoPath) => run(appErrorSource('open-in-terminal'), window.gitManager.shell.openInTerminal(repoPath)),
+      openFolder: (repoPath) => run(appErrorSource('open-folder'), window.gitManager.shell.openWorktreeFolder(repoPath, repoPath)),
+      showInFolder: (repoPath, path) => run(appErrorSource('show-in-folder'), window.gitManager.shell.showInFolder(repoPath, path)),
+      openLink: (url) => run(appErrorSource('open-link'), window.gitManager.shell.openExternal(url))
     }
   }, [setError])
 }

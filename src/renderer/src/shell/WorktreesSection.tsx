@@ -5,7 +5,7 @@ import type { WorktreeItem } from '@shared/ipc'
 import { WORKTREE_HAS_CHANGES } from '@shared/git-messages'
 import { ContextMenu, IconButton, isMenuKey, menuPointFor, type MenuItem } from '../components/ui'
 import { useRovingList } from '../hooks/useRovingList'
-import { confirmForceRemoveWorktree, confirmRemoveWorktree } from '../lib/copy'
+import { confirmForceRemoveWorktree, confirmRemoveWorktree, gitActionRunning } from '../lib/copy'
 import { toErrorMessage } from '../lib/errors'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
@@ -60,9 +60,15 @@ export function WorktreesSection(): React.JSX.Element {
   }, [expanded, repoPath, branches, reloads])
 
   const items = loaded && sameRepoPath(loaded.repoPath, repoPath) ? loaded.items : []
+  /** Double-click or Enter; the current worktree and a missing one have nothing to open. */
+  const activate = (item: WorktreeItem): void => {
+    if (item.isCurrent || item.prunable) return
+    if (blocked) setError(gitActionRunning('Could not open the worktree'))
+    else void openWorktree(item.path)
+  }
   const rows = useRovingList(items.length, items.findIndex((item) => item.isCurrent), (index) => {
     const item = items[index]
-    if (item && !item.isCurrent && !item.prunable && !blocked) void openWorktree(item.path)
+    if (item) activate(item)
   }, repoPath)
 
   /** A worktree change: reloads this list and the branches whose worktree marks it moved. */
@@ -165,9 +171,7 @@ export function WorktreesSection(): React.JSX.Element {
               {...rows.rowProps(index)}
               className={item.isCurrent ? 'active' : ''}
               title={item.isCurrent ? `${item.path} (open)` : item.prunable ? `${item.path} (folder missing)` : `${item.path}\nDouble-click or press Enter to open`}
-              onDoubleClick={() => {
-                if (!item.isCurrent && !item.prunable && !blocked) void openWorktree(item.path)
-              }}
+              onDoubleClick={() => activate(item)}
               onContextMenu={(e) => {
                 e.preventDefault()
                 if (blocked) return

@@ -1,6 +1,7 @@
 import { BrowserWindow, app, ipcMain, shell } from 'electron'
 import { IpcChannels, MenuStateSchema, RendererErrorReportSchema, ToolKindSchema, type UpdateStatus } from '@shared/ipc'
 import { describeThrown, log } from '@shared/log'
+import { lstat } from 'fs/promises'
 import { z } from 'zod'
 import { logRendererError } from '../diagnostics'
 import { setMenuState } from '../menu'
@@ -73,7 +74,11 @@ export function registerAppHandlers(): void {
   ipcMain.handle(IpcChannels.shell.showInFolder, async (event, repoPath: unknown, path: unknown) => {
     assertSender(event)
     // Only paths inside the repository, never one that climbs out of it.
-    shell.showItemInFolder(resolveRepoPath(parseRepoPath(repoPath), z.string().min(1).parse(path)))
+    const relPath = z.string().min(1).parse(path)
+    const full = resolveRepoPath(parseRepoPath(repoPath), relPath)
+    // The system would open nothing, or some other folder, without a word.
+    if (!(await lstat(full).catch(() => null))) throw new Error(`${relPath} is not in the working tree any more.`)
+    shell.showItemInFolder(full)
   })
   ipcMain.handle(IpcChannels.shell.openWorktreeFolder, async (event, repoPath: unknown, path: unknown) => {
     assertSender(event)

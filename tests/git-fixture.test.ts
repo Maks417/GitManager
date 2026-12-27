@@ -49,8 +49,8 @@ describe('git fixtures', () => {
     const found = await loadHistory({ repoPath: dir, limit: 50, search: 'feature' })
     expect(found.commits.some((c) => c.subject.includes('feature') || c.subject.includes('Feature') || c.subject.includes('Add feature'))).toBe(true)
 
-    const detail = await getCommitDetail(dir, page.commits[0].sha)
-    expect(detail.commit.sha).toBe(page.commits[0].sha)
+    const detail = await getCommitDetail(dir, page.commits[0]!.sha)
+    expect(detail.commit.sha).toBe(page.commits[0]!.sha)
     expect(Array.isArray(detail.files)).toBe(true)
   }, 30000)
 })

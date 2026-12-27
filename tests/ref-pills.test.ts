@@ -35,7 +35,7 @@ describe('refPills', () => {
       'local:feature/a+origin',
       'remote:origin/a'
     ])
-    expect(refPills([local('dev'), remote('origin/dev')], false).shown[0].description).toBe(
+    expect(refPills([local('dev'), remote('origin/dev')], false).shown[0]!.description).toBe(
       'Local branch: dev, also on origin'
     )
   })

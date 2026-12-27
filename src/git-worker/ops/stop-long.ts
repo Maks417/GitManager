@@ -25,8 +25,8 @@ export interface StopLongGitResult {
  * action fail; it is removed only when it was created after the oldest stopped command started, so a lock
  * another program holds stays.
  */
-export async function stopLongGit(repoPath: string): Promise<StopLongGitResult> {
-  const stopped = stopLongGitIn(repoPath, MIN_AGE_MS)
+export async function stopLongGit(repoPath: string, minAgeMs = MIN_AGE_MS): Promise<StopLongGitResult> {
+  const stopped = stopLongGitIn(repoPath, minAgeMs)
   if (stopped === null) return { stopped: false, removedLock: false }
   const { since, exited } = stopped
   let waited: ReturnType<typeof setTimeout> | undefined

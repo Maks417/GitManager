@@ -11,6 +11,7 @@ describe('redactText', () => {
     ['remote: ghp_abcDEF123 rejected', 'remote: ghp_*** rejected'],
     ['github_pat_11ABC_defGHI', 'github_pat_***'],
     ['glpat-abc_DEF-123', 'glpat-***'],
+    ['glpat-abc-def.01.x', 'glpat-***'],
     ['ATATT3xFfGF0abc-_=1', 'ATATT***'],
     ['got Bearer abc.def-ghi here', 'got Bearer *** here'],
     ['Authorization: Basic dXNlcjpwYXNz', 'Authorization: ***'],

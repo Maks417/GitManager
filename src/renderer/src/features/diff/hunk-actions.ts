@@ -122,7 +122,7 @@ export function attachHunkActions(
 
   /** The hunk's toolbar top and the hunk's bottom, in view coordinates. */
   const hunkBounds = (index: number, lineCount: number, height: number): { top: number; bottom: number } => {
-    const hunk = hunks[index]
+    const hunk = hunks[index]!
     const { end } = hunkLineRange(hunk)
     const anchor = Math.min(firstChangeLine(hunk), Math.max(1, lineCount))
     const scrollTop = modified.getScrollTop()
@@ -175,6 +175,7 @@ export function attachHunkActions(
     modified.onMouseMove((e) => {
       const line =
         e.target.position?.lineNumber ??
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- a number, so this file imports Monaco's types only
         (e.target.type === CONTENT_VIEW_ZONE ? (e.target.detail as { afterLineNumber: number }).afterLineNumber + 1 : null)
       if (line !== null) activate(hunkAtLine(hunks, line))
     }),

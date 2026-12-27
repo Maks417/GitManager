@@ -39,7 +39,7 @@ async function slimRepository(repoPath: string, branch: string | null, base?: Re
   const map = new Map<string, string>()
   for (const line of remotesOut.stdout.split('\n')) {
     const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)/)
-    if (m) map.set(m[1], m[2])
+    if (m) map.set(m[1]!, m[2]!)
   }
   const remotes = [...map.entries()].map(([name, url]) => ({ name, url }))
   return {

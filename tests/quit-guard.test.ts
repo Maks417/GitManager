@@ -73,7 +73,7 @@ describe('createQuitGuard', () => {
     expect(t.ask).toHaveBeenCalledWith('commit', expect.any(AbortSignal))
     t.finish()
     await vi.advanceTimersByTimeAsync(0)
-    expect(t.signals[0].aborted).toBe(true)
+    expect(t.signals[0]!.aborted).toBe(true)
     expect(t.quit).toHaveBeenCalledOnce()
   })
 

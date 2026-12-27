@@ -9,12 +9,14 @@
 | CommitRef | Decorations on a commit | `name`, `type` (`local` \| `remote` \| `tag` \| `head`), optional `color` |
 | GraphNode | Layout of one commit in the topology graph | `sha`, `lane`, `lanes[]`, `passThrough[]`, `joins[]`, `hasIncoming`, `connections[]` |
 | HistoryQuery | Request for a history page | `repoPath`, `search` (text, `author:`, `branch:`), `branch` (current-branch filter), `skip`, `limit`, `revealSha` (load down to a commit) |
-| HistoryPage | Paged history payload | `commits`, `graph`, `nextCursor`, `headSha`; `branches` and `notice` for a `branch:` search; `revealed` for a jump |
+| HistoryPage | Paged history payload | `commits`, `nextCursor`, `headSha` (the renderer computes the `GraphNode`s); `branches` and `notice` for a `branch:` search; `revealed` for a jump |
 | FileChange | File touched by a commit | `path`, `status`, optional stats / `oldPath` |
-| CommitDetail | Commit + changed files | `commit`, `files` |
-| DiffResult | Text for Monaco (or binary flag) | `path`, `oldText`, `newText`, `binary` (the renderer picks the syntax language from `path`) |
+| CommitDetail | Commit + changed files | `commit`, `files`, `omittedFiles` (how many the 20,000-file limit left out) |
+| FileHistoryEntry | Commit that changed one file | as Commit, `path`, `status`, optional `oldPath` |
+| BlameResult | Which commit last changed each line | `path`, `rev` (null for the work tree), `text`, `groups[]` (runs of lines), `commits` by sha |
+| DiffResult | Text for Monaco (or binary flag) | `path`, `oldText`, `newText`, `binary`, optional `image` (preview) and `hunks` (work-tree diffs that allow partial staging); the renderer picks the syntax language from `path` |
 | StatusEntry | Working-tree / index status line | `path`, index/worktree letters, `staged`, `unstaged`, `untracked`, `conflicted`, optional `oldPath` (rename source) |
-| BranchInfo | Local branch + upstream divergence | `name`, `current`, `upstream`, `ahead`, `behind`, `sha` (tip; null before the first commit) |
+| BranchInfo | Local branch + upstream divergence | `name`, `current`, `upstream`, `ahead`, `behind`, `sha` (tip; null before the first commit), `worktreePath` (another worktree that has it checked out, else null) |
 | RemoteBranchInfo | Remote-tracking branch | `name`, `remote`, `shortName`, `sha` |
 | RemoteConfig | Remote URLs in the configuration dialog | `name`, `fetchUrl`, `pushUrl` |
 | Comparison | File changes between resolved snapshots | `baseSha`, `targetSha`, `files`, `additions`, `deletions`, `binaryFiles` |
@@ -39,9 +41,9 @@
 | GitProbeResult | Startup Git CLI availability | `available`, `version`, `message` |
 | AppInfo | About-dialog metadata | `name`, `version`, `architecture`, `homepage` |
 | AppPreferences | UI layout and behavior prefs | theme, dock, diff view, column widths, filters, live watch, etc. |
-| RepoWatchEvent | Live FS watch notification | `repoPath`, `kind` (`worktree` \| `git-meta`) |
-| RepoWatchState | How the watched repository is kept up to date | `repoPath`, `mode` (`live` \| `polling`), `reason` (why it is polled) |
-| RemoteOpRequest | Start a fetch, pull or push | `repoPath`, `opId`, optional `force`; paired `remote` and `targetBranch` for explicit publication |
+| RepoWatchEvent | Live FS watch notification | `repoPath`, `kind` (`worktree` \| `git-meta`), optional `paths` (changed files, when known) |
+| RepoWatchState | How the watched repository is kept up to date | `repoPath`, `mode` (`live` \| `polling` \| `stopped`, when polling fails too), `reason` (null while live) |
+| RemoteOpRequest | Start a fetch, pull or push | `repoPath`, `opId`, optional `force`; for explicit publication `remote` with `targetBranch`, and optional `setUpstream` and `expectedBranch` |
 | GitProgress | Progress of a running fetch, pull, push or clone | `opId`, `repoPath` (the new folder, for a clone), `kind`, `phase`, `percent`, `cancellable` |
 | RemoteOpResult | How a fetch, pull or push ended | `outcome` (`done` \| `cancelled` \| `rejected` \| `diverged`), optional `branch` / `upstream` |
 | UpdateStatus | Auto-update progress | checking / available / downloaded / version / error / progress / release page (when the build cannot install it) |
@@ -84,12 +86,12 @@ erDiagram
 |---|---|
 | `repositories.json` | Saved `Repository[]` |
 | `preferences.json` | `AppPreferences` |
-| `window.json` | Last maximized/full-screen mode, owned by the main process |
+| `window.json` | Last window bounds, their display and the maximized/full-screen mode, owned by the main process |
 | `accounts.json` | Provider accounts (with `baseUrl` for a self-managed GitLab) + `tokenEnc`, `tokenScheme` and (Bitbucket) `authUser` — none of those three exposed over IPC |
 
 Git objects themselves live on disk under each repository’s `.git`; the app does not mirror the object database.
 
-Commit drafts use Chromium local storage under `git-manager:commit-draft:<repository path>`, with an in-memory fallback if storage fails. Saved recovery backups use Git refs under `refs/git-manager/recovery/` and the normal object database; they are shared across linked worktrees.
+Commit drafts use Chromium local storage under `git-manager:commit-draft:<repository path>`, with an in-memory fallback if storage fails. The open branch folders of the sidebar are there too, under `git-manager:branch-folders:<repository path>`. Saved recovery backups use Git refs under `refs/git-manager/recovery/` and the normal object database; they are shared across linked worktrees.
 
 ## Preference notes
 
@@ -97,7 +99,9 @@ Commit drafts use Chromium local storage under `git-manager:commit-draft:<reposi
 |---|---|
 | `liveStatusWatch` | Default on; drives [`repo-watcher.ts`](../src/main/repo-watcher.ts) |
 | `historyFilter` | `all` or `current` branch |
-| `externalEditor` / `externalTerminal` | Full path of a program, or null for the system's default ([Preferences](features/preferences.md)) |
+| `diffView`, `diffWordWrap`, `diffIgnoreWhitespace`, `syntaxHighlighting` | Apply to every diff; defaults `inline`, off, off, on ([Diff view](features/working-tree.md#diff-view)) |
+| `branchesExpanded` | Local branches in the sidebar; open by default |
+| `externalEditor` / `externalTerminal` | Full path of a program, or null for the system's default program and the first terminal found ([Preferences](features/preferences.md)) |
 | `checkUpdatesOnStart` | Packaged builds check for updates on launch and every few hours while open |
 
 ## Invariants

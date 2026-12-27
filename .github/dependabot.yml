@@ -1,0 +1,59 @@
+version: 2
+
+# services/oauth-broker has its own package.json and is left out on purpose.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # A package joins the first group that names it; what no group takes gets its own pull request.
+    groups:
+      # On its own: a new Electron brings a new Chromium and Node, and is worth a look at the running app.
+      electron:
+        patterns:
+          - electron
+      packaging:
+        patterns:
+          - '@electron/*'
+          - electron-builder
+          - electron-updater
+      # react and react-dom must have the same version.
+      react:
+        patterns:
+          - react
+          - react-dom
+          - '@types/react'
+          - '@types/react-dom'
+      # Major versions come one by one, so that one that breaks does not hold up the rest.
+      dev-tooling:
+        patterns:
+          - '@types/*'
+          - '@vitejs/*'
+          - electron-vite
+          - eslint
+          - eslint-plugin-*
+          - postcss
+          - typescript
+          - typescript-eslint
+          - vite
+          - vitest
+        update-types:
+          - minor
+          - patch
+      other:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns:
+          - '*'

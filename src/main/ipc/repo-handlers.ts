@@ -81,7 +81,7 @@ async function inspectRepositories(stored: Repository[]): Promise<Repository[]> 
   const work = async (): Promise<void> => {
     while (next < stored.length) {
       const index = next++
-      inspected[index] = await inspectSaved(stored[index])
+      inspected[index] = await inspectSaved(stored[index]!)
     }
   }
   await Promise.all(Array.from({ length: Math.min(INSPECT_CONCURRENCY, stored.length) }, work))

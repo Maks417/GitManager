@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { isAbsolute, join } from 'path'
 import { StringDecoder } from 'string_decoder'
+import { redactText } from '@shared/log-redaction'
 import { GitCancelledError } from './git-cancelled'
 import { noteGitStopped, watchGitCommand } from './git-log'
 import { isPathInside } from './path-utils'
@@ -123,11 +124,9 @@ function isMissingGitError(err: unknown): boolean {
   return /\bENOENT\b/i.test(message) || /\bEFTYPE\b/i.test(message) || /spawn .+ ENOENT/i.test(message)
 }
 
+/** Git's error text as the app may show it: hides what the log hides. */
 export function redactSecrets(text: string): string {
-  return text
-    .replace(/(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1***:***@')
-    .replace(/(ghp_|gho_|ghu_|ghs_|ghr_|glpat-|bbp_)[A-Za-z0-9_]+/g, '$1***')
-    .replace(/(Authorization:\s*Bearer\s+)[^\s]+/gi, '$1***')
+  return redactText(text)
 }
 
 function describeDuration(ms: number): string {
@@ -509,7 +508,7 @@ export async function probeGit(): Promise<GitProbeResult> {
     const result = await runGit({ cwd: tmpdir(), args: ['--version'], timeoutMs: 10_000 })
     const versionMatch = `${result.stdout}\n${result.stderr}`.match(/git version\s+(\S+)/i)
     if (result.code === 0 && versionMatch) {
-      return { available: true, version: versionMatch[1], message: null }
+      return { available: true, version: versionMatch[1]!, message: null }
     }
   } catch {
     // Spawn failures and timeouts mean Git is not usable either.

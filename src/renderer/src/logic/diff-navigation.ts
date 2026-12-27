@@ -3,11 +3,11 @@ export type ChangeDirection = 'next' | 'previous'
 /** Links a diff's Previous / Next change buttons, in the bar above it, to the editor that shows the diff. */
 export interface DiffNavigation {
   /** False when the diff has no change to go to: still loading, equal texts, an image. */
-  available(): boolean
+  available: () => boolean
   go(direction: ChangeDirection): void
   /** The editor on screen offers its changes until the returned function is called. */
   attach(go: (direction: ChangeDirection) => void): () => void
-  subscribe(listener: () => void): () => void
+  subscribe: (listener: () => void) => () => void
 }
 
 export function createDiffNavigation(): DiffNavigation {

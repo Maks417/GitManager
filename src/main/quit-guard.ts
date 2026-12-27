@@ -68,7 +68,7 @@ export function createQuitGuard({ git, ask, quit, askAfterMs = ASK_AFTER_MS }: Q
       try {
         const writing = await git.close()
         if (writing.length === 0) return
-        method = writing[0]
+        method = writing[0]!
         await git.waitForWrites()
       } catch {
         // The worker is gone, and its Git commands with it: nothing is left to wait for.

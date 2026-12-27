@@ -109,8 +109,8 @@ async function stagedChanges(repoPath: string, head: string, paths: string[]): P
     // `:<old mode> <new mode> <old sha> <new sha> <status>`, then the path as a record of its own.
     const records = out.split('\0')
     for (let i = 0; i + 1 < records.length; i += 2) {
-      const [, mode, , sha, status] = records[i].split(' ')
-      changes.push({ status, mode, sha, path: records[i + 1] })
+      const [, mode = '', , sha = '', status = ''] = records[i]!.split(' ')
+      changes.push({ status, mode, sha, path: records[i + 1]! })
     }
   }
   return changes
@@ -133,7 +133,7 @@ async function renameSources(repoPath: string, head: string, added: Set<string>)
   const out = await gitOk(repoPath, ['diff-index', '--cached', '-M', '--diff-filter=R', '-z', head])
   const records = out.split('\0')
   const sources: string[] = []
-  for (let i = 0; i + 2 < records.length; i += 3) if (added.has(records[i + 2])) sources.push(records[i + 1])
+  for (let i = 0; i + 2 < records.length; i += 3) if (added.has(records[i + 2]!)) sources.push(records[i + 1]!)
   return sources
 }
 
@@ -229,7 +229,7 @@ async function readLabels(repoPath: string, refs: string[]): Promise<Map<string,
   // A backup without its label is still worth listing.
   if (log.code !== 0) return labels
   for (const line of log.stdout.split(/\r?\n/)) {
-    const [selector, label = ''] = line.split('\0')
+    const [selector = '', label = ''] = line.split('\0')
     const ref = selector.replace(/@\{[^}]*\}$/, '')
     if (label && !labels.has(ref)) labels.set(ref, label)
   }
@@ -244,7 +244,7 @@ export async function getRecoveryEntries(
   const refs = (await gitOk(repoPath, [
     'for-each-ref', '--sort=-refname', '--format=%(refname)%00%(objectname)', PREFIX
   ])).split(/\r?\n/).flatMap((line) => {
-    const [id, sha] = line.split('\0')
+    const [id = '', sha = ''] = line.split('\0')
     const match = SAVED_REF.exec(id)
     // The cursor is a name, not a position: backups added or removed meanwhile do not shift the next page.
     return match && (before === undefined || id < before) ? [{ id, sha, match }] : []
@@ -259,12 +259,12 @@ export async function getRecoveryEntries(
     createdAt: new Date(Number(match[1])).toISOString(),
     saved: true
   }))
-  const nextCursor = refs.length > page.length ? page[page.length - 1].id : null
+  const nextCursor = refs.length > page.length ? page[page.length - 1]!.id : null
   if (before !== undefined) return { saved, recent: [], nextCursor }
 
   const log = await runGit({ cwd: repoPath, args: ['reflog', 'show', '-100', '--date=iso-strict', '--format=%H%x00%gD%x00%gs', 'HEAD'] })
   const recent: RecoveryEntry[] = log.code === 0 ? log.stdout.trim().split(/\r?\n/).filter(Boolean).map((line) => {
-    const [sha, selector, label] = line.split('\0')
+    const [sha = '', selector = '', label = ''] = line.split('\0')
     return { id: selector, sha, kind: 'commit', label, createdAt: /@\{(.+)\}$/.exec(selector)?.[1] ?? '', saved: false }
   }) : []
   return { saved, recent, nextCursor }

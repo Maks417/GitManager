@@ -8,7 +8,7 @@ import { CreateBranchModal } from '../features/branches/CreateBranchModal'
 import { CloneModal } from '../features/clone/CloneModal'
 import { CreateWorktreeModal } from '../features/worktrees/CreateWorktreeModal'
 import { IdentityModal } from '../features/identity/IdentityModal'
-import { MergeEditorModal } from '../features/merge-editor/MergeEditorModal'
+import { MergeEditorModal } from '../features/lazy-monaco-views'
 import { NewRepoModal } from '../features/repositories/NewRepoModal'
 import { RemoveRepoDialog } from '../features/repositories/RemoveRepoDialog'
 import { PreferencesModal } from '../features/preferences/PreferencesModal'
@@ -20,6 +20,8 @@ import { CompareModal } from '../features/comparison/CompareModal'
 import { RecoveryModal } from '../features/recovery/RecoveryModal'
 import { CLONE_URL_SESSION_KEY } from '../lib/copy'
 import { sameRepoPath } from '../lib/paths'
+import { runWithBusy } from '../lib/useAsyncAction'
+import { appErrorSource } from '../logic/error-queue'
 import { useAppStatus, useAppStatusActions } from '../state/AppStatusProvider'
 import { useDialogActions, useDialogState } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
@@ -72,7 +74,7 @@ export function AppDialogs(): React.JSX.Element {
   const open = useDialogState()
   const { openDialog, closeDialog, closeRepoDialogs } = useDialogActions()
   const { accounts, updateStatus } = useAppStatus()
-  const { setAccounts, setUpdateStatus } = useAppStatusActions()
+  const { setAccounts, setUpdateStatus, setError } = useAppStatusActions()
   const {
     activeRepo,
     branches,
@@ -97,6 +99,13 @@ export function AppDialogs(): React.JSX.Element {
   useEffect(() => {
     if (!activeRepo) closeRepoDialogs()
   }, [activeRepo, open, closeRepoDialogs])
+
+  // A check that finds no server says so in its status; this is for one that could not be asked for.
+  const checkForUpdates = (): void =>
+    void runWithBusy(async () => setUpdateStatus(await window.gitManager.updater.check()), {
+      setError,
+      source: appErrorSource('check-updates')
+    })
 
   const branchLabel = currentBranch?.name || activeRepo?.currentBranch || 'HEAD'
 
@@ -160,11 +169,11 @@ export function AppDialogs(): React.JSX.Element {
         />
       )}
       {open.updates && (
-        <UpdatesModal status={updateStatus} onClose={() => closeDialog('updates')} onStatus={setUpdateStatus} />
+        <UpdatesModal status={updateStatus} onClose={() => closeDialog('updates')} onCheck={checkForUpdates} />
       )}
       {open.shortcuts && <ShortcutsModal onClose={() => closeDialog('shortcuts')} />}
       {open.about && (
-        <AboutModal status={updateStatus} onClose={() => closeDialog('about')} onStatus={setUpdateStatus} />
+        <AboutModal status={updateStatus} onClose={() => closeDialog('about')} onCheck={checkForUpdates} />
       )}
       {open.identity && activeRepo && (
         <IdentityModal repoPath={activeRepo.path} onClose={() => closeDialog('identity')} onSaved={setIdentity} />

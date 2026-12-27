@@ -57,7 +57,7 @@ describe('window state', () => {
       { maximized: false, fullScreen: false, ...at }
     ])
     const reopened = new FakeWindow()
-    restoreWindowState(reopened, saved[saved.length - 1])
+    restoreWindowState(reopened, saved[saved.length - 1]!)
     expect(reopened.isMaximized()).toBe(false)
     expect(reopened.isFullScreen()).toBe(false)
   })
@@ -105,7 +105,7 @@ describe('window state', () => {
       expect(save).not.toHaveBeenCalled()
       vi.advanceTimersByTime(1)
       expect(save).toHaveBeenCalledOnce()
-      expect(save.mock.calls[0][0].bounds).toEqual(win.bounds)
+      expect(save.mock.calls[0]![0].bounds).toEqual(win.bounds)
       win.emit('move')
       win.emit('close')
       vi.runAllTimers()

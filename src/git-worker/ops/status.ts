@@ -66,12 +66,12 @@ function parseStatus(out: string): StatusEntry[] {
     if (!line) continue
     if (line.startsWith('1 ') || line.startsWith('2 ')) {
       const parts = line.split(' ')
-      const xy = parts[1]
+      const xy = parts[1] ?? ''
       const path = parts.slice(line.startsWith('2 ') ? 9 : 8).join(' ')
       // A rename or copy record is followed by the path it came from.
       const oldPath = line.startsWith('2 ') ? records[++i] : undefined
-      const indexStatus = xy[0]
-      const workTreeStatus = xy[1]
+      const indexStatus = xy[0] ?? ''
+      const workTreeStatus = xy[1] ?? ''
       entries.push({
         path,
         ...(oldPath === undefined ? {} : { oldPath }),
@@ -221,7 +221,7 @@ export async function planDiscard(
     }
     for (const record of (await gitOk(repoPath, [...args, '-u', '--', ...chunk])).split('\0')) {
       const m = /\t([\s\S]+)$/.exec(record)
-      if (m) unmerged.add(m[1])
+      if (m) unmerged.add(m[1]!)
     }
   }
   const covers = (files: Set<string>, path: string): boolean =>

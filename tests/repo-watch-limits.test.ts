@@ -161,13 +161,13 @@ describe('startRepoWatch when a watch fails for another reason', () => {
     const { opened, watchFn } = fakeWatches()
     try {
       startRepoWatch(REPO, { watchFn, pollFingerprint: async () => 'same' })
-      opened[0].emit('error', eperm())
+      opened[0]!.emit('error', eperm())
       expect(opened.map((watcher) => watcher.closed)).toEqual([true, false])
       expect(getRepoWatchState()?.mode).toBe('live')
       expect(seen.kinds).toEqual(['git-meta'])
 
       // It fails again right away: polled from here on.
-      opened[1].emit('error', eperm())
+      opened[1]!.emit('error', eperm())
       expect(opened).toHaveLength(2)
       expect(getRepoWatchState()?.mode).toBe('polling')
       expect(getRepoWatchState()?.reason).toMatch(/can no longer be watched/)
@@ -188,7 +188,7 @@ describe('startRepoWatch when a watch fails for another reason', () => {
     try {
       startRepoWatch(REPO, { watchFn, pollFingerprint: async () => 'same' })
       refuse = enoent()
-      opened[0].emit('error', eperm())
+      opened[0]!.emit('error', eperm())
       expect(getRepoWatchState()?.mode).toBe('polling')
       await vi.waitFor(() => expect(seen.kinds).toEqual(['git-meta']))
     } finally {
@@ -210,7 +210,7 @@ describe('startRepoWatch when a watch fails for another reason', () => {
         pollIntervalMs: 20
       })
       gone = true
-      opened[0].emit('error', eperm())
+      opened[0]!.emit('error', eperm())
       await vi.waitFor(() => expect(getRepoWatchState()?.mode).toBe('stopped'))
       expect(getRepoWatchState()?.reason).toMatch(/folder of this repository cannot be found/)
       expect(seen.kinds).toEqual([])

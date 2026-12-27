@@ -49,7 +49,7 @@ beforeEach(() => {
 describe('electronFetch', () => {
   it('sends the headers and returns the answer', async () => {
     const result = electronFetch(URL, { headers: { 'PRIVATE-TOKEN': 't' }, signal: new AbortController().signal })
-    const { options, request } = requests[0]
+    const { options, request } = requests[0]!
     expect(options).toEqual({ url: URL, redirect: 'manual', cache: 'no-store' })
     expect(request.headers).toEqual({ 'PRIVATE-TOKEN': 't' })
     answer(request, 200, { link: '<x>; rel="next"', 'set-cookie': ['a=1', 'b=2'] }, '{"id":1}')
@@ -60,10 +60,10 @@ describe('electronFetch', () => {
 
   it('returns a redirect with its target and stops the request', async () => {
     const result = electronFetch(URL, { headers: {}, signal: new AbortController().signal })
-    requests[0].request.emit('redirect', 302, 'GET', 'https://elsewhere.example.net/', {})
+    requests[0]!.request.emit('redirect', 302, 'GET', 'https://elsewhere.example.net/', {})
     const res = await result
     expect([res.status, res.headers.get('location')]).toEqual([302, 'https://elsewhere.example.net/'])
-    expect(requests[0].request.aborted).toBe(true)
+    expect(requests[0]!.request.aborted).toBe(true)
   })
 
   it('still times out while it waits for an answer', async () => {
@@ -72,15 +72,15 @@ describe('electronFetch', () => {
     await sent()
     controller.abort(new Error('timed out'))
     await expect(result).rejects.toThrow('timed out')
-    expect(requests[0].request.aborted).toBe(true)
+    expect(requests[0]!.request.aborted).toBe(true)
   })
 
   it('reports network errors and accepts an answer without a body', async () => {
     const failed = electronFetch(URL, { headers: {}, signal: new AbortController().signal })
-    requests[0].request.emit('error', new Error('net::ERR_CERT_AUTHORITY_INVALID'))
+    requests[0]!.request.emit('error', new Error('net::ERR_CERT_AUTHORITY_INVALID'))
     await expect(failed).rejects.toThrow('net::ERR_CERT_AUTHORITY_INVALID')
     const empty = electronFetch(URL, { headers: {}, signal: new AbortController().signal })
-    answer(requests[1].request, 304, {})
+    answer(requests[1]!.request, 304, {})
     expect((await empty).status).toBe(304)
   })
 })

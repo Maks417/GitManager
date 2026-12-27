@@ -19,7 +19,7 @@ export async function compareRefs(repoPath: string, request: CompareRequest): Pr
   ])
   const failure = resolved.find((result) => result.status === 'rejected')
   if (failure?.status === 'rejected') throw failure.reason
-  const [base, targetSha] = resolved.map((result) => (result as PromiseFulfilledResult<string>).value)
+  const [base, targetSha] = resolved.map((result) => (result as PromiseFulfilledResult<string>).value) as [string, string]
   let baseSha = base
   if (request.mergeBase !== false) {
     const result = await runGit({ cwd: repoPath, args: ['merge-base', base, targetSha] })
@@ -51,7 +51,7 @@ export async function compareRefs(repoPath: string, request: CompareRequest): Pr
     const removed = Number(match[2])
     additions += added
     deletions += removed
-    const file = byPath.get(path)
+    const file = path === undefined ? undefined : byPath.get(path)
     if (file) { file.additions = added; file.deletions = removed }
   }
   return { baseSha, targetSha, ...limitFileList(files, MAX_COMPARED_FILES), additions, deletions, binaryFiles }

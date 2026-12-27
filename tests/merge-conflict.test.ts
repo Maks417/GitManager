@@ -47,7 +47,7 @@ describe('merge conflict resolution against real git', () => {
 
     const regions = parseConflictMarkers(sides.result)
     expect(regions).toHaveLength(1)
-    const resolved = applyRegionResolution(sides.result, regions[0], 'ours').text
+    const resolved = applyRegionResolution(sides.result, regions[0]!, 'ours').text
     expect(hasUnresolvedMarkers(resolved)).toBe(false)
     expect(resolved).toBe('l1-ours\nl2\nl3\nl4\nl5-ours\nl6\nl7\nl8\nl9-theirs\n')
 
@@ -195,7 +195,7 @@ describe('conflict region edits', () => {
   it('keeps CRLF line endings when resolving a region', () => {
     const text = ['a', '<<<<<<< HEAD', 'ours', '=======', 'theirs', '>>>>>>> branch', 'z', ''].join('\r\n')
     const [region] = parseConflictMarkers(text)
-    expect(applyRegionResolution(text, region, 'theirs').text).toBe('a\r\ntheirs\r\nz\r\n')
+    expect(applyRegionResolution(text, region!, 'theirs').text).toBe('a\r\ntheirs\r\nz\r\n')
   })
 })
 
@@ -229,8 +229,8 @@ describe('conflict regions', () => {
 
   it('puts both sides in either order', () => {
     const [region] = parseConflictMarkers(diff3)
-    expect(resolutionText(region, 'both')).toBe('ours 1\nours 2\ntheirs')
-    expect(resolutionText(region, 'both-theirs-first')).toBe('theirs\nours 1\nours 2')
+    expect(resolutionText(region!, 'both')).toBe('ours 1\nours 2\ntheirs')
+    expect(resolutionText(region!, 'both-theirs-first')).toBe('theirs\nours 1\nours 2')
   })
 
   it('finds each region in the side files, in order, even when a block repeats', () => {
@@ -248,8 +248,8 @@ describe('conflict regions', () => {
     const result = ['a', 'b', '<<<<<<< HEAD', '=======', 'theirs', '>>>>>>> t', 'c', ''].join('\r\n')
     const regions = parseConflictMarkers(result)
     const [anchor] = locateRegions(result, regions, 'a\r\nb\r\nc\r\n', 'a\r\nb\r\ntheirs\r\nc\r\n')
-    expect(anchor.ours).toEqual({ start: 3, end: 3 })
-    expect(anchor.theirs).toEqual({ start: 3, end: 4 })
+    expect(anchor!.ours).toEqual({ start: 3, end: 3 })
+    expect(anchor!.theirs).toEqual({ start: 3, end: 4 })
   })
 })
 

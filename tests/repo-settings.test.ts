@@ -31,7 +31,7 @@ describe('settings that run programs', () => {
       ['remote.origin.uploadpack', 'evil'],
       ['protocol.ext.allow', 'always']
     ]) {
-      expect(flagged(key, value), key).toBe(true)
+      expect(flagged(key!, value!), key).toBe(true)
     }
     for (const [key, value] of [
       ['core.fsmonitor', 'true'],

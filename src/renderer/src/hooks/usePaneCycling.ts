@@ -35,7 +35,7 @@ export function usePaneCycling(): void {
         const next = nextPaneIndex(index, panes.length, e.shiftKey)
         if (next === null) return
         index = next
-        const target = focusTarget(panes[next])
+        const target = focusTarget(panes[next]!)
         if (target) {
           e.preventDefault()
           target.focus()

@@ -82,7 +82,8 @@ export async function openLogsFolder(): Promise<void> {
 export async function copyDiagnostics(): Promise<void> {
   if (!gitInfo) recordGitProbe(await probeGit())
   const lines = logFile?.tail(DIAGNOSTICS_LOG_LINES) ?? []
-  clipboard.writeText(buildDiagnosticsText(appVersions(), gitInfo ?? { version: null, path: null }, lines, homedir()))
+  // Awaited, so that a failed write is not followed by "copied".
+  await clipboard.writeText(buildDiagnosticsText(appVersions(), gitInfo ?? { version: null, path: null }, lines, homedir()))
 }
 
 /** A component that fails on every render, or a timer that keeps throwing, must not fill the log. */

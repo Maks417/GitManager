@@ -33,7 +33,7 @@ export function PublishBranchModal({ repo, branch, onClose }: Props): React.JSX.
   const publish = !branch.upstream
   const defaultRemote = remotes.find((remote) => branch.upstream?.startsWith(`${remote.name}/`))?.name
     ?? remotes.find((remote) => remote.name === 'origin')?.name
-    ?? (remotes.length === 1 ? remotes[0].name : '')
+    ?? (remotes.length === 1 ? remotes[0]!.name : '')
   const remote = remotes.find((item) => item.name === (destination ?? defaultRemote))
   const showDestination = !loading && remotes.length > 0
 

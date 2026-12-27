@@ -60,8 +60,8 @@ describe('getFileHistory', () => {
       ['two', 'old.txt', 'modified', undefined],
       ['one', 'old.txt', 'added', undefined]
     ])
-    expect(page.entries[0].sha).toBe(shas.four)
-    expect(page.entries[0].authorName).toBe('Test User')
+    expect(page.entries[0]!.sha).toBe(shas.four)
+    expect(page.entries[0]!.authorName).toBe('Test User')
   }, 30000)
 
   it('pages through long histories', async () => {
@@ -95,13 +95,13 @@ describe('getBlame', () => {
       { sha: shas.one, startLine: 3, lineCount: 1 },
       { sha: shas.two, startLine: 4, lineCount: 1 }
     ])
-    const four = blame.commits[shas.four]
-    expect(four.summary).toBe('four')
-    expect(four.author).toBe('Test User')
-    expect(four.uncommitted).toBe(false)
-    expect(Number.isNaN(Date.parse(four.authoredAt))).toBe(false)
-    expect([four.previousSha, four.previousPath]).toEqual([shas.three, 'new.txt'])
-    expect(blame.commits[shas.two].previousPath).toBe('old.txt')
+    const four = blame.commits[shas.four!]
+    expect(four!.summary).toBe('four')
+    expect(four!.author).toBe('Test User')
+    expect(four!.uncommitted).toBe(false)
+    expect(Number.isNaN(Date.parse(four!.authoredAt))).toBe(false)
+    expect([four!.previousSha, four!.previousPath]).toEqual([shas.three, 'new.txt'])
+    expect(blame.commits[shas.two!]!.previousPath).toBe('old.txt')
   }, 30000)
 
   it('marks uncommitted lines in the work tree', async () => {
@@ -109,8 +109,8 @@ describe('getBlame', () => {
     writeFileSync(join(dir, 'new.txt'), 'a\nB\nc\nd\nnew line\n')
     const blame = await getBlame(dir, 'new.txt')
     const last = blame.groups[blame.groups.length - 1]
-    expect(last.startLine).toBe(5)
-    expect(blame.commits[last.sha].uncommitted).toBe(true)
+    expect(last!.startLine).toBe(5)
+    expect(blame.commits[last!.sha]!.uncommitted).toBe(true)
   }, 30000)
 
   it('blames at a commit', async () => {

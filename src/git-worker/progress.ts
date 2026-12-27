@@ -18,10 +18,10 @@ export function parseGitProgressLine(line: string): GitProgressLine | null {
   const text = line.trim()
   const withPercent = PERCENT_RE.exec(text)
   if (withPercent) {
-    return { phase: withPercent[2], percent: Math.min(100, Number(withPercent[3])), remote: Boolean(withPercent[1]) }
+    return { phase: withPercent[2]!, percent: Math.min(100, Number(withPercent[3])), remote: Boolean(withPercent[1]) }
   }
   const withCount = COUNT_RE.exec(text)
-  if (withCount) return { phase: withCount[2], percent: null, remote: Boolean(withCount[1]) }
+  if (withCount) return { phase: withCount[2]!, percent: null, remote: Boolean(withCount[1]) }
   return null
 }
 

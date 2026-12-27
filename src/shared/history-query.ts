@@ -14,7 +14,7 @@ export function parseHistorySearch(raw: string | undefined): HistorySearch | nul
   const text = raw?.trim() ?? ''
   if (!text) return null
   const author = /^author:\s*(.+)$/i.exec(text)
-  if (author) return { kind: 'author', text: author[1].trim() }
+  if (author) return { kind: 'author', text: author[1]!.trim() }
   if (isSha(text)) return { kind: 'sha', sha: text, text }
   return { kind: 'message', text }
 }

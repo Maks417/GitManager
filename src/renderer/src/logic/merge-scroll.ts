@@ -58,15 +58,16 @@ export function mapLine(pairs: readonly LinePair[], line: number, reverse = fals
   const from = reverse ? 1 : 0
   const to = reverse ? 0 : 1
   if (pairs.length === 0) return line
-  if (line <= pairs[0][from]) return pairs[0][to] - (pairs[0][from] - line)
+  const first = pairs[0]!
+  if (line <= first[from]) return first[to] - (first[from] - line)
   for (let i = 0; i < pairs.length - 1; i++) {
-    const a = pairs[i]
-    const b = pairs[i + 1]
+    const a = pairs[i]!
+    const b = pairs[i + 1]!
     if (line > b[from]) continue
     const span = b[from] - a[from]
     if (span === 0) return a[to]
     return a[to] + ((line - a[from]) / span) * (b[to] - a[to])
   }
-  const last = pairs[pairs.length - 1]
+  const last = pairs[pairs.length - 1]!
   return last[to] + (line - last[from])
 }

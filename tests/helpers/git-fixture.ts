@@ -10,7 +10,8 @@ export function trackTempDirs(): (prefix: string) => string {
   afterEach(() => {
     while (dirs.length) {
       const d = dirs.pop()
-      if (d) rmSync(d, { recursive: true, force: true })
+      // On Windows a Git process that has just ended can still hold the folder for a moment (EBUSY).
+      if (d) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     }
   })
   return (prefix) => {

@@ -164,7 +164,7 @@ describe('createChangeBatcher', () => {
       vi.advanceTimersByTime(100)
     }
     expect(batches).toHaveLength(1)
-    expect(batches[0].paths).toHaveLength(20)
+    expect(batches[0]!.paths).toHaveLength(20)
   })
 
   it('drops skipped paths without delaying the batch, and notes ignore rule changes', () => {

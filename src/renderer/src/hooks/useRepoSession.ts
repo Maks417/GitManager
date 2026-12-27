@@ -9,7 +9,6 @@ import type {
   RepoRemoveOptions,
   Repository,
   RepoSessionSnapshot,
-  RepoWatchEvent,
   RepoWatchState,
   SequencerOp,
   StatusEntry,
@@ -95,6 +94,8 @@ export function useRepoSession({
   remoteBranches: RemoteBranchInfo[]
   setRemoteBranches: React.Dispatch<React.SetStateAction<RemoteBranchInfo[]>>
   status: StatusEntry[]
+  /** False from opening a repository until its first status is there: an empty `status` says nothing yet. */
+  statusLoaded: boolean
   /**
    * Every applied status refresh, also one that found the same status (a file edited again), with the files
    * the watcher saw change.
@@ -131,6 +132,7 @@ export function useRepoSession({
   const [branches, setBranches] = useState<BranchInfo[]>([])
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[]>([])
   const [status, setStatus] = useState<StatusEntry[]>([])
+  const [statusLoaded, setStatusLoaded] = useState(false)
   const [statusChange, setStatusChange] = useState<StatusChange>({ revision: 0, paths: null })
   const [identity, setIdentity] = useState<GitIdentity | null>(null)
   const [rebaseInProgress, setRebaseInProgress] = useState(false)
@@ -142,6 +144,18 @@ export function useRepoSession({
   const [repoRemoveBusy, setRepoRemoveBusy] = useState(false)
   const [repoRemoveError, setRepoRemoveError] = useState<string | null>(null)
   const [repoRemoveWarning, setRepoRemoveWarning] = useState<string | null>(null)
+  // What the Changes view shows and acts on belongs to one repository. Dropped while rendering, so that nothing
+  // ever sees it next to another repository's path.
+  const activePath = activeRepo?.path ?? null
+  const [statusPath, setStatusPath] = useState(activePath)
+  if (statusPath !== activePath && !sameRepoPath(statusPath, activePath)) {
+    setStatusPath(activePath)
+    setStatus([])
+    setStatusLoaded(false)
+    setRebaseInProgress(false)
+    setMergeInProgress(false)
+    setSequencerOp(null)
+  }
   const activeRepoRef = useLatestRef(activeRepo)
   const reposRef = useLatestRef(repos)
   const onConflictsDetectedRef = useLatestRef(onConflictsDetected)
@@ -227,6 +241,7 @@ export function useRepoSession({
       if (!sameRepoPath(activeRepoRef.current?.path, repo.path)) return repo
       if (statusGate.isLatest(opts.statusToken)) {
         setStatus(keepIfSame(snapshot.status))
+        setStatusLoaded(true)
         setStatusChange((prev) => ({ revision: prev.revision + 1, paths: opts.changedPaths ?? null }))
         noteConflicts(repo.path, snapshot.status)
       }
@@ -488,7 +503,7 @@ export function useRepoSession({
     // The state also arrives as an event, but a reloaded window whose watch kept running gets none.
     window.gitManager.repo.watch(repoPath).then(setWatchState, () => undefined)
     const off = window.gitManager.repo.onChanged((raw) => {
-      const event = raw as RepoWatchEvent
+      const event = raw
       if (!event?.repoPath) return
       const left = event.repoPath.replace(/\\/g, '/').toLowerCase()
       const right = repoPath.replace(/\\/g, '/').toLowerCase()
@@ -531,6 +546,7 @@ export function useRepoSession({
     remoteBranches,
     setRemoteBranches,
     status,
+    statusLoaded,
     statusChange,
     identity,
     setIdentity,

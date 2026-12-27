@@ -24,7 +24,7 @@ describe('json state files', () => {
     expect(readJsonFile(file, [])).toEqual([])
     const backups = readdirSync(dir).filter((f) => f.startsWith('repositories.json.corrupt-'))
     expect(backups).toHaveLength(1)
-    expect(readFileSync(join(dir, backups[0]), 'utf8')).toBe('[{"id": "C:/repo", "na')
+    expect(readFileSync(join(dir, backups[0]!), 'utf8')).toBe('[{"id": "C:/repo", "na')
   })
 
   it('writes atomically and leaves no temp files', () => {

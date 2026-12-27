@@ -6,8 +6,8 @@ Recover previous commits, tracked edits and dropped stashes after Git operations
 
 ## User flow
 
-1. Open **Recovery…** above History or **Repository → Recovery…**.
-2. For a **Saved commit** or **HEAD history** entry, use **Create branch…** to keep that commit. Checkout is off by default. **Show commit** opens it in History, including commits no current branch reaches.
+1. Open **Recovery** above History or **Repository → Recovery**.
+2. For a **Saved commit** or **HEAD history** entry, use **Create branch** to keep that commit. Checkout is off by default. **Show commit** opens it in History, including commits no current branch reaches.
 3. For a **Tracked-file backup** or a **Dropped stash**, commit or stash all current changes, including untracked files, then use **Restore changes**. Confirm to apply the saved index and working-tree changes to the current branch. A dropped stash also brings back its untracked files.
 4. The backup remains after restoration. **Remove** explicitly deletes a saved backup after confirmation. **Refresh** reloads history and backups. **Show more backups** loads the next 50.
 

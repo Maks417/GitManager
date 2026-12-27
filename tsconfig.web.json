@@ -8,6 +8,7 @@
     "esModuleInterop": true,
     "jsx": "react-jsx",
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "target": "ESNext",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
@@ -25,6 +26,7 @@
     "src/shared/**/*",
     "src/history-core/**/*",
     "src/merge-core/**/*",
-    "src/preload/index.d.ts"
+    "src/preload/index.d.ts",
+    "tests/renderer/**/*"
   ]
 }

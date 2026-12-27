@@ -1,14 +1,14 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type React from 'react'
 import type { DiffResult, StashEntry, StashFile, StashFiles } from '@shared/ipc'
-import { Banner, Button, FileStatusDot, Modal } from '../../components/ui'
+import { Banner, FileStatusDot, Modal } from '../../components/ui'
 import { omittedFilesNote } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { nextListIndex } from '../../logic/list-nav'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
-import { FileDiffViewer } from '../diff/FileDiffViewer'
+import { FileDiffViewer } from '../lazy-monaco-views'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 
 interface Props {
@@ -61,7 +61,7 @@ export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): 
   }, [repoPath, ref, sha])
 
   const files = content?.files ?? []
-  const file = files[selected] as StashFile | undefined
+  const file = files[selected]
   const key = file ? fileKey(file) : ''
   useEffect(() => {
     if (!file) return

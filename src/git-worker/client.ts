@@ -253,7 +253,7 @@ async function invokeInline(method: string, args: unknown[]): Promise<unknown> {
   const { gitRepoScheduler } = await import('./scheduler-instance')
   try {
     return await gitRepoScheduler.schedule(method, args, () =>
-      (fn as (...a: unknown[]) => Promise<unknown> | unknown)(...args)
+      (fn as (...a: unknown[]) => unknown)(...args)
     )
   } catch (err) {
     logFailedRequest(method, err)

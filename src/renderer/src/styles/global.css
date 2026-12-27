@@ -8,7 +8,6 @@
   --text-sm: 12px;
   --text-md: 13px;
   --text-lg: 15px;
-  --text-xl: 18px;
   --text-2xl: 28px;
   --leading: 1.4;
   --weight-medium: 500;
@@ -29,7 +28,6 @@
   --duration-normal: 180ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --lane-width: 14px;
   --graph-col: 120px;
   --sidebar-width: 200px;
   --sidebar-collapsed-width: 52px;
@@ -205,42 +203,36 @@ button {
     opacity var(--duration-fast) var(--ease-out);
 }
 
-button.primary,
-.btn-primary {
+button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--text-inverse);
 }
 
-button.primary:hover:not(:disabled),
-.btn-primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
 
-button.danger,
-.btn-danger {
+button.danger {
   background: var(--danger);
   border-color: var(--danger);
   color: var(--text-inverse);
 }
 
-button:disabled,
-.btn:disabled {
+button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-button.ghost-btn,
-.btn-ghost {
+button.ghost-btn {
   background: transparent;
   border-color: transparent;
   color: var(--text-muted);
   padding: 4px 8px;
 }
 
-button.ghost-btn:hover:not(:disabled),
-.btn-ghost:hover:not(:disabled) {
+button.ghost-btn:hover:not(:disabled) {
   color: var(--text);
   background: var(--row-hover);
 }
@@ -324,16 +316,6 @@ button.ghost-btn:hover:not(:disabled),
   left: auto;
   right: 0;
   transform: none;
-}
-
-/* Sit beside the control so hints inside overflow:auto lists don't force a scrollbar. */
-.has-hint-leading[data-hint]:hover:not(:disabled)::after,
-.has-hint-leading[data-hint]:focus-visible:not(:disabled)::after {
-  top: 50%;
-  left: auto;
-  right: calc(100% + 6px);
-  bottom: auto;
-  transform: translateY(-50%);
 }
 
 .search-field {
@@ -509,10 +491,6 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   font-size: var(--text-sm);
 }
 
-.text-lg {
-  font-size: var(--text-lg);
-}
-
 /* Narrow and short windows (docs/brandbook.md): 1400, 1000 and 900 px wide, 700 and 560 px high. Pane widths are
    fitted in logic/pane-fit.ts, the commit list's columns in logic/history-columns.ts. */
 .app-shell {
@@ -578,7 +556,6 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   border-left: 1px solid var(--border);
 }
 
-.mode-switch button.primary,
 .segmented button.active,
 .conflict-list button.primary,
 .toolbar-menu > button.primary {
@@ -1613,8 +1590,7 @@ mark.branch-match {
   color: var(--sha);
 }
 
-.ref-pill,
-.badge {
+.ref-pill {
   display: inline-block;
   margin-right: 4px;
   padding: 1px 6px;
@@ -1625,14 +1601,12 @@ mark.branch-match {
   flex-shrink: 0;
 }
 
-.ref-pill.success,
-.badge.success {
+.ref-pill.success {
   color: var(--success);
   border-color: var(--success);
 }
 
-.ref-pill.danger,
-.badge.danger {
+.ref-pill.danger {
   color: var(--danger);
   border-color: var(--danger);
 }
@@ -1646,12 +1620,6 @@ mark.branch-match {
 .commit-meta {
   padding: 12px;
   border-bottom: 1px solid var(--border);
-}
-
-.commit-meta h2 {
-  margin: 0 0 6px;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
 }
 
 .commit-meta-compact {
@@ -2354,27 +2322,6 @@ mark.branch-match {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 2px;
-}
-
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  padding: 8px 12px 0;
-}
-
-.tabs button.active {
-  border-color: var(--accent);
-  background: var(--row-selected);
-}
-
-.status-bar {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  padding: 4px 12px;
-  border-top: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 .empty-state {
@@ -3487,7 +3434,7 @@ body.resizing-row * {
 }
 
 /* The gutter shows "sha author date  line": keep its spaces and read it from the left. */
-.blame-editor .margin-view-overlays .line-numbers {
+.blame-editor .monaco-editor .margin-view-overlays .line-numbers {
   white-space: pre;
   text-align: left;
 }

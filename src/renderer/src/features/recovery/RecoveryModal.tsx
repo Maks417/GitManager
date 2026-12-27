@@ -80,7 +80,7 @@ export function RecoveryModal({ repoPath, onClose }: Props): React.JSX.Element {
         void confirm({ title, message, confirmLabel: 'Restore' }).then((ok) => {
           if (ok) void run(async () => {
             try { await window.gitManager.git.restoreRecovery(repoPath, entry.id) } finally { await afterGitMutation({ history: 'tip' }) }
-            setNotice('Restored tracked changes. The backup is still available.')
+            setNotice(done)
           })
         })
       }}>Restore changes</Button>}

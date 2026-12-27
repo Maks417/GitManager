@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import type React from 'react'
 import type { ProviderAccount, UpdateStatus } from '@shared/ipc'
+import { diagnosticsNotCopied } from '../lib/copy'
 import { appErrorSource, errorQueueReducer, NO_ERRORS, type ErrorItem } from '../logic/error-queue'
 import { dismissNotice, NO_NOTICES, setNotice, type Notice } from '../logic/notices'
 import { useRequiredContext } from './context'
@@ -112,7 +113,17 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }): 
   )
 
   // Help → Copy Diagnostics runs in the main process.
-  useEffect(() => window.gitManager?.app.onDiagnosticsCopied(() => notify('Diagnostics copied')), [notify])
+  useEffect(() => {
+    const source = appErrorSource('copy-diagnostics')
+    return window.gitManager?.app.onDiagnosticsCopied((failure) => {
+      if (failure !== null) {
+        setError(diagnosticsNotCopied(failure), source)
+        return
+      }
+      setError(null, source)
+      notify('Diagnostics copied')
+    })
+  }, [setError, notify])
 
   const errors = errorQueue.items
   const notices = noticeState.shown

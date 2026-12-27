@@ -1,7 +1,7 @@
 import { createContext, useCallback, useMemo, useState } from 'react'
 import type React from 'react'
 import { ContextMenu, type MenuItem } from '../components/ui'
-import { BlameModal } from '../features/blame/BlameModal'
+import { BlameModal } from '../features/lazy-monaco-views'
 import { FileHistoryModal } from '../features/file-history/FileHistoryModal'
 import { useExternalTools } from '../hooks/useExternalTools'
 import { useAppStatusActions } from './AppStatusProvider'
@@ -16,7 +16,7 @@ export interface FileTarget {
   sha?: string
   /** That commit deleted the file, so there is nothing to blame there. */
   deletedInCommit?: boolean
-  /** The file exists in the work tree: offers blame of it, Open in editor and Show in folder. */
+  /** The file exists in the work tree, as far as the list knows: offers blame of it, Open in editor and Show in folder. */
   inWorkTree: boolean
   /** Not committed yet: no history and no blame. */
   untracked?: boolean
@@ -39,7 +39,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
   const { activeRepo } = useSession()
   const { revealCommit } = useHistoryActions()
   const { copyText } = useAppStatusActions()
-  const { openInEditor } = useExternalTools()
+  const { openInEditor, showInFolder } = useExternalTools()
   const [menu, setMenu] = useState<{ target: FileTarget; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<FileDialog>(null)
 
@@ -94,7 +94,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
         label: IS_MAC ? 'Reveal in Finder' : 'Show in folder',
         disabled: !target.inWorkTree || !activeRepo,
         onSelect: () => {
-          if (activeRepo) void window.gitManager.shell.showInFolder(activeRepo.path, target.path)
+          if (activeRepo) showInFolder(activeRepo.path, target.path)
         }
       }
     )

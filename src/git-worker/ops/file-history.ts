@@ -27,7 +27,7 @@ export function parseFileHistory(out: string): FileHistoryEntry[] {
     const change = parseNameStatusZ(split < 0 ? '' : record.slice(split + 1).replace(/^\n/, ''))[0]
     entries.push({
       sha,
-      shortSha,
+      shortSha: shortSha ?? '',
       parents: parents ? parents.split(' ') : [],
       subject: subject ?? '',
       body: '',
@@ -89,7 +89,7 @@ export function parseBlamePorcelain(out: string): Omit<BlameResult, 'path' | 're
     }
     const head = /^([0-9a-f]{40}) \d+ (\d+)/.exec(line)
     if (head) {
-      const sha = head[1]
+      const sha = head[1]!
       finalLine = Number(head[2])
       current = commits[sha] ??= {
         sha,

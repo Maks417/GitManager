@@ -88,10 +88,10 @@ describe('open in editor and terminal', () => {
       delete process.env.GIT_DIR
     }
     const [file, folder, terminal] = fake.spawned
-    expect(file.args.at(-1)).toBe(join(repo, 'a b.txt'))
-    expect([file.file, ...file.args]).toContain(process.execPath)
-    expect(folder.args.at(-1)).toBe(repo)
-    expect(terminal.options.cwd).toBe(repo)
+    expect(file!.args.at(-1)).toBe(join(repo, 'a b.txt'))
+    expect([file!.file, ...file!.args]).toContain(process.execPath)
+    expect(folder!.args.at(-1)).toBe(repo)
+    expect(terminal!.options.cwd).toBe(repo)
     for (const { options } of fake.spawned) {
       expect(options).toMatchObject({ detached: true, stdio: 'ignore', shell: false })
       expect(options.env).not.toHaveProperty('GIT_DIR')

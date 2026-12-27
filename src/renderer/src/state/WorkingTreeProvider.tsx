@@ -38,7 +38,7 @@ export function WorkingTreeProvider({ children }: { children: React.ReactNode })
   const focus = useSelectionFocus()
   const selectionActions = useSelectionActions()
   const { activeRepo } = useSession()
-  const { status } = useStatus()
+  const { status, statusLoaded } = useStatus()
   const statusChange = useStatusChange()
   const { commits, headSha } = useHistoryState()
   const { setError } = useAppStatusActions()
@@ -50,6 +50,7 @@ export function WorkingTreeProvider({ children }: { children: React.ReactNode })
     ...selectionActions,
     activeRepo,
     status,
+    statusLoaded,
     statusChange,
     commits,
     headSha,

@@ -143,7 +143,7 @@ The smallest window is 760×520 with its frame, about 744×455 for the page on W
 ### Pattern
 
 - **Label + leading icon** for primary actions (`Button` with `icon`).
-- **Icon-only** (`IconButton`) for dense chrome: sidebar toggle, new branch, branch Merge/Rebase/Del, inspector dock.
+- **Icon-only** (`IconButton`) for dense chrome: sidebar toggle, new branch, branch history buttons, inspector dock.
 - **Focus/hover hints:** every icon control sets `data-hint` and `aria-label` through [`hintAttributes`](../src/renderer/src/logic/hint-attributes.ts), which leaves the native `title` empty so two tooltips never show; a disabled control, where the CSS hint stays hidden, gets the text as `title`. CSS `.has-hint` shows a tooltip on `:hover` and `:focus-visible` so keyboard users get the same affordance as pointer users. Long hints wrap at 240px. Use `.has-hint-above` when the control sits at the bottom edge of a clipped region (e.g. toolbar tabs). Use `.has-hint-leading` (or row-action scoped rules) when the control sits in an `overflow: auto` list so the hint does not force a scrollbar.
 - **Enter in dialogs:** a confirmation that is not destructive opens on its primary button and Enter confirms it from anywhere but another button, a link or a multi-line field. A destructive one opens on Cancel and is confirmed only from its own button. In form dialogs Enter in a single-line field submits (`submitOnEnter`). The rules are in [`dialog-enter.ts`](../src/renderer/src/logic/dialog-enter.ts).
 
@@ -151,12 +151,13 @@ The smallest window is 760×520 with its frame, about 744×455 for the page on W
 
 | Surface | Controls |
 |---|---|
-| Toolbar | History, Changes, Resolve conflicts, Search, Sync (+ Fetch/Pull/Push), theme |
-| Welcome | Add local, Clone, Connect accounts |
-| History | Jump to HEAD |
-| Changes | Stage / Unstage / Discard, Commit/Amend, Stash Apply/Pop/Drop, rebase Continue/Abort, Unstaged/Staged, diff view |
-| Inspector | Copy SHA, Merge, Rebase, dock position, diff view |
-| Sidebar | Collapse, New branch, branch Merge/Rebase/Delete |
+| Toolbar | History, Changes, Resolve conflicts, Search (in History), Sync (+ Fetch, Pull, Push or Publish branch, Push to), theme |
+| Welcome | Add local, New, Clone, Connect accounts; Install Git and Check again without Git |
+| History | Branch chip, Compare, Recovery, All / Current branch, Jump to HEAD |
+| Changes | Stage / Unstage / Discard, file filter, Commit/Amend, Stash (+ options), stash View/Apply/Pop/Drop, Continue/Skip/Abort, Unstaged/Staged, diff toggles |
+| Diff toggles | Syntax colors, word wrap, ignore whitespace, previous/next change, Inline / Side by side |
+| Inspector | Copy SHA, Merge into current, Rebase onto, More, dock position, diff toggles |
+| Sidebar | Collapse, Current branch tracking, branch filter, New branch, Fetch, branch history buttons and **⋯** menu, Worktrees |
 
 ## Theme
 
