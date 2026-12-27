@@ -1,6 +1,7 @@
 import { loader } from '@monaco-editor/react'
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
+import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import * as monaco from './monaco-api'
+import { registerJson } from './monaco-json'
 import { letTabLeaveReadOnlyEditors } from './monaco-keys'
 import { MONACO_DARK_THEME } from './theme'
 
@@ -154,21 +155,7 @@ export function setupMonaco(): void {
       getWorker: () => new editorWorker()
     }
 
-  // JSON keeps only its main-thread tokenizer: every other feature of its language service asks a worker. Set
-  // before the first JSON model, when the service reads this configuration.
-  monaco.languages.json.jsonDefaults.setModeConfiguration({
-    tokens: true,
-    documentFormattingEdits: false,
-    documentRangeFormattingEdits: false,
-    completionItems: false,
-    hovers: false,
-    documentSymbols: false,
-    colors: false,
-    foldingRanges: false,
-    diagnostics: false,
-    selectionRanges: false
-  })
-
+  registerJson()
   loader.config({ monaco })
   defineDarkTheme(monaco)
   disableCommandPalette(monaco)

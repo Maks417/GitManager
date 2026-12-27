@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises')
+const { existsSync } = require('node:fs')
 const path = require('node:path')
 const { createRequire, builtinModules } = require('node:module')
 const { listPackage, extractFile } = require('@electron/asar')
@@ -59,27 +60,11 @@ async function thirdPartyNotices(projectDir) {
   const seen = new Set()
   const notices = []
   async function visit(name, from) {
-    const resolve = createRequire(path.join(from, 'package.json')).resolve
-    let packageFile
-    try {
-      packageFile = resolve(`${name}/package.json`)
-    } catch {
-      let directory = path.dirname(resolve(name))
-      while (true) {
-        try {
-          const candidate = path.join(directory, 'package.json')
-          if (JSON.parse(await fs.readFile(candidate, 'utf8')).name === name) {
-            packageFile = candidate
-            break
-          }
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error
-        }
-        const parent = path.dirname(directory)
-        if (parent === directory) throw new Error(`Cannot locate license package: ${name}`)
-        directory = parent
-      }
-    }
+    // Looked up by folder: `resolve` refuses packages that export neither package.json nor anything for require().
+    const packageFile = createRequire(path.join(from, 'package.json')).resolve.paths(name)
+      .map((directory) => path.join(directory, name, 'package.json'))
+      .find((file) => existsSync(file))
+    if (!packageFile) throw new Error(`Cannot locate license package: ${name}`)
     const metadata = JSON.parse(await fs.readFile(packageFile, 'utf8'))
     const identity = `${metadata.name}@${metadata.version}`
     if (seen.has(identity)) return

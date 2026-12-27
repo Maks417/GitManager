@@ -12,6 +12,7 @@ import { disposeWhenDiffSettled, nextContentVersion } from '../../logic/monaco-l
 import { changeLines, changeToGoTo, type ChangeDirection, type ChangeOrigin, type DiffNavigation } from '../../logic/diff-navigation'
 import { changeShortcut } from '../../logic/shortcuts'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
+import { colorDeletedLines } from './deleted-line-colors'
 import { attachHunkActions, type HunkActionsOptions } from './hunk-actions'
 import { ImageDiffView } from './ImageDiffView'
 import { hasSummary, WholeFileSummary } from './WholeFileSummary'
@@ -241,6 +242,7 @@ function DiffEditorHost({
     })
     const counted = editor.onDidUpdateDiff(() => setShownChanges(editor.getLineChanges()?.length ?? null))
     editor.setModel({ original: originalModel, modified: modifiedModel })
+    const stopColoring = colorDeletedLines(editor, originalModel)
     editorRef.current = editor
     modelsRef.current = [originalModel, modifiedModel]
 
@@ -256,6 +258,7 @@ function DiffEditorHost({
 
     return () => {
       counted.dispose()
+      stopColoring()
       restore?.dispose()
       const view = editor.getModifiedEditor()
       lastScroll = { viewKey: initial.viewKey, scrollTop: view.getScrollTop(), scrollLeft: view.getScrollLeft() }

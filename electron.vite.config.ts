@@ -78,12 +78,13 @@ export default defineConfig({
       minify: true
     },
     optimizeDeps: {
-      // The parts of Monaco that src/renderer/src/lib/monaco-api.ts imports.
+      // The parts of Monaco that src/renderer/src/lib/monaco-api.ts and monaco-json.ts import.
       include: [
-        'monaco-editor/esm/vs/editor/edcore.main',
-        'monaco-editor/esm/vs/editor/editor.api',
-        'monaco-editor/esm/vs/basic-languages/monaco.contribution',
-        'monaco-editor/esm/vs/language/json/monaco.contribution',
+        'monaco-editor/editor',
+        'monaco-editor/features/*/register',
+        'monaco-editor/editor/contrib/suggest/browser/suggestController',
+        'monaco-editor/languages/definitions/register.all',
+        'monaco-editor/languages/features/json/tokenization',
         '@monaco-editor/react'
       ]
     },

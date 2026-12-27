@@ -466,6 +466,39 @@ select:focus {
   border-color: var(--accent);
 }
 
+/* Sizes that VS Code's window defines and Monaco's stylesheet uses (its context menu, find box, hovers): without
+   them those have no border, shadow or round corners. On the root, since the context menu is outside the editor. */
+:root {
+  --vscode-strokeThickness: 1px;
+  --vscode-cornerRadius-small: var(--radius-sm);
+  --vscode-cornerRadius-medium: var(--radius-sm);
+  --vscode-cornerRadius-large: var(--radius-md);
+  --vscode-cornerRadius-xLarge: var(--radius-md);
+  --vscode-cornerRadius-circle: 9999px;
+  --vscode-shadow-md: var(--shadow-menu);
+  --vscode-shadow-lg: var(--shadow-menu);
+  --vscode-shadow-xl: var(--shadow-menu);
+  --vscode-fontSize-body1: var(--text-md);
+  --vscode-fontSize-body2: var(--text-sm);
+  --vscode-fontSize-label2: var(--text-xs);
+  --vscode-bodyFontSize-xSmall: var(--text-xs);
+  --vscode-fontWeight-regular: 400;
+  --vscode-fontWeight-semiBold: 600;
+  --vscode-spacing-sizeNone: 0;
+  --vscode-spacing-size20: 2px;
+  --vscode-spacing-size40: 4px;
+  --vscode-spacing-size60: 6px;
+  --vscode-spacing-size80: 8px;
+  --vscode-spacing-size100: 10px;
+  --vscode-spacing-size120: 12px;
+  --vscode-spacing-size160: 16px;
+  --vscode-spacing-size200: 20px;
+  --vscode-spacing-size240: 24px;
+  --vscode-spacing-size280: 28px;
+  --vscode-spacing-size320: 32px;
+  --vscode-spacing-size400: 40px;
+}
+
 /* An explicit I-beam: the system one is an XOR cursor, which some GPU drivers draw solid white. */
 .monaco-editor .monaco-mouse-cursor-text,
 textarea:not(:disabled),
@@ -3388,6 +3421,8 @@ body.resizing-row * {
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
+  /* Its own width: Monaco's widget layer is still narrow when a new diff first measures the toolbar's height. */
+  width: max-content;
   gap: 2px;
   padding: 2px;
   background: var(--bg-elevated);
