@@ -144,7 +144,7 @@ function describeDuration(ms: number): string {
  * hook, alias or Git-aware shell, they would send every command to that repository. Where Git finds its global
  * and system settings, and where it stops looking for a repository, is the user's choice and stays.
  */
-const REPO_ENV_RE =
+export const REPO_ENV_RE =
   /^GIT_(DIR|WORK_TREE|IMPLICIT_WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX|GRAFT_FILE|SHALLOW_FILE|REPLACE_REF_BASE|CONFIG|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)$/
 
 function inheritedEnv(): NodeJS.ProcessEnv {

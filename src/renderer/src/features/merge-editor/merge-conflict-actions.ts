@@ -56,9 +56,13 @@ export function attachConflictActions(
       return
     }
     node.style.display = ''
+    const layout = editor.getLayoutInfo()
+    const right = layout.verticalScrollbarWidth + 12
+    // A narrow pane wraps the buttons instead of cutting them off.
+    node.style.maxWidth = `${Math.max(0, layout.width - right - 4)}px`
     const scrollTop = editor.getScrollTop()
     const height = node.offsetHeight || 24
-    const viewHeight = editor.getLayoutInfo().height
+    const viewHeight = layout.height
     const first = Math.min(region.startLine + 1, lineCount)
     const last = Math.min(region.endLine + 1, lineCount)
     const top = editor.getTopForLineNumber(first) - scrollTop - height - 2
@@ -68,7 +72,7 @@ export function attachConflictActions(
       return
     }
     node.style.top = `${Math.max(2, Math.min(top, bottom - height))}px`
-    node.style.right = `${editor.getLayoutInfo().verticalScrollbarWidth + 12}px`
+    node.style.right = `${right}px`
   }
 
   const disposables: monaco.IDisposable[] = [

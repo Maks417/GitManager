@@ -3,6 +3,7 @@ import type React from 'react'
 import type { BranchInfo, Repository, SaveRemoteRequest } from '@shared/ipc'
 import { Banner, Button, ErrorText, Field, Input, Modal, Select } from '../../components/ui'
 import { sameRepoPath } from '../../lib/paths'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { useAppStatus } from '../../state/AppStatusProvider'
 import { useGitActions, useRemoteOp } from '../../state/GitActionsProvider'
@@ -61,6 +62,8 @@ export function PublishBranchModal({ repo, branch, onClose }: Props): React.JSX.
 
   return (
     <Modal title={publish ? 'Publish branch' : 'Push to'} className="remote-modal" bodyClassName="remote-flow" onClose={onClose} dismissible={!busy} returnFocusFallback=".toolbar-menu > button"
+      // The form for a new remote handles Enter itself. This push never forces.
+      onDialogKeyDown={addingRemote ? undefined : submitOnEnter(push)}
       footer={addingRemote ? null : <div className="modal-actions">
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         {showDestination && <Button variant="primary" disabled={blocked || !remote || !targetBranch.trim() || !branch.sha} onClick={push}>{publish ? 'Publish' : 'Push'}</Button>}

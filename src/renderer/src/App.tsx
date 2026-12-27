@@ -1,8 +1,10 @@
 import type React from 'react'
 import { useMenuCommands } from './hooks/useMenuCommands'
+import { useMenuStateReport } from './hooks/useMenuStateReport'
 import { usePaneCycling } from './hooks/usePaneCycling'
 import { AppToolbar } from './shell/AppToolbar'
 import { DialogsLayer } from './shell/DialogsLayer'
+import { FolderDropTarget } from './shell/FolderDropTarget'
 import { SuccessLine } from './shell/SuccessLine'
 import { WelcomeScreen } from './shell/WelcomeScreen'
 import { WorkspaceShell } from './shell/WorkspaceShell'
@@ -19,6 +21,7 @@ export function App(): React.JSX.Element {
         <AppToolbar />
         <MainView />
         <DialogsLayer />
+        <FolderDropTarget />
         <SuccessLine />
       </div>
     </AppProviders>
@@ -28,6 +31,7 @@ export function App(): React.JSX.Element {
 /** Subscribes to application-menu commands and app-wide keys (F6); renders nothing. */
 function GlobalCommands(): null {
   useMenuCommands()
+  useMenuStateReport()
   usePaneCycling()
   return null
 }

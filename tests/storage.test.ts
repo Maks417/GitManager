@@ -63,6 +63,13 @@ describe('preferences schema', () => {
     expect(AppPreferencesSchema.parse({ diffView: 'side-by-side' }).diffView).toBe('side-by-side')
   })
 
+  it('shows whitespace changes and unwrapped lines in diffs unless chosen otherwise', () => {
+    expect(AppPreferencesSchema.parse({})).toMatchObject({ diffWordWrap: false, diffIgnoreWhitespace: false })
+    const on = { diffWordWrap: true, diffIgnoreWhitespace: true }
+    expect(AppPreferencesSchema.parse(on)).toMatchObject(on)
+    expect(AppPreferencesSchema.parse({ diffWordWrap: 'on' }).diffWordWrap).toBe(false)
+  })
+
   it('shows syntax colors unless they were turned off', () => {
     expect(AppPreferencesSchema.parse({}).syntaxHighlighting).toBe(true)
     expect(AppPreferencesSchema.parse({ syntaxHighlighting: 'no' }).syntaxHighlighting).toBe(true)

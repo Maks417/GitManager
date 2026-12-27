@@ -47,6 +47,8 @@ interface Props {
   selected: boolean
   graphWidth: number
   cols: string
+  showDate: boolean
+  showAuthor: boolean
   rowHeight: number
   onSelect: (sha: string) => void
   onOpenMenu: (commit: Commit, point: { x: number; y: number }) => void
@@ -60,6 +62,8 @@ function HistoryRowInner({
   selected,
   graphWidth,
   cols,
+  showDate,
+  showAuthor,
   rowHeight,
   onSelect,
   onOpenMenu
@@ -104,12 +108,16 @@ function HistoryRowInner({
         )}
         <span className="cell-ellipsis history-subject">{commit.subject}</span>
       </div>
-      <div className="cell-ellipsis muted" title={commit.authoredAt}>
-        {formatRelativeDate(commit.authoredAt)}
-      </div>
-      <div className="cell-ellipsis muted" title={author}>
-        {author}
-      </div>
+      {showDate && (
+        <div className="cell-ellipsis muted" title={commit.authoredAt}>
+          {formatRelativeDate(commit.authoredAt)}
+        </div>
+      )}
+      {showAuthor && (
+        <div className="cell-ellipsis muted" title={author}>
+          {author}
+        </div>
+      )}
     </div>
   )
 }

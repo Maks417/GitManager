@@ -107,6 +107,8 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   pushTag: NETWORK,
   stashSave: MUTATE,
   listStashes: READ,
+  getStashFiles: READ,
+  getStashFileDiff: READ,
   stashApply: MUTATE,
   stashPop: MUTATE,
   stashDrop: MUTATE,

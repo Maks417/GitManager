@@ -3,6 +3,7 @@ import type React from 'react'
 import { ContextMenu, type MenuItem } from '../components/ui'
 import { BlameModal } from '../features/blame/BlameModal'
 import { FileHistoryModal } from '../features/file-history/FileHistoryModal'
+import { useExternalTools } from '../hooks/useExternalTools'
 import { useAppStatusActions } from './AppStatusProvider'
 import { useRequiredContext } from './context'
 import { useHistoryActions } from './HistoryProvider'
@@ -15,7 +16,7 @@ export interface FileTarget {
   sha?: string
   /** That commit deleted the file, so there is nothing to blame there. */
   deletedInCommit?: boolean
-  /** The file exists in the work tree: offers blame of it and Show in folder. */
+  /** The file exists in the work tree: offers blame of it, Open in editor and Show in folder. */
   inWorkTree: boolean
   /** Not committed yet: no history and no blame. */
   untracked?: boolean
@@ -33,11 +34,12 @@ const FileMenuContext = createContext<FileMenu | null>(null)
 
 const IS_MAC = /Mac/.test(navigator.userAgent)
 
-/** The list's own actions, file history, blame, copy path and Show in folder, for the file lists of the commit and Changes panes. */
+/** The list's own actions, file history, blame, Open in editor, copy path and Show in folder, for the file lists of the commit and Changes panes. */
 export function FileMenuProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { activeRepo } = useSession()
   const { revealCommit } = useHistoryActions()
   const { copyText } = useAppStatusActions()
+  const { openInEditor } = useExternalTools()
   const [menu, setMenu] = useState<{ target: FileTarget; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<FileDialog>(null)
 
@@ -77,8 +79,15 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
     }
     items.push(
       {
-        label: 'Copy path',
+        label: 'Open in editor',
         separatorBefore: true,
+        disabled: !target.inWorkTree || !activeRepo,
+        onSelect: () => {
+          if (activeRepo) openInEditor(activeRepo.path, target.path)
+        }
+      },
+      {
+        label: 'Copy path',
         onSelect: () => copyText(target.path, 'Path copied')
       },
       {

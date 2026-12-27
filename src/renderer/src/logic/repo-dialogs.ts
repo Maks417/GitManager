@@ -1,9 +1,11 @@
 /** Modals opened from the toolbar, sidebar, panes and menu. Repository removal is session state. */
 export type DialogName =
   | 'accounts'
+  | 'preferences'
   | 'createRepo'
   | 'clone'
   | 'updates'
+  | 'shortcuts'
   | 'about'
   | 'identity'
   | 'remotes'
@@ -40,9 +42,11 @@ export type DialogState = Record<DialogName, boolean> & {
 /** Dialogs that show or change the active repository, and render nothing without one. */
 const NEEDS_REPO: Record<DialogName, boolean> = {
   accounts: false,
+  preferences: false,
   createRepo: false,
   clone: false,
   updates: false,
+  shortcuts: false,
   about: false,
   identity: true,
   remotes: true,

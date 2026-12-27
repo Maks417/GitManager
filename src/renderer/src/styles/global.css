@@ -513,6 +513,8 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   font-size: var(--text-lg);
 }
 
+/* Narrow and short windows (docs/brandbook.md): 1400, 1000 and 900 px wide, 700 and 560 px high. Pane widths are
+   fitted in logic/pane-fit.ts, the commit list's columns in logic/history-columns.ts. */
 .app-shell {
   display: grid;
   grid-template-rows: 48px 1fr;
@@ -686,6 +688,27 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   }
 }
 
+/* The theme switch, then the rest of the toolbar, keep their icons only; names stay for assistive technology. */
+@media (max-width: 999.98px) {
+  .toolbar button {
+    white-space: nowrap;
+  }
+
+  .toolbar > .segmented:not(.mode-switch) .btn-icon > span {
+    display: none;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .toolbar-label {
+    font-size: 0;
+  }
+
+  .toolbar .sync-progress {
+    min-width: 150px;
+  }
+}
+
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -793,6 +816,37 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   grid-row: 1 / -1;
 }
 
+/* A short window: every section keeps a usable height and the sidebar scrolls as a whole. */
+@media (max-height: 699.98px) {
+  .sidebar {
+    overflow: hidden auto;
+  }
+
+  .sidebar > * {
+    flex-shrink: 0;
+  }
+
+  .sidebar .repo-list {
+    flex-shrink: 0;
+    max-height: 30%;
+  }
+
+  .sidebar.collapsed .repo-list {
+    max-height: none;
+  }
+
+  .sidebar .branch-list {
+    flex: 1 0 96px;
+  }
+
+  /* Above, where they cannot lengthen the scrolled sidebar. */
+  .sidebar > .panel-disclosure-row .has-hint[data-hint]:hover:not(:disabled)::after,
+  .sidebar > .panel-disclosure-row .has-hint[data-hint]:focus-visible:not(:disabled)::after {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+}
+
 .sidebar.collapsed .repo-list li {
   text-align: center;
   padding: 10px 4px;
@@ -893,6 +947,22 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   grid-template-columns: var(--inspector-files-width) 6px minmax(0, 1fr);
 }
 
+/* An inspector docked right in a narrow window is too small for two columns: the files go above their diff. */
+@media (max-width: 899.98px) {
+  .workspace.dock-right .inspector-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(64px, 30%) minmax(0, 1fr);
+  }
+
+  .workspace.dock-right .inspector-body > .splitter {
+    display: none;
+  }
+
+  .workspace.dock-right .inspector-body > .diff-host {
+    border-top: 1px solid var(--border);
+  }
+}
+
 .inspector-files {
   border-right: none;
   overflow: auto;
@@ -974,6 +1044,13 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
 .panel-disclosure:disabled {
   opacity: 1;
   cursor: default;
+}
+
+/* The buttons beside a section stay in the sidebar: its name gives way. */
+@media (max-width: 1399.98px) {
+  .panel-disclosure-row .panel-disclosure {
+    min-width: 0;
+  }
 }
 
 /* One line: the section name gives way before the count does. */
@@ -1133,6 +1210,22 @@ mark.branch-match {
   gap: var(--space-1);
   padding: 6px 0;
   border-bottom: 1px solid var(--border);
+}
+
+/* The stash button and the arrow with its options. */
+.stash-split {
+  display: flex;
+  align-items: center;
+  margin: 0 4px;
+}
+
+.stash-options {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.stash-options-note {
+  margin: 0;
 }
 
 .stash-row-actions {
@@ -1327,6 +1420,28 @@ mark.branch-match {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
   align-items: center;
+}
+
+.history-filters button {
+  white-space: nowrap;
+}
+
+@media (max-width: 1399.98px) {
+  .history-filters {
+    flex-wrap: wrap;
+  }
+}
+
+/* The toolbar already names the view, and the jump button keeps its icon and hint. */
+@media (max-width: 899.98px) {
+  .history-filters > strong {
+    display: none;
+  }
+
+  .history-filters > .btn-icon {
+    gap: 0;
+    font-size: 0;
+  }
 }
 
 .history-table {
@@ -1624,6 +1739,12 @@ mark.branch-match {
   margin-left: auto;
 }
 
+/* Word wrap and ignore whitespace. */
+.diff-text-toggles {
+  display: flex;
+  align-items: center;
+}
+
 /* Previous / next change, beside the Inline / Side by side switch. */
 .diff-change-nav {
   display: flex;
@@ -1638,12 +1759,34 @@ mark.branch-match {
   transform: none;
 }
 
+/* Options with an icon drop their label (kept as the accessible name and in the hint). */
+@media (max-width: 899.98px) {
+  .diff-toolbar .segmented .btn-icon > span {
+    display: none;
+  }
+}
+
 .diff-editor-slot {
   position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+}
+
+/* The editor below a line on what ignoring whitespace hides or turns off. */
+.diff-with-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.diff-note {
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .monaco-fill {
@@ -1678,11 +1821,66 @@ mark.branch-match {
   border-bottom: 1px solid var(--border);
 }
 
+/* A short window: the file list keeps a few rows and the whole column scrolls to the commit form. */
+@media (max-height: 699.98px) {
+  .changes-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(110px, 1fr) max-content auto auto;
+    overflow: hidden auto;
+  }
+
+  /* The scrolled column clips hints, so they stay within its width and never lengthen it. */
+  .changes-sidebar .changes-actions,
+  .changes-sidebar .rebase-bar {
+    position: relative;
+  }
+
+  .changes-sidebar .changes-actions .has-hint,
+  .changes-sidebar .rebase-bar .has-hint {
+    position: static;
+  }
+
+  .changes-sidebar .changes-actions .has-hint[data-hint]:hover:not(:disabled)::after,
+  .changes-sidebar .changes-actions .has-hint[data-hint]:focus-visible:not(:disabled)::after,
+  .changes-sidebar .rebase-bar .has-hint[data-hint]:hover:not(:disabled)::after,
+  .changes-sidebar .rebase-bar .has-hint[data-hint]:focus-visible:not(:disabled)::after {
+    left: 12px;
+    transform: none;
+    max-width: calc(100% - 24px);
+  }
+
+  .changes-sidebar .stash-panel-header .has-hint[data-hint]:hover:not(:disabled)::after,
+  .changes-sidebar .stash-panel-header .has-hint[data-hint]:focus-visible:not(:disabled)::after {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  .changes-commit-form .has-hint[data-hint]:hover:not(:disabled)::after,
+  .changes-commit-form .has-hint[data-hint]:focus-visible:not(:disabled)::after {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+}
+
 .changes-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 12px 10px;
+}
+
+/* One row of icons; the labels stay as accessible names, and the hints say what each button acts on. */
+@media (max-width: 899.98px), (max-height: 559.98px) {
+  .changes-actions {
+    gap: 4px;
+  }
+
+  .changes-actions .btn-icon {
+    gap: 0;
+    padding: 6px 7px;
+    font-size: 0;
+  }
 }
 
 /* Filters both file lists (ChangesFilterBox). */
@@ -1807,6 +2005,33 @@ mark.branch-match {
   overflow-y: auto;
 }
 
+@media (max-height: 559.98px) {
+  .changes-sidebar .changes-files-meta {
+    padding: 2px 12px 8px;
+  }
+
+  .changes-sidebar .changes-actions {
+    padding-bottom: 6px;
+  }
+
+  .changes-sidebar .changes-filter {
+    margin-bottom: 6px;
+  }
+
+  /* Amend and push share a row where they fit. */
+  .changes-commit-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-block: 8px;
+  }
+
+  .changes-commit-form > :not(.amend-check) {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+}
+
 .commit-amend-error {
   color: var(--danger);
 }
@@ -1866,6 +2091,17 @@ mark.branch-match {
 .modal > h3,
 .modal > .modal-actions {
   flex: none;
+}
+
+@media (max-width: 899.98px), (max-height: 559.98px) {
+  .modal {
+    max-height: calc(100vh - 2 * var(--space-2));
+    padding: var(--space-3);
+  }
+
+  .modal > .modal-actions {
+    flex-wrap: wrap;
+  }
 }
 
 .modal h3 {
@@ -1936,6 +2172,98 @@ mark.branch-match {
   min-width: 0;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+/* Keyboard shortcuts. A fixed height, so the dialog does not jump while the filter narrows the list. */
+.shortcuts-modal {
+  width: min(640px, 92vw);
+  height: 640px;
+}
+
+.shortcuts-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+
+.shortcuts-filter {
+  flex: none;
+  width: auto;
+}
+
+.shortcuts-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-right: var(--space-2);
+}
+
+.shortcuts-list:focus-visible {
+  outline-offset: -2px;
+}
+
+.shortcuts-list h4 {
+  margin: 0;
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.shortcuts-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shortcuts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 6px var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.shortcut-description {
+  min-width: 0;
+}
+
+.shortcut-keys {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  max-width: 50%;
+}
+
+.shortcut-chord {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.shortcut-chord kbd {
+  min-width: 22px;
+  padding: 1px 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.shortcuts-empty {
+  margin: 0;
+  text-align: center;
+}
+
+.shortcuts-empty:not(:empty) {
+  padding: var(--space-4);
 }
 
 .about-modal {
@@ -2063,6 +2391,7 @@ mark.branch-match {
   place-items: center;
   min-height: 0;
   height: 100%;
+  overflow: auto;
   padding: 32px 24px;
   background:
     radial-gradient(ellipse 70% 45% at 50% 0%, var(--welcome-glow), transparent 55%),
@@ -2327,6 +2656,41 @@ mark.branch-match {
 .merge-swatch-base { background: var(--merge-base); }
 .merge-swatch-result { background: var(--accent); }
 
+/* A short window: the editors keep a readable height and the bars above them scroll away. */
+@media (max-height: 699.98px) {
+  .merge-main {
+    flex-shrink: 0;
+    min-height: 260px;
+  }
+
+  .merge-editor-modal .conflict-list {
+    flex-shrink: 0;
+    max-height: 76px;
+    overflow-y: auto;
+  }
+}
+
+@media (max-height: 559.98px) {
+  .merge-toolbar,
+  .conflict-list {
+    padding-block: 2px;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .merge-toolbar .segmented .btn-icon > span {
+    display: none;
+  }
+
+  .merge-main.with-files {
+    grid-template-columns: 140px minmax(0, 1fr);
+  }
+
+  .merge-pane-head {
+    overflow: hidden;
+  }
+}
+
 /* Decorations inside the editors */
 .merge-ours-line { background: color-mix(in srgb, var(--merge-ours) 12%, transparent); }
 .merge-theirs-line { background: color-mix(in srgb, var(--merge-theirs) 12%, transparent); }
@@ -2502,6 +2866,42 @@ button.error-details-toggle {
 .success-text > span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.folder-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: var(--modal-backdrop);
+  /* The drag goes on over what is below, so showing this does not count as leaving it. */
+  pointer-events: none;
+}
+
+.folder-drop::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-3);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+}
+
+.folder-drop-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-modal);
+}
+
+.folder-drop-text > svg {
+  flex-shrink: 0;
+  color: var(--accent);
 }
 
 .splitter {
@@ -2696,6 +3096,56 @@ button.error-details-toggle {
   padding: 0 4px;
 }
 
+/* Preferences dialog */
+.preferences-dialog {
+  width: min(580px, 92vw);
+}
+
+.preference-section {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.preference-section + .preference-section {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-3);
+}
+
+.preference-section h4,
+.preference-note,
+.preference-tool-path {
+  margin: 0;
+}
+
+.preference-section > * {
+  min-width: 0;
+}
+
+.preference-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.preference-tool {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.preference-tool select {
+  width: 260px;
+  min-width: 0;
+}
+
+.preference-tool-path {
+  margin-top: var(--space-1);
+  text-align: right;
+}
+
 .release-notes {
   font-size: var(--text-md);
   line-height: var(--leading);
@@ -2867,6 +3317,7 @@ body.resizing-row * {
   position: absolute;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
   background: var(--bg-elevated);
@@ -2907,6 +3358,9 @@ body.resizing-row * {
   max-width: 360px;
   z-index: 60;
   gap: 0;
+  /* As tall as a short window allows; ContextMenu keeps it 8 px from the edges. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
 .context-menu-entry {

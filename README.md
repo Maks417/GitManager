@@ -62,7 +62,7 @@
 | Feature | What it does |
 |---|---|
 | **History-first graph** | Large commit topology with search, branch filter, and inline or side-by-side diffs |
-| **Working tree** | Stage whole files, hunks or lines; commit with a message draft saved per repository |
+| **Working tree** | Stage whole files, hunks or lines; commit with a message draft saved per repository; stash with a message and look inside a stash |
 | **Branches & sync** | Create/switch branches, merge/rebase, fetch, pull and push; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
 | **Worktrees** | Check out branches in folders of their own: create, open, lock and remove worktrees, and see which branches other worktrees hold |
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
@@ -70,7 +70,10 @@
 | **Commit actions** | Cherry-pick, revert, reset, create/delete tags and push tags from the commit actions menu |
 | **File history & blame** | Follow a file across renames and see which commits introduced its lines |
 | **Merge editor** | Three-way conflict resolution: colored conflicts and scrollbar marks, F7 navigation, inline accept actions, panes that scroll together, columns or stacked layout |
+| **Your editor & terminal** | Open files and repositories in the editor and terminal you choose in Preferences |
+| **Any window size** | Reopens where you left it, and works from a full screen down to a 760×520 window |
 | **Host accounts** | GitHub, GitLab (including self-managed instances), and Bitbucket for browsing and cloning |
+| **Add repositories** | Pick a local folder, or drop one or more on the window |
 | **New repository** | Create a repository with its initial branch and a first README commit |
 | **Clone** | HTTPS or SSH from URL or linked host listings, with progress and cancel |
 | **Auto-updates** | Updates itself from [GitHub Releases](https://github.com/Maks417/GitManager/releases) on Windows and Linux; on macOS, install new versions from the releases page |
@@ -151,33 +154,58 @@ Commit messages restore after switching views or repositories and after restarti
 
 The app remembers its last maximized/full-screen mode. On startup, it opens saved repositories directly; repository setup appears when the saved list is empty.
 
-| Key | Does |
-|---|---|
-| <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd> | Move between the sidebar, history or changes, the inspector, and the search box |
-| <kbd>F11</kbd> | Toggle full-screen mode (also in the View menu) |
-| <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>PageUp</kbd> / <kbd>PageDown</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Move through commits, changed files, repositories and branches |
-| <kbd>Enter</kbd> | Commit list: go to the commit's files. Changes: stage or unstage the file. Sidebar: open the repository or check out the branch |
-| <kbd>Esc</kbd> | Commit files: back to the commit list. Menus and suggestions: close them. History search and filter boxes: clear them |
-| <kbd>Space</kbd> | Changes: check or uncheck the file |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Changes: discard the file's unstaged changes, after a confirmation |
-| <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Diff: go to the next / previous change (<kbd>Option</kbd> on macOS) |
-| <kbd>F7</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd> | Merge editor: go to the next / previous conflict |
-| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Merge editor: save and stage the result (<kbd>⌘</kbd>+<kbd>S</kbd> on macOS) |
-| <kbd>Tab</kbd> | Leave a read-only diff |
-| Arrow keys on a divider or column edge | Resize it (<kbd>Shift</kbd>: bigger steps; <kbd>Home</kbd> / <kbd>End</kbd>: smallest / largest) |
+**Help → Keyboard Shortcuts** (<kbd>Ctrl</kbd>+<kbd>/</kbd>) lists all of these in the app, with a filter.
 
-Shortcuts use <kbd>Ctrl</kbd> on Windows and <kbd>⌘</kbd> on macOS:
+Shortcuts with <kbd>Ctrl</kbd> use <kbd>⌘</kbd> on macOS. Push has none on purpose:
 
-| Shortcut | Does |
-|---|---|
-| <kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>Ctrl</kbd>+<kbd>2</kbd> | Show History / Changes |
-| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Commit, from the commit message box |
-| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Focus the history search; in Changes, the file filter |
-| <kbd>Ctrl</kbd>+<kbd>B</kbd> | Show or hide the sidebar |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Filter branches |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Dock the inspector at the bottom or on the right |
-| <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | New, add local, or clone a repository |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Fetch / pull (push has no shortcut on purpose) |
+| Key | Where | Does |
+|---|---|---|
+| <kbd>Ctrl</kbd>+<kbd>/</kbd> | General | Show the keyboard shortcuts |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | General | Open Preferences (Settings on macOS) |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> | General | Show History |
+| <kbd>Ctrl</kbd>+<kbd>2</kbd> | General | Show Changes |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | General | Go to the history search; in Changes, to the file filter |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | General | New repository |
+| <kbd>Ctrl</kbd>+<kbd>O</kbd> | General | Add a local repository |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | General | Clone a repository |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | General | Fetch |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | General | Pull |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd> | General | Show or hide the sidebar |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | General | Dock the inspector at the bottom or on the right |
+| <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>−</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | General | Zoom in / zoom out / actual size |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Sidebar | Filter branches |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Changes | Commit, from the commit message box |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Merge editor | Save and stage the result |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Merge editor | Undo the last edit or resolution |
+
+Most of the other keys act on the part of the window that has the focus (<kbd>Alt</kbd> is <kbd>Option</kbd> on macOS):
+
+| Key | Where | Does |
+|---|---|---|
+| <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd> | General | Go to the next / previous part of the window: sidebar, history or changes, inspector, search |
+| <kbd>F11</kbd> | General | Turn full screen on or off |
+| <kbd>Enter</kbd> | Sidebar | Open the repository, check out the branch, or open or close the folder |
+| <kbd>→</kbd> / <kbd>←</kbd> | Sidebar | Open / close a branch folder |
+| <kbd>Esc</kbd> | Sidebar | Clear the branch filter |
+| <kbd>Enter</kbd> | History | Go from the commit list to the commit's files |
+| <kbd>Esc</kbd> | History | Go back from the commit's files to the commit list |
+| <kbd>Alt</kbd>+<kbd>Enter</kbd> | History | Search suggestions: go to the tip of the branch |
+| <kbd>Esc</kbd> | History | Search box: close the suggestions, then clear the search |
+| <kbd>Enter</kbd> | Changes | Stage or unstage the file |
+| <kbd>Space</kbd> | Changes | Check or uncheck the file |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Changes | Discard the file's unstaged changes, after a confirmation |
+| <kbd>Esc</kbd> | Changes | Clear the file filter, then go back to the files |
+| <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Diff | Go to the next / previous change |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Diff | Leave the diff, forwards / backwards |
+| <kbd>F7</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd> | Merge editor | Go to the next / previous conflict |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Dialogs and lists | Move through commits, files, repositories, branches and menus |
+| <kbd>Page Up</kbd> / <kbd>Page Down</kbd> | Dialogs and lists | Move a page up / down |
+| <kbd>Home</kbd> / <kbd>End</kbd> | Dialogs and lists | Go to the first / last row |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / <kbd>Menu</kbd> | Dialogs and lists | Open the row's menu |
+| <kbd>Enter</kbd> | Dialogs and lists | Confirm the dialog, unless it deletes or discards something |
+| <kbd>Esc</kbd> | Dialogs and lists | Close the dialog or menu |
+| <kbd>←</kbd> / <kbd>→</kbd> / <kbd>↑</kbd> / <kbd>↓</kbd> | Dialogs and lists | Resize the focused divider or column edge (with Shift: bigger steps) |
+| <kbd>Home</kbd> / <kbd>End</kbd> | Dialogs and lists | Make it as small / as large as it goes |
 
 ## Troubleshooting
 
@@ -257,7 +285,7 @@ flowchart LR
   Upd -->|electron-updater| GHReleases[(GitHub Releases)]
 ```
 
-Opening a repository lands on **History**. The graph uses most of the workspace; selecting a commit shows files and a Monaco diff, inline or side by side, with syntax colors for the file's language (the palette button turns them off).
+Opening a repository lands on **History**. The graph uses most of the workspace; selecting a commit shows files and a Monaco diff, inline or side by side, with syntax colors for the file's language (the palette button turns them off). The buttons beside it wrap long lines and ignore whitespace changes.
 
 Full write-up: [`docs/architecture.md`](docs/architecture.md).
 
@@ -277,8 +305,10 @@ Full write-up: [`docs/architecture.md`](docs/architecture.md).
 | [Remotes & publishing](docs/features/remotes-and-publishing.md) | Remote URLs, upstreams and publication destinations |
 | [Reference comparison](docs/features/reference-comparison.md) | Exact snapshots and feature-branch review |
 | [Recovery](docs/features/recovery.md) | Saved commits, tracked-change snapshots and reflog |
+| [Keyboard shortcuts](docs/features/keyboard-shortcuts.md) | The shortcut list and its dialog, menu item states |
 | [Merge editor](docs/features/merge-editor.md) | Conflict resolution |
 | [Host accounts](docs/features/host-accounts.md) | GitHub / GitLab / Bitbucket |
+| [Preferences](docs/features/preferences.md) | Settings, external editor and terminal |
 | [Auto-updates](docs/features/auto-updates.md) | Release updates |
 
 ## License

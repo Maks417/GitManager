@@ -1,4 +1,5 @@
-import { MenuChannels, type MenuChannel } from '@shared/ipc'
+import { MenuChannels, type MenuChannel } from './ipc/channels'
+import type { MenuState } from './ipc/schemas'
 
 interface MenuCommandRule {
   /** Acts on the active repository, or on a part of the window that only exists with one. */
@@ -7,14 +8,9 @@ interface MenuCommandRule {
   behindModal: boolean
 }
 
-export interface MenuCommandContext {
-  hasRepo: boolean
-  modalOpen: boolean
-}
-
 /**
  * When each menu command may run. The native menu and its shortcuts work whatever the window shows, so the
- * renderer decides.
+ * renderer decides. The main process uses the same rules to disable menu items (`setMenuState`), a moment later.
  *
  * Behind a dialog only the display toggles run: they change how things look, not the repository, the
  * selection or the focus, and a dialog with a diff in it (Compare, file history) follows them. Everything
@@ -30,10 +26,13 @@ const RULES: Record<MenuChannel, MenuCommandRule> = {
   [MenuChannels.addRepo]: { needsRepo: false, behindModal: false },
   [MenuChannels.cloneRepo]: { needsRepo: false, behindModal: false },
   [MenuChannels.accounts]: { needsRepo: false, behindModal: false },
+  [MenuChannels.preferences]: { needsRepo: false, behindModal: false },
   [MenuChannels.identity]: { needsRepo: true, behindModal: false },
   [MenuChannels.remotes]: { needsRepo: true, behindModal: false },
   [MenuChannels.compare]: { needsRepo: true, behindModal: false },
   [MenuChannels.recovery]: { needsRepo: true, behindModal: false },
+  [MenuChannels.openRepoInEditor]: { needsRepo: true, behindModal: false },
+  [MenuChannels.openInTerminal]: { needsRepo: true, behindModal: false },
   [MenuChannels.createBranch]: { needsRepo: true, behindModal: false },
   [MenuChannels.merge]: { needsRepo: true, behindModal: false },
   [MenuChannels.rebase]: { needsRepo: true, behindModal: false },
@@ -42,6 +41,7 @@ const RULES: Record<MenuChannel, MenuCommandRule> = {
   [MenuChannels.pull]: { needsRepo: true, behindModal: false },
   [MenuChannels.push]: { needsRepo: true, behindModal: false },
   [MenuChannels.updates]: { needsRepo: false, behindModal: false },
+  [MenuChannels.shortcuts]: { needsRepo: false, behindModal: false },
   [MenuChannels.about]: { needsRepo: false, behindModal: false },
   [MenuChannels.viewHistory]: { needsRepo: true, behindModal: false },
   [MenuChannels.viewChanges]: { needsRepo: true, behindModal: false },
@@ -54,7 +54,7 @@ const RULES: Record<MenuChannel, MenuCommandRule> = {
   [MenuChannels.newWorktree]: { needsRepo: true, behindModal: false }
 }
 
-export function canRunMenuCommand(channel: MenuChannel, { hasRepo, modalOpen }: MenuCommandContext): boolean {
+export function canRunMenuCommand(channel: MenuChannel, { hasRepo, modalOpen }: MenuState): boolean {
   const rule = RULES[channel]
   return (hasRepo || !rule.needsRepo) && (!modalOpen || rule.behindModal)
 }

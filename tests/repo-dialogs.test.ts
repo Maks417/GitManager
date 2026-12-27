@@ -3,9 +3,11 @@ import { withoutRepoDialogs, type DialogState } from '../src/renderer/src/logic/
 
 const closed: DialogState = {
   accounts: false,
+  preferences: false,
   createRepo: false,
   clone: false,
   updates: false,
+  shortcuts: false,
   about: false,
   identity: false,
   remotes: false,
@@ -37,7 +39,7 @@ describe('withoutRepoDialogs', () => {
     ).toEqual(closed)
   })
 
-  it.each(['accounts', 'createRepo', 'clone', 'updates', 'about'] as const)('keeps the same state with %s open', (name) => {
+  it.each(['accounts', 'preferences', 'createRepo', 'clone', 'updates', 'shortcuts', 'about'] as const)('keeps the same state with %s open', (name) => {
     const state = { ...closed, [name]: true }
     expect(withoutRepoDialogs(state)).toBe(state)
   })

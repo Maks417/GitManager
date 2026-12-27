@@ -12,10 +12,12 @@ Inspect and mutate the working tree: stage/unstage, discard, stash, commit (incl
    Messages save per repository while typing and restore after switching views, switching repositories or restarting. A successful commit clears its draft, including when a following push fails. Failed commits keep the draft. Push/amend checkboxes are not persisted.
    Ticking Amend over an empty message box fills in the whole message of HEAD; text typed before is kept. Unticking brings the own draft back and drops edits of the filled-in message. When HEAD moves while a filled-in message is shown, the new HEAD's message replaces it, edits included. A filled-in message is never saved as the draft; it is kept, with its edits, while switching views and repositories until the app closes ([`commit-form.ts`](../../src/renderer/src/logic/commit-form.ts)).
    The message box grows with a long message, up to half the room it shares with the file list, then scrolls. The splitter above the form sets its resting height (`AppPreferences.commitMessageHeight`, 72 px by default); the file list always keeps 120 px. Dragging the box smaller than its message keeps that size until the message is cleared.
-4. Stash panel (collapsed by default): expand to apply / pop / drop entries; the Stash action stays available in the header.
+4. Stash panel (collapsed by default): expand to view / apply / pop / drop entries; stashing, at once or with options, stays available in the header ([Stashes](#stashes)).
 5. Identity modal: set `user.name` / `user.email` at local or global scope.
 
 ## Keyboard
+
+All shortcuts: **Help → Keyboard Shortcuts** ([Keyboard shortcuts](keyboard-shortcuts.md)).
 
 - The file list is one Tab stop. ↑ / ↓, PageUp / PageDown, Home and End move through the staged files and then the other changes (as far as their sections are expanded) and show each diff. Space checks or unchecks the active file for Stage, Unstage and Discard.
 - Ctrl+Enter (Cmd+Enter on macOS) in the message box commits, whenever the Commit button would.
@@ -23,6 +25,10 @@ Inspect and mutate the working tree: stage/unstage, discard, stash, commit (incl
 - Ctrl+F (⌘F) focuses the file filter while Changes shows files. ↓ or Enter goes on to the list, Escape clears the text, and a second Escape returns to the list.
 - In a diff, Alt+↓ / Alt+↑ (Option on macOS) go to the next / previous change ([Diff view](#diff-view)).
 - Tab leaves the read-only diff. F6 / Shift+F6 move between the sidebar, the changes and the rest of the window ([History graph](history-graph.md#keyboard)).
+
+## Small windows
+
+Under 1400 px wide the file list is shown narrower than its saved width when the diff would get less than 280 px; the saved width comes back with the room. Under 900 px wide or 560 px high the Stage, Unstage and Discard buttons are icons, with their names in the hints. Under 700 px high the file list keeps 110 px and the column scrolls as a whole, so the stashes, a running operation and the commit form stay reachable. **Side by side** stays side by side at any width.
 
 ## File list
 
@@ -40,13 +46,22 @@ The arrow buttons beside that switch, or **Alt+↓ / Alt+↑** in the diff, go t
 
 Diffs show syntax colors for the file's language: any of the ~80 Monarch grammars Monaco ships (C#, Java, Kotlin, Go, TypeScript, C/C++, XML project files and more), chosen by file name and extension. The palette button next to **Inline** turns them off and on for every diff and the merge editor, without reloading the open diff; View → Toggle Syntax Colors does the same. The choice is saved as `AppPreferences.syntaxHighlighting` (on by default). Text over 1 MB is always shown plain: Monaco colors on the main thread, and diffs never get that long (their text is capped).
 
+Two more buttons apply to every diff, in either layout: **Word wrap** continues long lines on the next row (`AppPreferences.diffWordWrap`), and **Ignore whitespace** hides changes to whitespace at the start and end of lines (`AppPreferences.diffIgnoreWhitespace`). Both are off by default. While whitespace is ignored, next / previous change goes to the changes shown only, and a line above the diff says so when a file has nothing else to show ([`diff-notes.ts`](../../src/renderer/src/logic/diff-notes.ts)).
+
 ## Partial staging and discard
 
 The text diff exposes **Stage hunk** / **Unstage hunk** and actions for selected changed lines. Unstaged text also offers **Discard hunk** / **Discard lines**, with confirmation and a [Recovery](recovery.md) backup first. If the diff changed since it loaded, reload it before applying a selection. Binary files, whole-file additions/deletions, very large diffs and unsupported encodings use whole-file actions. Supported image types have before/after previews.
 
+Hunk and line actions are off while **Ignore whitespace** is on, and the line above the diff says so: they work on Git's hunks, which also hold the whitespace changes the diff hides.
+
+## Stashes
+
+- The archive button in the panel's header stashes everything at once, untracked files included. The **…** button beside it opens the options: a message, **Include untracked files** (on by default) and **Keep staged changes** (`--keep-index`, offered when there are both staged and unstaged changes). Kept changes are in the stash as well, so commit them before applying it. When Git finds nothing to save, the app says so instead of reporting success.
+- **View** lists the files of a stash with their status letters and shows the selected file's diff. Tracked files are compared with the commit the stash was made on; staged and unstaged changes to a file show as one. Untracked files, which Git keeps in the stash's third parent, come last.
+
 ## Live status
 
-When preference `liveStatusWatch` is enabled (default), the main process recursively watches the active repository with Node `fs.watch({ recursive: true })`. Debounced work-tree edits (and index changes) refresh status only; changes to HEAD, refs or merge/rebase state also refresh branches and tip-refresh history. The renderer coalesces overlapping watch events (one in-flight refresh, trailing rerun, status promoted to meta) and loads them through a single `repo:refresh` snapshot RPC. Tip history refresh runs only when the snapshot's history fingerprint (HEAD, refs, in-progress ops) changes, after a watch event and after the app's own Git actions alike (staging never reloads history). A refresh that found the same branches or status keeps the previous values, so nothing that shows them renders again; the open diff still reloads, since editing an already changed file changes only its diff. While the window is minimized or hidden, changes are only noted, and one refresh runs when it shows again. Linked worktrees and submodules keep that metadata outside the work tree (their `.git` is a file), so it is watched where Git keeps it: a linked worktree's own folder under the main repository's `.git/worktrees/` plus the shared `refs/` and `packed-refs`, or a submodule's repository under the superproject's `.git/modules/`. Another worktree's metadata refreshes this one only when its HEAD changes (a checkout there moves the [worktree marks](worktrees.md#branches-in-other-worktrees) on branches), and a submodule's commits refresh the superproject's status. Git's ignore rules decide which work-tree changes matter (`git check-ignore`, so tracked `build/` or `dist/` files still count); `.git/objects` and lock files are skipped outright. Dependency and cache folders such as `node_modules` and temp files such as `*.bak` are skipped too, unless the repository tracks files with such names: one `git ls-files` finds those, and is repeated only after the index changed ([`watch-noise.ts`](../../src/shared/watch-noise.ts)). Background reads never take the index lock (`GIT_OPTIONAL_LOCKS=0`).
+When preference `liveStatusWatch` is enabled (default; **Watch files for changes** in [Preferences](preferences.md)), the main process recursively watches the active repository with Node `fs.watch({ recursive: true })`. Debounced work-tree edits (and index changes) refresh status only; changes to HEAD, refs or merge/rebase state also refresh branches and tip-refresh history. The renderer coalesces overlapping watch events (one in-flight refresh, trailing rerun, status promoted to meta) and loads them through a single `repo:refresh` snapshot RPC. Tip history refresh runs only when the snapshot's history fingerprint (HEAD, refs, in-progress ops) changes, after a watch event and after the app's own Git actions alike (staging never reloads history). A refresh that found the same branches or status keeps the previous values, so nothing that shows them renders again; the open diff still reloads, since editing an already changed file changes only its diff. While the window is minimized or hidden, changes are only noted, and one refresh runs when it shows again. Linked worktrees and submodules keep that metadata outside the work tree (their `.git` is a file), so it is watched where Git keeps it: a linked worktree's own folder under the main repository's `.git/worktrees/` plus the shared `refs/` and `packed-refs`, or a submodule's repository under the superproject's `.git/modules/`. Another worktree's metadata refreshes this one only when its HEAD changes (a checkout there moves the [worktree marks](worktrees.md#branches-in-other-worktrees) on branches), and a submodule's commits refresh the superproject's status. Git's ignore rules decide which work-tree changes matter (`git check-ignore`, so tracked `build/` or `dist/` files still count); `.git/objects` and lock files are skipped outright. Dependency and cache folders such as `node_modules` and temp files such as `*.bak` are skipped too, unless the repository tracks files with such names: one `git ls-files` finds those, and is repeated only after the index changed ([`watch-noise.ts`](../../src/shared/watch-noise.ts)). Background reads never take the index lock (`GIT_OPTIONAL_LOCKS=0`).
 
 When the operating system refuses to watch more files — Linux's inotify limit (`fs.inotify.max_user_watches`), or too many open files — the repository is polled instead. Every 5 seconds while one of the app's windows is focused, the app compares a fingerprint of `git status --porcelain=v2 --branch --untracked-files=all` and the refs, and refreshes branches, status and history when it changes. The same happens when a watch fails for another reason (a network drive disconnects) and cannot be opened again at once; watching is then tried again every minute. If polling fails too, because the folder is gone or Git cannot read the repository, the banner says that what is shown may be out of date, and updates resume when the repository is back. A banner above the list says so (on Linux, with the command that raises the limit) and can be dismissed.
 
@@ -72,7 +87,7 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 | Working-tree hook | [`src/renderer/src/hooks/useWorkingTree.ts`](../../src/renderer/src/hooks/useWorkingTree.ts) |
 | Identity modal | [`src/renderer/src/features/identity/IdentityModal.tsx`](../../src/renderer/src/features/identity/IdentityModal.tsx) |
 | Status / stage / commit | [`src/git-worker/ops/status.ts`](../../src/git-worker/ops/status.ts) |
-| Stash | [`src/git-worker/ops/stash.ts`](../../src/git-worker/ops/stash.ts) |
+| Stash | [`src/git-worker/ops/stash.ts`](../../src/git-worker/ops/stash.ts), [`StashModal.tsx`](../../src/renderer/src/features/changes/StashModal.tsx) (options), [`StashFilesModal.tsx`](../../src/renderer/src/features/changes/StashFilesModal.tsx) (files) |
 | Identity | [`src/git-worker/ops/identity.ts`](../../src/git-worker/ops/identity.ts) |
 | IPC surface | [`src/shared/ipc/channels.ts`](../../src/shared/ipc/channels.ts) (`git:*`, `history:working-tree-diff`) |
 
@@ -92,7 +107,7 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 - A file moved outside Git is listed as a deleted file plus a new one until both are staged; only then does Git report a rename.
 - Discard restores tracked files from the index and moves untracked files and folders to the Trash; conflicted paths are refused. Discarding and dropping a stash ask first, in an in-app dialog.
   Tracked discard, including hunks or lines, first saves an index/work-tree snapshot in [Recovery](recovery.md). If a snapshot cannot be saved, discard stops. A dropped stash is kept in Recovery the same way.
-  Apply, pop and drop check that the entry is still the stash that was listed. If another tool changed the stash list, nothing is touched and the list is reloaded.
+  View, apply, pop and drop check that the entry is still the stash that was listed. If another tool changed the stash list, nothing is touched and the list is reloaded.
   Before the first commit, unstage new files to discard them to the Trash.
 - Staging, unstaging and discarding many paths is split into batches that fit on one command line.
 - Commit + push: when the push fails, the commit is kept, the form is cleared, and the error says the push failed.

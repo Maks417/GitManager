@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IpcChannels, type PickedRepository, type Repository } from '../src/shared/ipc'
 import { createKnownRepositories } from '../src/main/known-repos'
@@ -101,10 +101,10 @@ describe('IPC handlers', () => {
       [g.merge, 'main'], [g.rebase, 'main'], [g.rebaseContinue], [g.rebaseAbort], [g.rebaseInProgress], [g.rebaseSkip],
       [g.mergeAbort], [g.mergeInProgress], [g.cherryPick, sha], [g.revert, sha], [g.sequencerOp],
       [g.sequencerStep, 'abort'], [g.commitsAfter, sha], [g.reset, sha, 'hard'], [g.createTag, 'x', sha],
-      [g.deleteTag, 'x'], [g.stash], [g.stashList], [g.stashApply, 'stash@{0}', sha], [g.stashPop, 'stash@{0}', sha],
+      [g.deleteTag, 'x'], [g.stash], [g.stashList], [g.stashFiles, 'stash@{0}', sha], [g.stashApply, 'stash@{0}', sha], [g.stashPop, 'stash@{0}', sha],
       [g.stashDrop, 'stash@{0}', sha], [g.discard, ['secret.txt']], [g.getIdentity],
       [m.listConflicts], [m.getSides, 'secret.txt'], [m.saveResult, 'secret.txt', 'x'], [m.resolveSide, 'secret.txt', 'ours'],
-      [s.showInFolder, 'secret.txt'], [s.openWorktreeFolder, dir]
+      [s.showInFolder, 'secret.txt'], [s.openWorktreeFolder, dir], [s.openInEditor], [s.openInTerminal]
     ]
     const opId = 'c0a8e3a4-5f0b-4b5e-9d8e-0123456789ab'
     const objects: [string, Record<string, unknown>][] = [
@@ -114,6 +114,7 @@ describe('IPC handlers', () => {
       [h.workingTreeDiff, { path: 'secret.txt', side: 'unstaged' }],
       [h.compare, { base: 'main', target: 'main' }],
       [h.compareDiff, { baseSha: sha, targetSha: sha, path: 'README.md' }],
+      [g.stashFileDiff, { ref: 'stash@{0}', sha, path: 'README.md' }],
       [g.saveRemote, { name: 'origin', url: 'https://example.invalid/x.git', create: true }],
       [g.setUpstream, { branch: 'main', upstream: null }],
       [g.applyPartial, { path: 'README.md', side: 'unstaged', action: 'stage', fingerprint: 'x', selection: { hunk: 0 } }],
@@ -130,9 +131,9 @@ describe('IPC handlers', () => {
     }
     // Whatever takes no repository, or one by its id in the list, or a folder that is not a repository yet.
     const others = [
-      r.list, r.add, r.remove, r.openDialog, r.create, r.inspectNewRepo, r.clone, r.get, r.pickDirectory, r.unwatch,
+      r.list, r.add, r.remove, r.openDialog, r.addDropped, r.create, r.inspectNewRepo, r.clone, r.get, r.pickDirectory, r.unwatch,
       r.onChanged, r.onWatchState, r.onListRefreshed, r.removalInfo, r.worktreeInfo,
-      g.probe, g.cancelOperation, g.onProgress, s.openExternal
+      g.probe, g.cancelOperation, g.onProgress, s.openExternal, s.listTools, s.pickProgram
     ]
     const covered = new Set<string>([...first.map(([c]) => c), ...objects.map(([c]) => c), ...others])
     const all = [r, h, g, m, s].flatMap((group) => Object.values(group))
@@ -172,6 +173,30 @@ describe('IPC handlers', () => {
     expect(storage.loadRepositories().map((r) => r.path)).toEqual([dir])
     // On the list, so not asked again.
     expect(await pick(dir)).toMatchObject({ outcome: 'added' })
+  }, 60000)
+
+  it('add a dropped folder like a picked one', async () => {
+    const drop = (path: string): Promise<unknown> => call(IpcChannels.repo.addDropped, path)
+    const dir = await initRepo(tempDir('gm-dropped-'))
+    mkdirSync(join(dir, 'sub'))
+    await expect(drop(join(dir, 'README.md'))).rejects.toThrow(/Not a folder/)
+    await expect(drop(join(dir, 'missing'))).rejects.toThrow(/Could not open/)
+    await expect(drop('')).rejects.toThrow(/on this computer/)
+    await expect(drop(tempDir('gm-plain-'))).rejects.toThrow(/Not a git repository/)
+    expect(storage.loadRepositories()).toEqual([])
+
+    expect(await drop(join(dir, 'sub'))).toMatchObject({ outcome: 'added', repo: { name: basename(dir) } })
+    expect(await drop(dir)).toMatchObject({ outcome: 'added' })
+    expect(storage.loadRepositories()).toHaveLength(1)
+
+    const asked = await initRepo(tempDir('gm-dropped-asked-'))
+    const marker = join(asked, 'marker.txt').replace(/\\/g, '/')
+    await git(asked, 'config', 'core.fsmonitor', `echo ran > "${marker}"; false`)
+    expect(await drop(asked)).toMatchObject({ outcome: 'confirm', settings: [{ key: 'core.fsmonitor' }] })
+    expect(existsSync(marker)).toBe(false)
+    expect(storage.loadRepositories()).toHaveLength(1)
+    await call(IpcChannels.repo.add, asked)
+    expect(storage.loadRepositories()).toHaveLength(2)
   }, 60000)
 
   it('never discard, or save over, what is in .git', async () => {

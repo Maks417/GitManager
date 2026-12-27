@@ -10,6 +10,8 @@ import {
   ResetModeSchema,
   SequencerStepSchema,
   SetGitIdentityRequestSchema,
+  StashFileDiffRequestSchema,
+  StashOptionsSchema,
   TagPushRequestSchema
 } from '@shared/ipc'
 import { z } from 'zod'
@@ -245,13 +247,26 @@ export function registerGitHandlers(): void {
     assertSender(event)
     return runTagPush(event.sender, withKnownRepo(TagPushRequestSchema.parse(raw)))
   })
-  ipcMain.handle(IpcChannels.git.stash, async (event, repoPath: unknown, message?: unknown) => {
+  ipcMain.handle(IpcChannels.git.stash, async (event, repoPath: unknown, message?: unknown, options?: unknown) => {
     assertSender(event)
-    await git.stashSave(parseRepoPath(repoPath), optionalString.parse(message))
+    await git.stashSave(
+      parseRepoPath(repoPath),
+      optionalString.parse(message),
+      StashOptionsSchema.optional().parse(options)
+    )
   })
   ipcMain.handle(IpcChannels.git.stashList, async (event, repoPath: unknown) => {
     assertSender(event)
     return git.listStashes(parseRepoPath(repoPath))
+  })
+  ipcMain.handle(IpcChannels.git.stashFiles, async (event, repoPath: unknown, ref: unknown, sha: unknown) => {
+    assertSender(event)
+    return git.getStashFiles(parseRepoPath(repoPath), parseStashRef(ref), parseSha(sha))
+  })
+  ipcMain.handle(IpcChannels.git.stashFileDiff, async (event, raw: unknown) => {
+    assertSender(event)
+    const request = withKnownRepo(StashFileDiffRequestSchema.parse(raw))
+    return git.getStashFileDiff(request.repoPath, request)
   })
   ipcMain.handle(IpcChannels.git.stashApply, async (event, repoPath: unknown, ref: unknown, sha: unknown) => {
     assertSender(event)

@@ -4,15 +4,17 @@ import { SegmentedControl } from '../../components/ui'
 import type { DiffNavigation } from '../../logic/diff-navigation'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffChangeButtons } from './DiffChangeButtons'
+import { DiffTextToggles } from './DiffTextToggles'
 
 /**
- * Previous / next change of the diff below, and the inline or side-by-side layout for every file diff, saved as
+ * Word wrap and ignore whitespace, previous / next change of the diff below, and the inline or side-by-side layout for every file diff, saved as
  * `AppPreferences.diffView`. The diff's `FileDiffViewer` gets the same `navigation`.
  */
 export function DiffViewSwitch({ navigation }: { navigation: DiffNavigation }): React.JSX.Element {
   const { diffView, setDiffView } = useLayoutPrefsState()
   return (
     <>
+      <DiffTextToggles />
       <DiffChangeButtons navigation={navigation} />
       <SegmentedControl
         ariaLabel="Diff view"

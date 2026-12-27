@@ -8,14 +8,14 @@ Keep a list of local repositories the user works with: add existing folders, cre
 
 ## User flow
 
-On launch, the app restores its last maximized/full-screen mode before showing the window. Saved repositories load behind a neutral **Opening repositories…** view, then the first saved repository opens. The welcome screen with Add/New/Clone appears only after the saved list has loaded successfully and is empty. **View → Toggle Full Screen**, or F11, switches full-screen mode.
+On launch, the window opens where it was closed, with its last size and maximized/full-screen mode; leaving that mode returns to the earlier size and place. If its display is gone or no longer shows all of it, the window moves into the nearest screen area and shrinks only if it does not fit there. It can be made as small as 760×520 ([layout](../brandbook.md#narrow-and-short-windows)). Saved repositories load behind a neutral **Opening repositories…** view, then the first saved repository opens. The welcome screen with Add/New/Clone appears only after the saved list has loaded successfully and is empty. **View → Toggle Full Screen**, or F11, switches full-screen mode.
 
-1. Welcome screen or File menu: **Add local repository**, **New repository** (File → New Repository…, Ctrl+N or ⌘N) or **Clone repository**.
-2. Add uses a native folder dialog; a folder inside a work tree adds that work tree's root. If the repository's own settings run programs, the app lists them and asks first ([below](#settings-that-run-programs)).
+1. Welcome screen or File menu: **Add local repository** (or drop its folder on the window), **New repository** (File → New Repository…, Ctrl+N or ⌘N) or **Clone repository**.
+2. Add uses a native folder dialog; a folder inside a work tree adds that work tree's root. If the repository's own settings run programs, the app lists them and asks first ([below](#settings-that-run-programs)). Folders dragged from the file manager onto the window are added the same way: the window shows **Drop a folder to add it as a repository** while they are over it. Each folder is added in turn, the first one opens, and one message lists what could not be added.
 3. New repository asks for a name, a location (Documents until another is chosen), the initial branch (Git's `init.defaultBranch`, else `main`) and whether to add a README.md with a first commit (on by default). The location is checked while typing, and the dialog shows the folder it will create or why it cannot. Creating runs `git init`, points HEAD at the initial branch, commits README.md, then adds the repository and opens it.
 4. Clone asks for a URL (HTTPS or SSH) and a parent folder and shows the folder it clones into. While cloning, the dialog shows Git's current step and percentage; **Cancel clone** stops Git and removes the partly cloned folder. A finished clone is added and opened.
 5. Selecting a repo in the sidebar makes it active — History loads by default (or Changes if there is no HEAD yet).
-6. Removing a repo (the trash icon on its sidebar row) drops it from `repositories.json`. With **Also move the repository folder to the Trash** checked, the dialog first reports uncommitted changes, stashes and unpushed commits (typing the repository name is required when any exist), then moves the folder to the Recycle Bin / Trash — never a permanent delete. For a linked worktree only uncommitted changes count: its commits, branches and stashes stay in the main repository.
+6. Removing a repo (the trash icon on its sidebar row, or **Remove from list…** in the row's [context menu](preferences.md)) drops it from `repositories.json`. With **Also move the repository folder to the Trash** checked, the dialog first reports uncommitted changes, stashes and unpushed commits (typing the repository name is required when any exist), then moves the folder to the Recycle Bin / Trash — never a permanent delete. For a linked worktree only uncommitted changes count: its commits, branches and stashes stay in the main repository.
 7. For a linked worktree whose folder goes to the Trash or is already gone, **Also remove it from the worktrees of …** (on by default) removes Git's record of that worktree from its main repository, so `git worktree list` there stops showing it.
 
 ## Key modules & files
@@ -24,8 +24,9 @@ On launch, the app restores its last maximized/full-screen mode before showing t
 |---|---|
 | App coordinator | [`src/renderer/src/App.tsx`](../../src/renderer/src/App.tsx) |
 | Welcome / sidebar | [`src/renderer/src/shell/WelcomeScreen.tsx`](../../src/renderer/src/shell/WelcomeScreen.tsx), [`RepoSidebar.tsx`](../../src/renderer/src/shell/RepoSidebar.tsx) |
+| Dropped folders | [`FolderDropTarget.tsx`](../../src/renderer/src/shell/FolderDropTarget.tsx), [`folder-drop.ts`](../../src/renderer/src/logic/folder-drop.ts) |
 | Startup loading and retry | [`StartupScreen.tsx`](../../src/renderer/src/shell/StartupScreen.tsx), [`startup-view.ts`](../../src/renderer/src/logic/startup-view.ts) |
-| Window mode restoration | [`window-state.ts`](../../src/main/window-state.ts), [`index.ts`](../../src/main/index.ts) |
+| Window size, position and mode | [`window-state.ts`](../../src/main/window-state.ts), [`window-bounds.ts`](../../src/main/window-bounds.ts), [`index.ts`](../../src/main/index.ts) |
 | Repo session hook | [`src/renderer/src/hooks/useRepoSession.ts`](../../src/renderer/src/hooks/useRepoSession.ts) |
 | New repository dialog | [`src/renderer/src/features/repositories/NewRepoModal.tsx`](../../src/renderer/src/features/repositories/NewRepoModal.tsx) |
 | Clone dialog | [`src/renderer/src/features/clone/CloneModal.tsx`](../../src/renderer/src/features/clone/CloneModal.tsx) |
@@ -42,14 +43,14 @@ On launch, the app restores its last maximized/full-screen mode before showing t
 ## Data touched
 
 - `Repository` list in `repositories.json`
-- Maximized/full-screen flags in `userData/state/window.json`; minimizing does not replace the saved maximized mode
+- Maximized/full-screen flags, the normal bounds and their display in `userData/state/window.json`; minimizing does not replace the saved maximized mode, and damaged values fall back to the defaults
 - On-disk `.git` via init/clone; README.md and the first commit of a new repository
 - The main repository's record of a removed worktree (`.git/worktrees/<id>`)
 - Optional `RemoteRepo` URLs when cloning from Accounts
 
 ## Settings that run programs
 
-A repository's `.git/config` can name programs that Git runs as soon as the repository is shown. A clone never brings such settings along, but a folder from an archive or a network share does. So when **Add local repository** gets a folder that is not on the list, its settings are read before anything else happens there (`git rev-parse`, `git config --local --list` and `git ls-files -s`, none of which runs them).
+A repository's `.git/config` can name programs that Git runs as soon as the repository is shown. A clone never brings such settings along, but a folder from an archive or a network share does. So when **Add local repository**, or a drop on the window, gets a folder that is not on the list, its settings are read before anything else happens there (`git rev-parse`, `git config --local --list` and `git ls-files -s`, none of which runs them).
 
 If any are found, the dialog **This repository runs programs from its own settings** lists each with its value. **Cancel** adds nothing; **Open anyway** adds and opens the repository. The listed settings are:
 
@@ -64,6 +65,8 @@ Repositories the app created or cloned, those already on the list, and worktrees
 ## Edge cases & rules
 
 - Invalid or non-Git paths fail at inspect time with an error banner.
+- Dropped folders go through the same code in the main process as picked ones (`addPicked`). `repo.addDropped` takes the dropped `File`, and the preload script reads its path, so the page can only add folders the user dropped. A file, a folder without a repository, and an item that is not on this computer's disks each get an error; nothing is created.
+- A drop does nothing while a dialog is open, as with the File menu commands, or before the saved list has loaded. A dropped file never replaces the app's page: the renderer cancels the default action everywhere and the main process blocks navigation.
 - A new repository's name must work as a folder name on Windows, macOS and Linux: none of `< > : " / \ | ? *` or control characters, no space at either end, no trailing dot, not only dots, and not a Windows device name such as `CON` or `COM1` ([`repo-name.ts`](../../src/shared/repo-name.ts)). The location must be the full path of an existing folder, and the repository folder must be missing or empty ([`new-repo.ts`](../../src/main/new-repo.ts)). Both are checked again when **Create repository** is pressed.
 - A location inside another repository is allowed, with a warning: that repository lists the new one as untracked files unless it ignores the folder.
 - The initial branch must be a valid branch name (`git check-ref-format --branch`). HEAD is pointed at it with `git symbolic-ref`, which works with every Git version (`git init -b` needs Git 2.28).
@@ -85,7 +88,7 @@ sequenceDiagram
   participant Main as Main IPC
   participant Git as git-worker
   User->>UI: Add / New repository / Clone
-  UI->>Main: repo.openDialog / create / clone
+  UI->>Main: repo.openDialog / addDropped / create / clone
   Main->>Git: inspect / init + first commit / clone --progress
   Git-->>Main: progress (clone)
   Main-->>UI: git:on-progress

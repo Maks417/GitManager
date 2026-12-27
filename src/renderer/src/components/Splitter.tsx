@@ -39,6 +39,8 @@ export function Splitter({
   const startPtr = useRef(0)
   const startVal = useRef(0)
   const latest = useRef(value)
+  /** The size changed since the press. A plain click must not save `value`, which may be cut to fit the window. */
+  const moved = useRef(false)
   const keyResized = useRef(false)
 
   useEffect(() => {
@@ -58,6 +60,7 @@ export function Splitter({
       if (disabled) return
       e.preventDefault()
       dragging.current = true
+      moved.current = false
       startPtr.current = axis === 'x' ? e.clientX : e.clientY
       startVal.current = value
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -73,7 +76,9 @@ export function Splitter({
       const delta = ptr - startPtr.current
       const signed = reverse ? -delta : delta
       const next = Math.min(max, Math.max(min, startVal.current + signed))
+      if (next === latest.current) return
       latest.current = next
+      moved.current = true
       onChange(next)
     },
     [axis, max, min, onChange, reverse]
@@ -89,7 +94,7 @@ export function Splitter({
       } catch {
         /* ignore */
       }
-      onChangeEnd?.(latest.current)
+      if (moved.current) onChangeEnd?.(latest.current)
     },
     [onChangeEnd]
   )
@@ -100,6 +105,7 @@ export function Splitter({
       const next = nextSizeForKey(e.key, { size: value, min, max, axis, reverse, shift: e.shiftKey })
       if (next === null) return
       e.preventDefault()
+      if (next === value) return
       latest.current = next
       keyResized.current = true
       onChange(next)

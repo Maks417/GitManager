@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IpcChannels, MenuChannels } from '@shared/ipc/channels'
 
 const api = {
@@ -7,6 +7,8 @@ const api = {
     add: (path: string, worktreeOf?: string) => ipcRenderer.invoke(IpcChannels.repo.add, path, worktreeOf),
     remove: (id: string, options?: unknown) => ipcRenderer.invoke(IpcChannels.repo.remove, id, options),
     openDialog: () => ipcRenderer.invoke(IpcChannels.repo.openDialog),
+    // The path is read here, not in the page: a `File` made by a script has none, so only a real drop names a folder.
+    addDropped: (item: File) => ipcRenderer.invoke(IpcChannels.repo.addDropped, webUtils.getPathForFile(item)),
     create: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.create, request),
     inspectNewRepo: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.inspectNewRepo, request),
     clone: (request: unknown) => ipcRenderer.invoke(IpcChannels.repo.clone, request),
@@ -111,8 +113,12 @@ const api = {
       ipcRenderer.invoke(IpcChannels.git.createTag, repoPath, name, sha, message),
     deleteTag: (repoPath: string, name: string) => ipcRenderer.invoke(IpcChannels.git.deleteTag, repoPath, name),
     pushTag: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.pushTag, request),
-    stash: (repoPath: string, message?: string) => ipcRenderer.invoke(IpcChannels.git.stash, repoPath, message),
+    stash: (repoPath: string, message?: string, options?: unknown) =>
+      ipcRenderer.invoke(IpcChannels.git.stash, repoPath, message, options),
     stashList: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.stashList, repoPath),
+    stashFiles: (repoPath: string, ref: string, sha: string) =>
+      ipcRenderer.invoke(IpcChannels.git.stashFiles, repoPath, ref, sha),
+    stashFileDiff: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.stashFileDiff, request),
     stashApply: (repoPath: string, ref: string, sha: string) =>
       ipcRenderer.invoke(IpcChannels.git.stashApply, repoPath, ref, sha),
     stashPop: (repoPath: string, ref: string, sha: string) =>
@@ -156,6 +162,7 @@ const api = {
     getInfo: () => ipcRenderer.invoke(IpcChannels.app.getInfo),
     reloadWindow: () => ipcRenderer.invoke(IpcChannels.app.reloadWindow),
     reportError: (report: unknown) => ipcRenderer.send(IpcChannels.app.reportError, report),
+    reportMenuState: (state: unknown) => ipcRenderer.send(IpcChannels.app.reportMenuState, state),
     onDiagnosticsCopied: (callback: () => void) => {
       const listener = (): void => callback()
       ipcRenderer.on(IpcChannels.app.onDiagnosticsCopied, listener)
@@ -167,7 +174,12 @@ const api = {
     showInFolder: (repoPath: string, path: string) =>
       ipcRenderer.invoke(IpcChannels.shell.showInFolder, repoPath, path),
     openWorktreeFolder: (repoPath: string, path: string) =>
-      ipcRenderer.invoke(IpcChannels.shell.openWorktreeFolder, repoPath, path)
+      ipcRenderer.invoke(IpcChannels.shell.openWorktreeFolder, repoPath, path),
+    openInEditor: (repoPath: string, path?: string) =>
+      ipcRenderer.invoke(IpcChannels.shell.openInEditor, repoPath, path),
+    openInTerminal: (repoPath: string) => ipcRenderer.invoke(IpcChannels.shell.openInTerminal, repoPath),
+    listTools: () => ipcRenderer.invoke(IpcChannels.shell.listTools),
+    pickProgram: (kind: string) => ipcRenderer.invoke(IpcChannels.shell.pickProgram, kind)
   }
 }
 

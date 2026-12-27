@@ -23,9 +23,11 @@ export interface DialogActions {
 
 const ALL_CLOSED: DialogState = {
   accounts: false,
+  preferences: false,
   createRepo: false,
   clone: false,
   updates: false,
+  shortcuts: false,
   about: false,
   identity: false,
   remotes: false,

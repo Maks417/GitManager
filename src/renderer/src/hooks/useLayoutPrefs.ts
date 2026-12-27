@@ -33,6 +33,8 @@ export function useLayoutPrefs(): {
   worktreesExpanded: boolean
   detailDock: 'right' | 'bottom'
   diffView: AppPreferences['diffView']
+  diffWordWrap: boolean
+  diffIgnoreWhitespace: boolean
   syntaxHighlighting: boolean
   mergeEditorLayout: AppPreferences['mergeEditorLayout']
   persistLayout: (partial: Partial<AppPreferences>) => void
@@ -46,6 +48,8 @@ export function useLayoutPrefs(): {
   setThemePref: (theme: ThemePreference) => void
   setHistoryFilter: (historyFilter: AppPreferences['historyFilter']) => void
   setDiffView: (diffView: AppPreferences['diffView']) => void
+  setDiffWordWrap: (enabled: boolean) => void
+  setDiffIgnoreWhitespace: (enabled: boolean) => void
   setSyntaxHighlighting: (enabled: boolean) => void
   setMergeEditorLayout: (layout: AppPreferences['mergeEditorLayout']) => void
 } {
@@ -79,6 +83,8 @@ export function useLayoutPrefs(): {
   const worktreesExpanded = Boolean(prefs?.worktreesExpanded)
   const detailDock = prefs?.detailDock === 'right' ? 'right' : 'bottom'
   const diffView = prefs?.diffView === 'side-by-side' ? 'side-by-side' : 'inline'
+  const diffWordWrap = Boolean(prefs?.diffWordWrap)
+  const diffIgnoreWhitespace = Boolean(prefs?.diffIgnoreWhitespace)
   const syntaxHighlighting = prefs?.syntaxHighlighting !== false
   const mergeEditorLayout = prefs?.mergeEditorLayout === 'stacked' ? 'stacked' : 'columns'
 
@@ -159,6 +165,14 @@ export function useLayoutPrefs(): {
     void window.gitManager.prefs.set({ diffView: view }).then(setPrefs)
   }, [])
 
+  const setDiffWordWrap = useCallback((enabled: boolean): void => {
+    void window.gitManager.prefs.set({ diffWordWrap: enabled }).then(setPrefs)
+  }, [])
+
+  const setDiffIgnoreWhitespace = useCallback((enabled: boolean): void => {
+    void window.gitManager.prefs.set({ diffIgnoreWhitespace: enabled }).then(setPrefs)
+  }, [])
+
   const setSyntaxHighlighting = useCallback((enabled: boolean): void => {
     void window.gitManager.prefs.set({ syntaxHighlighting: enabled }).then(setPrefs)
   }, [])
@@ -196,6 +210,8 @@ export function useLayoutPrefs(): {
     worktreesExpanded,
     detailDock,
     diffView,
+    diffWordWrap,
+    diffIgnoreWhitespace,
     syntaxHighlighting,
     mergeEditorLayout,
     persistLayout,
@@ -209,6 +225,8 @@ export function useLayoutPrefs(): {
     setThemePref,
     setHistoryFilter,
     setDiffView,
+    setDiffWordWrap,
+    setDiffIgnoreWhitespace,
     setSyntaxHighlighting,
     setMergeEditorLayout
   }

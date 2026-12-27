@@ -12,7 +12,7 @@ Resolve merge and rebase conflicts with a VS Code-style flow: list conflicted fi
 4. Resolve: the toolbar pinned at the active conflict offers **Accept ours / Accept theirs / Both / Both, theirs first**; the main toolbar has the same for the conflict under the cursor. Each resolution is one Ctrl+Z step; **Start over** goes back to Git's merge. Or edit the result directly. **Save & stage** or **Ctrl+S** (⌘S on macOS) stages the file and opens the next one; leaving a file with unsaved changes asks first, and so do **Close**, **Continue** and **Skip commit**. **Take ours / Take theirs** resolves the whole file instead (for a modify/delete conflict, taking the deleting side removes the file); with unsaved changes it asks first too.
 5. If rebasing: **Continue rebase**, **Skip commit**, or **Abort rebase** from the modal. If merging: **Abort merge** here, or commit from Changes to finish the merge (allowed even when the resolution changes nothing).
 
-Layout: **Columns** (ours | result | theirs) or **Stacked** (ours and theirs above a full-width result), saved as `AppPreferences.mergeEditorLayout`. **Base** adds the common ancestor as a fourth pane, with the lines each side replaced colored.
+Layout: **Columns** (ours | result | theirs) or **Stacked** (ours and theirs above a full-width result), saved as `AppPreferences.mergeEditorLayout`. **Base** adds the common ancestor as a fourth pane, with the lines each side replaced colored. The chosen layout applies at any window size; in a window under 700 px high the editors keep 260 px and the dialog scrolls, with its buttons in view.
 
 ## Key modules & files
 

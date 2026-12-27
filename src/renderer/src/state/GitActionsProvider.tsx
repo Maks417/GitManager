@@ -16,6 +16,7 @@ import { toErrorMessage } from '../lib/errors'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
 import { appErrorSource, errorSource } from '../logic/error-queue'
+import { addDroppedItems, summarizeDrop } from '../logic/folder-drop'
 import { remoteDoneText } from '../logic/remote-done'
 import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
 import { useChoose, useConfirm } from './ConfirmProvider'
@@ -43,6 +44,8 @@ export interface GitActions {
   /** False, with the Git-missing banner shown, when the Git command-line tools are not installed. */
   requireGit: () => boolean
   addRepo: () => Promise<void>
+  /** Adds the folders dropped on the window and opens the first; what could not be added goes to the banner. */
+  addDroppedFolders: (items: File[]) => Promise<void>
   openClone: () => void
   openNewRepo: () => void
   selectRepo: (repo: Repository) => void
@@ -109,7 +112,7 @@ function remoteOpRunningMessage(op: RemoteOpState): string {
 export function GitActionsProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { busy } = useAppStatus()
   const { setBusy, setError, notify } = useAppStatusActions()
-  const { gitMissing, currentBranch } = useSession()
+  const { gitMissing, currentBranch, repos } = useSession()
   const {
     setActiveRepo,
     getActiveRepo,
@@ -125,6 +128,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
   // Guards read the latest value without re-creating every action whenever `busy` toggles.
   const busyRef = useLatestRef(busy)
   const currentBranchRef = useLatestRef(currentBranch)
+  const reposRef = useLatestRef(repos)
   const [remoteOp, setRemoteOp] = useState<RemoteOpState | null>(null)
   // Set the moment an operation starts, before any render, so a second one cannot start alongside it.
   const remoteOpRef = useRef<RemoteOpState | null>(null)
@@ -174,6 +178,35 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       { setError, source: appErrorSource('add-repo') }
     )
   }, [requireGit, refreshRepos, selectRepo, setError, confirm])
+
+  const dropsRef = useRef<Promise<void>>(Promise.resolve())
+  const addDroppedFolders = useCallback(
+    (items: File[]): Promise<void> => {
+      if (!requireGit()) return Promise.resolve()
+      const source = appErrorSource('add-repo')
+      const addAll = async (): Promise<void> => {
+        const before = new Set(reposRef.current.map((repo) => repo.id))
+        const results = await addDroppedItems(items, {
+          add: (item) => window.gitManager.repo.addDropped(item),
+          ask: ({ path, settings }) => confirm(confirmRepoCommands(path, settings)),
+          addConfirmed: (path) => window.gitManager.repo.add(path),
+          errorMessage: toErrorMessage
+        })
+        const { open, error, notice } = summarizeDrop(results, before)
+        if (open) {
+          await refreshRepos({ activateFirst: false })
+          selectRepo(open)
+        }
+        if (error) setError(error, source)
+        else if (open) setError(null, source)
+        if (notice) notify(notice)
+      }
+      // One drop after the other: main remembers a single folder that waits for a yes.
+      dropsRef.current = dropsRef.current.then(() => runWithBusy(addAll, { setError, source, succeeded: () => false }))
+      return dropsRef.current
+    },
+    [requireGit, refreshRepos, selectRepo, setError, notify, confirm, reposRef]
+  )
 
   const openClone = useCallback((): void => {
     if (requireGit()) openDialog('clone')
@@ -561,6 +594,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
     () => ({
       requireGit,
       addRepo,
+      addDroppedFolders,
       openClone,
       openNewRepo,
       selectRepo,
@@ -590,6 +624,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
     [
       requireGit,
       addRepo,
+      addDroppedFolders,
       openClone,
       openNewRepo,
       selectRepo,

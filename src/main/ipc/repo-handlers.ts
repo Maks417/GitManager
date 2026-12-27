@@ -1,9 +1,11 @@
 import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
 import { isAbsolute, join, normalize, resolve } from 'path'
 import { existsSync } from 'fs'
+import { stat } from 'fs/promises'
 import {
   CloneRequestSchema,
   CreateRepoRequestSchema,
+  DroppedPathSchema,
   IpcChannels,
   NewRepoTargetRequestSchema,
   RepoRefreshRequestSchema,
@@ -62,6 +64,16 @@ async function knownWorktreeFolder(rawRepoPath: unknown, folder: string): Promis
   throw new Error(`${folder} is not a worktree of this repository.`)
 }
 
+/** The folder dropped on the window, or an error that says why the item cannot be added. */
+async function droppedFolder(raw: unknown): Promise<string> {
+  const path = DroppedPathSchema.parse(raw)
+  if (!isAbsolute(path)) throw new Error('Only a folder on this computer can be added as a repository.')
+  const info = await stat(path).catch(() => null)
+  if (!info) throw new Error(`Could not open ${path}`)
+  if (!info.isDirectory()) throw new Error(`Not a folder: ${path}`)
+  return path
+}
+
 /** Each repository as Git sees it now, in the same order; one that cannot be inspected stays as saved. */
 async function inspectRepositories(stored: Repository[]): Promise<Repository[]> {
   const inspected = [...stored]
@@ -79,6 +91,24 @@ async function inspectRepositories(stored: Repository[]): Promise<Repository[]> 
 export function registerRepoHandlers(): void {
   /** The folder the user picked whose settings run programs, until it is added or another one is picked. */
   let awaitingYes: string | null = null
+
+  /** Adds the repository of a folder the user picked or dropped (its root, when the folder is inside one). */
+  async function addPicked(folder: string, senderId: number): Promise<PickedRepository> {
+    let path = folder
+    // A folder that was copied here brings its settings along, and some run programs as soon as Git shows the
+    // repository. They are read first, before any other command runs there. One on the list was opened before.
+    if (!knownRepositories.find(path)) {
+      const inspection = await git.invokeNewest(`inspectSettings:${senderId}`, 'inspectRepoSettings', path)
+      path = inspection.path
+      if (inspection.settings.length > 0 && !knownRepositories.find(path)) {
+        awaitingYes = path
+        return { outcome: 'confirm', ...inspection }
+      }
+    }
+    const repo = await git.inspectRepository(path)
+    upsertRepository(repo)
+    return { outcome: 'added', repo }
+  }
 
   ipcMain.handle(IpcChannels.repo.list, async (event) => {
     assertSender(event)
@@ -179,20 +209,12 @@ export function registerRepoHandlers(): void {
       properties: ['openDirectory']
     })
     if (result.canceled || !result.filePaths[0]) return null
-    let path = result.filePaths[0]
-    // A folder that was copied here brings its settings along, and some run programs as soon as Git shows the
-    // repository. They are read first, before any other command runs there. One on the list was opened before.
-    if (!knownRepositories.find(path)) {
-      const inspection = await git.invokeNewest(`inspectSettings:${event.sender.id}`, 'inspectRepoSettings', path)
-      path = inspection.path
-      if (inspection.settings.length > 0 && !knownRepositories.find(path)) {
-        awaitingYes = path
-        return { outcome: 'confirm', ...inspection }
-      }
-    }
-    const repo = await git.inspectRepository(path)
-    upsertRepository(repo)
-    return { outcome: 'added', repo }
+    return addPicked(result.filePaths[0], event.sender.id)
+  })
+
+  ipcMain.handle(IpcChannels.repo.addDropped, async (event, rawPath: unknown): Promise<PickedRepository> => {
+    assertSender(event)
+    return addPicked(await droppedFolder(rawPath), event.sender.id)
   })
 
   ipcMain.handle(IpcChannels.repo.inspectNewRepo, async (event, raw: unknown): Promise<NewRepoTarget> => {

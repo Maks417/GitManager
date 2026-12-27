@@ -7,7 +7,9 @@ import { buildBranchRows, filterBranchNames, folderChain, type BranchLeafRow, ty
 import { orderRepos } from '../logic/worktree-paths'
 import { Button, ContextMenu, IconButton, isMenuKey, menuPointFor, type MenuItem } from '../components/ui'
 import { useRovingList } from '../hooks/useRovingList'
-import { useAppStatus } from '../state/AppStatusProvider'
+import { useExternalTools } from '../hooks/useExternalTools'
+import { IS_MAC } from '../lib/platform'
+import { useAppStatus, useAppStatusActions } from '../state/AppStatusProvider'
 import { useConfirm } from '../state/ConfirmProvider'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions, useRemoteOp } from '../state/GitActionsProvider'
@@ -25,7 +27,8 @@ const stopRowEvents = {
   }
 }
 
-type SidebarMenu = { kind: 'local' | 'remote' | 'remotes'; name: string; x: number; y: number }
+/** `name`: the branch, or for `repo` the repository's id. */
+type SidebarMenu = { kind: 'local' | 'remote' | 'remotes' | 'repo'; name: string; x: number; y: number }
 
 interface BranchListView {
   rows: BranchRow[]
@@ -46,6 +49,8 @@ function branchListView(
 
 export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
   const { busy } = useAppStatus()
+  const { copyText } = useAppStatusActions()
+  const { openInEditor, openInTerminal, openFolder } = useExternalTools()
   const activeRepo = useActiveRepo()
   const { repos, branches, remoteBranches, currentBranch, localBranchNames } = useSession()
   const { sidebarCollapsed, branchesExpanded, remoteBranchesExpanded, toggleSidebar, toggleBranches, toggleRemoteBranches } = useLayoutPrefsState()
@@ -195,6 +200,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
     disabled: blocked,
     onSelect: () => openWorktreeDialog({ repoPath: activeRepo.path, source })
   })
+  const menuRepo = menu?.kind === 'repo' ? repos.find((repo) => repo.id === menu.name) : undefined
   const heldAt = local?.worktreePath ?? null
   const menuItems: MenuItem[] = local ? [
     heldAt
@@ -217,11 +223,18 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
     worktreeItem({ kind: 'remote', name: remote.name })
   ] : menu?.kind === 'remotes' ? [
     { label: 'Manage remotes', disabled: blocked, onSelect: () => openDialog('remotes') }
+  ] : menuRepo ? [
+    { label: 'Open', disabled: menuRepo.id === activeRepo.id, onSelect: () => selectRepo(menuRepo) },
+    { label: 'Open in editor', separatorBefore: true, onSelect: () => openInEditor(menuRepo.path) },
+    { label: 'Open in terminal', onSelect: () => openInTerminal(menuRepo.path) },
+    { label: IS_MAC ? 'Open in Finder' : 'Open folder', onSelect: () => openFolder(menuRepo.path) },
+    { label: 'Copy path', onSelect: () => copyText(menuRepo.path, 'Path copied') },
+    { label: 'Remove from list…', separatorBefore: true, danger: true, disabled: busy, onSelect: () => requestRemoveRepo(menuRepo) }
   ] : []
 
   return (
     <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`} data-pane="sidebar">
-      {menu && menuItems.length > 0 && <ContextMenu x={menu.x} y={menu.y} items={menuItems} ariaLabel={menu.kind === 'remotes' ? 'Remote actions' : `Actions for ${menu.name}`} onClose={() => setMenu(null)} />}
+      {menu && menuItems.length > 0 && <ContextMenu x={menu.x} y={menu.y} items={menuItems} ariaLabel={menu.kind === 'remotes' ? 'Remote actions' : `Actions for ${menuRepo?.name ?? menu.name}`} onClose={() => setMenu(null)} />}
       <div className="sidebar-top">
         <IconButton label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} className="sidebar-toggle" onClick={toggleSidebar}>
           {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
@@ -230,7 +243,16 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
       </div>
       <ul className="repo-list" aria-label="Repositories" onKeyDown={repoRows.onKeyDown}>
         {repoList.map(({ repo, depth }, index) => (
-          <li key={repo.id} {...repoRows.rowProps(index)} className={[repo.id === activeRepo.id ? 'active' : '', depth ? 'repo-worktree' : ''].filter(Boolean).join(' ')} onClick={() => selectRepo(repo)} title={sidebarCollapsed ? `${repo.name}${repo.currentBranch ? ` (${repo.currentBranch})` : ''}` : repo.worktreeOf ? `${repo.path}\nWorktree of ${repo.worktreeOf}` : repo.path}>
+          <li key={repo.id} {...repoRows.rowProps(index)} className={[repo.id === activeRepo.id ? 'active' : '', depth ? 'repo-worktree' : ''].filter(Boolean).join(' ')} onClick={() => selectRepo(repo)} onContextMenu={(e) => {
+            e.preventDefault()
+            e.currentTarget.focus()
+            setMenu({ kind: 'repo', name: repo.id, x: e.clientX, y: e.clientY })
+          }} onKeyDown={(e) => {
+            if (!isMenuKey(e)) return
+            e.preventDefault()
+            e.stopPropagation()
+            setMenu({ kind: 'repo', name: repo.id, ...menuPointFor(e.currentTarget) })
+          }} title={sidebarCollapsed ? `${repo.name}${repo.currentBranch ? ` (${repo.currentBranch})` : ''}` : repo.worktreeOf ? `${repo.path}\nWorktree of ${repo.worktreeOf}` : repo.path}>
             {!sidebarCollapsed && repo.worktreeOf && <FolderGit2 className="muted repo-worktree-icon" size={14} strokeWidth={1.75} aria-label="Worktree" />}
             <div className="repo-row-main">
               <div className="cell-ellipsis repo-name">{sidebarCollapsed ? repo.name.slice(0, 1).toUpperCase() : repo.name}</div>

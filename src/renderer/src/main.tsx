@@ -11,18 +11,19 @@ import { App } from './App'
 import { ErrorBoundary } from './components/ui'
 import { setupMonaco } from './lib/monaco'
 import { resolveAndApplyTheme } from './lib/theme'
+import { isFileDrag } from './logic/folder-drop'
 import './styles/global.css'
 
 resolveAndApplyTheme('system')
 setupMonaco()
 
-// Dropping a file onto the window would navigate to it; the main process blocks that too.
-const isFileDrag = (e: DragEvent): boolean => Boolean(e.dataTransfer?.types.includes('Files'))
+// Dropping a file onto the window would navigate to it; the main process blocks that too. Set here, so that it
+// also holds when the app itself (FolderDropTarget) is not on the page.
 window.addEventListener('dragover', (e) => {
-  if (isFileDrag(e)) e.preventDefault()
+  if (isFileDrag(e.dataTransfer?.types)) e.preventDefault()
 })
 window.addEventListener('drop', (e) => {
-  if (isFileDrag(e)) e.preventDefault()
+  if (isFileDrag(e.dataTransfer?.types)) e.preventDefault()
 })
 
 createRoot(document.getElementById('root')!, {

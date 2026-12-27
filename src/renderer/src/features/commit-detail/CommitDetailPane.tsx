@@ -12,6 +12,7 @@ import { confirmMerge, confirmRebase, omittedFilesNote } from '../../lib/copy'
 import { formatRelativeDate } from '../../lib/format'
 import { nextListIndex } from '../../logic/list-nav'
 import { createDiffNavigation } from '../../logic/diff-navigation'
+import { INSPECTOR_FILES_MIN } from '../../logic/pane-fit'
 import { useAppStatus, useAppStatusActions } from '../../state/AppStatusProvider'
 import { useCommitMenu } from '../../state/CommitMenuProvider'
 import type { FileTarget } from '../../state/FileMenuProvider'
@@ -41,7 +42,11 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
   const { setSelectedFile } = useSelectionActions()
   const { diffView, syntaxHighlighting } = useLayoutPrefsState()
   const { persistLayout } = useLayoutActions()
-  const { inspectorFilesWidth: filesWidth, setInspectorFilesWidth } = useLayoutPaneFiles()
+  const {
+    inspectorFilesWidth: filesWidth,
+    inspectorFilesMaxWidth: filesMaxWidth,
+    setInspectorFilesWidth
+  } = useLayoutPaneFiles()
   const { runMergeOrRebase } = useGitActions()
   const confirm = useConfirm()
   const { openCommitMenu } = useCommitMenu()
@@ -238,8 +243,8 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
           axis="x"
           className="splitter-inline-x"
           value={filesWidth}
-          min={140}
-          max={480}
+          min={INSPECTOR_FILES_MIN}
+          max={filesMaxWidth}
           onChange={setInspectorFilesWidth}
           onChangeEnd={(w) => persistLayout({ inspectorFilesWidth: w })}
           title="Resize file list"

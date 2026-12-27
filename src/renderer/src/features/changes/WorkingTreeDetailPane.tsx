@@ -1,10 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
+import { createPortal } from 'react-dom'
 import {
   Archive,
   ArrowUpFromLine,
   ChevronDown,
   ChevronRight,
+  Ellipsis,
+  Eye,
   History,
   ListMinus,
   ListPlus,
@@ -13,10 +16,12 @@ import {
   Plus,
   Trash2
 } from 'lucide-react'
-import type { GitIdentity, PartialAction, PartialSelection, StashEntry } from '@shared/ipc'
+import type { GitIdentity, PartialAction, PartialSelection, StashEntry, StashOptions } from '@shared/ipc'
 import { ChangesFileList } from './ChangesFileList'
 import { ChangesFilterBox } from './ChangesFilterBox'
 import { CommitForm } from './CommitForm'
+import { StashFilesModal } from './StashFilesModal'
+import { StashModal } from './StashModal'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 import { FileDiffViewer } from '../diff/FileDiffViewer'
@@ -39,6 +44,7 @@ import {
 } from '../../logic/changes-scope'
 import { pathFilter } from '../../logic/path-filter'
 import { createDiffNavigation } from '../../logic/diff-navigation'
+import { CHANGES_FILES_MIN } from '../../logic/pane-fit'
 import { errorSource } from '../../logic/error-queue'
 import { useAppStatusActions } from '../../state/AppStatusProvider'
 import { useConfirm } from '../../state/ConfirmProvider'
@@ -86,7 +92,11 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   const remoteOp = useRemoteOp()
   const { diffView, syntaxHighlighting } = useLayoutPrefsState()
   const { persistLayout } = useLayoutActions()
-  const { changesFilesWidth: filesWidth, setChangesFilesWidth } = useLayoutPaneFiles()
+  const {
+    changesFilesWidth: filesWidth,
+    changesFilesMaxWidth: filesMaxWidth,
+    setChangesFilesWidth
+  } = useLayoutPaneFiles()
   const confirm = useConfirm()
   const canAmend = Boolean(headSha)
 
@@ -102,6 +112,9 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   const [appliedTo, setAppliedTo] = useState<typeof diff>(null)
   const [stashes, setStashes] = useState<StashEntry[]>([])
   const [stashesExpanded, setStashesExpanded] = useState(false)
+  const [stashDialogOpen, setStashDialogOpen] = useState(false)
+  /** The stash whose files are shown. */
+  const [viewedStash, setViewedStash] = useState<StashEntry | null>(null)
 
   const focused = useMemo(() => status.find((s) => s.path === focusedPath), [status, focusedPath])
   const bothSides = Boolean(focused?.staged && focused?.unstaged)
@@ -156,6 +169,21 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     } finally {
       // Refresh after failures too: a failed step (a push after a successful commit, a stash pop
       // with conflicts) can still have changed the repository.
+      await afterGitMutation({ history: 'tip' }).catch(() => undefined)
+      await loadStashes()
+      setBusy(false)
+    }
+  }
+
+  /** From the options dialog, which shows the error itself and stays open with what was typed. */
+  const stashWithOptions = async (message: string, options: StashOptions): Promise<void> => {
+    setBusy(true)
+    onError(null)
+    try {
+      await window.gitManager.git.stash(repoPath, message || undefined, options)
+      onError(null, errorSource('stash', repoPath))
+      setStashDialogOpen(false)
+    } finally {
       await afterGitMutation({ history: 'tip' }).catch(() => undefined)
       await loadStashes()
       setBusy(false)
@@ -342,13 +370,26 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
             {stashesExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </span>
         </button>
-        <IconButton
-          label={stashActionLabel}
-          disabled={busy || status.length === 0 || !canAmend}
-          onClick={() => void run(() => window.gitManager.git.stash(repoPath), 'stash')}
-        >
-          <Archive size={16} strokeWidth={1.75} />
-        </IconButton>
+        <div className="stash-split" role="group" aria-label="Stash changes">
+          <IconButton
+            label={stashActionLabel}
+            className="has-hint-above has-hint-end"
+            disabled={busy || status.length === 0 || !canAmend}
+            onClick={() => void run(() => window.gitManager.git.stash(repoPath), 'stash')}
+          >
+            <Archive size={16} strokeWidth={1.75} />
+          </IconButton>
+          <IconButton
+            label="Stash with options…"
+            hint="Stash with a message or options"
+            className="stash-options-btn has-hint-above has-hint-end"
+            aria-haspopup="dialog"
+            disabled={busy || status.length === 0 || !canAmend}
+            onClick={() => setStashDialogOpen(true)}
+          >
+            <Ellipsis size={16} strokeWidth={1.75} />
+          </IconButton>
+        </div>
       </div>
       {stashesExpanded && (
         <div className="stash-panel-body">
@@ -362,6 +403,15 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                     <code>{s.reflogSelector}</code> {s.message}
                   </div>
                   <div className="stash-row-actions">
+                    <Button
+                      className="stash-view-btn"
+                      icon={<Eye size={14} strokeWidth={1.75} />}
+                      hint={`Show the files in ${s.reflogSelector}`}
+                      aria-haspopup="dialog"
+                      onClick={() => setViewedStash(s)}
+                    >
+                      View
+                    </Button>
                     <Button
                       icon={<Play size={14} strokeWidth={1.75} />}
                       disabled={busy}
@@ -403,6 +453,29 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     </div>
   )
 
+  // Keyed, so that an open dialog survives the switch between the two layouts below.
+  const stashDialogs = createPortal(
+    <>
+      {stashDialogOpen && (
+        <StashModal
+          canKeepStaged={stagedCount > 0 && changesCount > 0}
+          onClose={() => setStashDialogOpen(false)}
+          onStash={stashWithOptions}
+        />
+      )}
+      {viewedStash && (
+        <StashFilesModal
+          repoPath={repoPath}
+          stash={viewedStash}
+          onClose={() => setViewedStash(null)}
+          onFailed={() => void loadStashes()}
+        />
+      )}
+    </>,
+    document.body,
+    'stash-dialogs'
+  )
+
   // While merging, keep the commit form even with a clean tree so the merge can be concluded.
   if (status.length === 0 && !mergeInProgress) {
     return (
@@ -429,6 +502,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
           {stashPanel}
           {identityBar}
         </div>
+        {stashDialogs}
       </div>
     )
   }
@@ -514,8 +588,8 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
         axis="x"
         className="splitter-inline-x"
         value={filesWidth}
-        min={200}
-        max={560}
+        min={CHANGES_FILES_MIN}
+        max={filesMaxWidth}
         onChange={setChangesFilesWidth}
         onChangeEnd={(w) => persistLayout({ changesFilesWidth: w })}
         title="Resize changes panel"
@@ -562,6 +636,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
           )}
         </div>
       </div>
+      {stashDialogs}
     </div>
   )
 })

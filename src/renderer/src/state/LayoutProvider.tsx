@@ -1,6 +1,8 @@
 import { createContext, useMemo } from 'react'
 import type React from 'react'
 import { useLayoutPrefs } from '../hooks/useLayoutPrefs'
+import { useWindowSize } from '../hooks/useWindowSize'
+import { fitPanes } from '../logic/pane-fit'
 import { useRequiredContext } from './context'
 
 type LayoutBundle = ReturnType<typeof useLayoutPrefs>
@@ -15,6 +17,8 @@ export type LayoutPrefs = Pick<
   | 'worktreesExpanded'
   | 'detailDock'
   | 'diffView'
+  | 'diffWordWrap'
+  | 'diffIgnoreWhitespace'
   | 'syntaxHighlighting'
   | 'mergeEditorLayout'
   | 'toggleDock'
@@ -26,12 +30,15 @@ export type LayoutPrefs = Pick<
   | 'setThemePref'
   | 'setHistoryFilter'
   | 'setDiffView'
+  | 'setDiffWordWrap'
+  | 'setDiffIgnoreWhitespace'
   | 'setSyntaxHighlighting'
   | 'setMergeEditorLayout'
 >
 
 export type LayoutActions = Pick<LayoutBundle, 'persistLayout' | 'hydrateFromPrefs'>
 
+/** Sizes to show: the saved ones, cut to what fits the window (`fitPanes`). Setters take what the user picks. */
 export type LayoutChromeDimensions = Pick<
   LayoutBundle,
   | 'sidebarWidth'
@@ -40,7 +47,11 @@ export type LayoutChromeDimensions = Pick<
   | 'setInspectorHeight'
   | 'detailWidth'
   | 'setDetailWidth'
->
+> & {
+  sidebarMaxWidth: number
+  inspectorMaxHeight: number
+  detailMaxWidth: number
+}
 
 export type LayoutHistoryColumns = Pick<
   LayoutBundle,
@@ -50,7 +61,10 @@ export type LayoutHistoryColumns = Pick<
   | 'setHistoryDateColWidth'
   | 'historyAuthorColWidth'
   | 'setHistoryAuthorColWidth'
->
+> & {
+  /** The window is too narrow for every column at its saved width (`fitHistoryColumns`). */
+  narrowWindow: boolean
+}
 
 export type LayoutPaneFiles = Pick<
   LayoutBundle,
@@ -62,7 +76,10 @@ export type LayoutPaneFiles = Pick<
   | 'setCommitMessageHeight'
   | 'commitBodyHeight'
   | 'setCommitBodyHeight'
->
+> & {
+  inspectorFilesMaxWidth: number
+  changesFilesMaxWidth: number
+}
 
 /** Aggregate of every layout slice — prefer a narrower hook when possible. */
 export type Layout = LayoutPrefs &
@@ -80,6 +97,25 @@ const LayoutPaneFilesContext = createContext<LayoutPaneFiles | null>(null)
 /** Preferences plus pane and column sizes. Changes while a splitter is dragged, so keep consumers light. */
 export function LayoutProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const layout = useLayoutPrefs()
+  const { width: windowWidth, height: windowHeight } = useWindowSize()
+  const fit = fitPanes({
+    windowWidth,
+    windowHeight,
+    dock: layout.detailDock,
+    sidebarCollapsed: layout.sidebarCollapsed,
+    sidebarWidth: layout.sidebarWidth,
+    detailWidth: layout.detailWidth,
+    inspectorHeight: layout.inspectorHeight,
+    inspectorFilesWidth: layout.inspectorFilesWidth,
+    changesFilesWidth: layout.changesFilesWidth
+  })
+  const { narrow: narrowWindow } = fit
+  // Plain numbers, so a slice changes only when a size it shows does.
+  const { size: sidebarWidth, max: sidebarMaxWidth } = fit.sidebar
+  const { size: inspectorHeight, max: inspectorMaxHeight } = fit.inspector
+  const { size: detailWidth, max: detailMaxWidth } = fit.detail
+  const { size: inspectorFilesWidth, max: inspectorFilesMaxWidth } = fit.inspectorFiles
+  const { size: changesFilesWidth, max: changesFilesMaxWidth } = fit.changesFiles
 
   const prefs = useMemo<LayoutPrefs>(
     () => ({
@@ -91,6 +127,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       worktreesExpanded: layout.worktreesExpanded,
       detailDock: layout.detailDock,
       diffView: layout.diffView,
+      diffWordWrap: layout.diffWordWrap,
+      diffIgnoreWhitespace: layout.diffIgnoreWhitespace,
       syntaxHighlighting: layout.syntaxHighlighting,
       mergeEditorLayout: layout.mergeEditorLayout,
       toggleDock: layout.toggleDock,
@@ -102,6 +140,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       setThemePref: layout.setThemePref,
       setHistoryFilter: layout.setHistoryFilter,
       setDiffView: layout.setDiffView,
+      setDiffWordWrap: layout.setDiffWordWrap,
+      setDiffIgnoreWhitespace: layout.setDiffIgnoreWhitespace,
       setSyntaxHighlighting: layout.setSyntaxHighlighting,
       setMergeEditorLayout: layout.setMergeEditorLayout
     }),
@@ -114,6 +154,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       layout.worktreesExpanded,
       layout.detailDock,
       layout.diffView,
+      layout.diffWordWrap,
+      layout.diffIgnoreWhitespace,
       layout.syntaxHighlighting,
       layout.mergeEditorLayout,
       layout.toggleDock,
@@ -125,6 +167,8 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       layout.setThemePref,
       layout.setHistoryFilter,
       layout.setDiffView,
+      layout.setDiffWordWrap,
+      layout.setDiffIgnoreWhitespace,
       layout.setSyntaxHighlighting,
       layout.setMergeEditorLayout
     ]
@@ -140,25 +184,32 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
 
   const chrome = useMemo<LayoutChromeDimensions>(
     () => ({
-      sidebarWidth: layout.sidebarWidth,
+      sidebarWidth,
+      sidebarMaxWidth,
       setSidebarWidth: layout.setSidebarWidth,
-      inspectorHeight: layout.inspectorHeight,
+      inspectorHeight,
+      inspectorMaxHeight,
       setInspectorHeight: layout.setInspectorHeight,
-      detailWidth: layout.detailWidth,
+      detailWidth,
+      detailMaxWidth,
       setDetailWidth: layout.setDetailWidth
     }),
     [
-      layout.sidebarWidth,
+      sidebarWidth,
+      sidebarMaxWidth,
       layout.setSidebarWidth,
-      layout.inspectorHeight,
+      inspectorHeight,
+      inspectorMaxHeight,
       layout.setInspectorHeight,
-      layout.detailWidth,
+      detailWidth,
+      detailMaxWidth,
       layout.setDetailWidth
     ]
   )
 
   const historyColumns = useMemo<LayoutHistoryColumns>(
     () => ({
+      narrowWindow,
       historyGraphColWidth: layout.historyGraphColWidth,
       setHistoryGraphColWidth: layout.setHistoryGraphColWidth,
       historyDateColWidth: layout.historyDateColWidth,
@@ -167,6 +218,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       setHistoryAuthorColWidth: layout.setHistoryAuthorColWidth
     }),
     [
+      narrowWindow,
       layout.historyGraphColWidth,
       layout.setHistoryGraphColWidth,
       layout.historyDateColWidth,
@@ -178,9 +230,11 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
 
   const paneFiles = useMemo<LayoutPaneFiles>(
     () => ({
-      inspectorFilesWidth: layout.inspectorFilesWidth,
+      inspectorFilesWidth,
+      inspectorFilesMaxWidth,
       setInspectorFilesWidth: layout.setInspectorFilesWidth,
-      changesFilesWidth: layout.changesFilesWidth,
+      changesFilesWidth,
+      changesFilesMaxWidth,
       setChangesFilesWidth: layout.setChangesFilesWidth,
       commitMessageHeight: layout.commitMessageHeight,
       setCommitMessageHeight: layout.setCommitMessageHeight,
@@ -188,9 +242,11 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       setCommitBodyHeight: layout.setCommitBodyHeight
     }),
     [
-      layout.inspectorFilesWidth,
+      inspectorFilesWidth,
+      inspectorFilesMaxWidth,
       layout.setInspectorFilesWidth,
-      layout.changesFilesWidth,
+      changesFilesWidth,
+      changesFilesMaxWidth,
       layout.setChangesFilesWidth,
       layout.commitMessageHeight,
       layout.setCommitMessageHeight,

@@ -28,13 +28,14 @@ export function SegmentedControl<T extends string>({
   return (
     <div className={['segmented', className].filter(Boolean).join(' ')} role="group" aria-label={ariaLabel}>
       {options.map((opt) => {
-        const hint = opt.hint ?? opt.label
+        // A label that is always shown needs no tooltip repeating it; one with an icon may be hidden in a narrow window.
+        const hint = opt.hint ?? (opt.icon ? opt.label : undefined)
         return (
           <button
             key={opt.value}
             type="button"
             disabled={disabled}
-            className={[value === opt.value ? 'active' : '', opt.icon ? 'btn-icon' : '', 'has-hint']
+            className={[value === opt.value ? 'active' : '', opt.icon ? 'btn-icon' : '', hint ? 'has-hint' : '']
               .filter(Boolean)
               .join(' ')}
             aria-pressed={value === opt.value}

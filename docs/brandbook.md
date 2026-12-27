@@ -120,6 +120,22 @@ Bundled **IBM Plex Sans** + **IBM Plex Mono** via `@fontsource`.
 
 Layout prefs remain: `--sidebar-width`, `--inspector-height`, `--detail-width`, etc.
 
+### Narrow and short windows
+
+The smallest window is 760×520 with its frame, about 744×455 for the page on Windows. Breakpoints are page sizes; each rule sits next to its component in `global.css`.
+
+| Below | What changes |
+|---|---|
+| 1400 px wide | Pane widths are cut to what fits ([`pane-fit.ts`](../src/renderer/src/logic/pane-fit.ts)), the commit list may leave out author and date ([`history-columns.ts`](../src/renderer/src/logic/history-columns.ts)), and the History bar wraps |
+| 1000 px wide | The theme switch shows icons only |
+| 900 px wide | Icons only: Jump to HEAD, the conflicts button (with its count), Stage / Unstage / Discard, diff and merge layout switches. An inspector docked right puts the files above the diff |
+| 700 px high | The sidebar and the Changes column scroll as a whole; the merge editor's body scrolls |
+| 560 px high | Tighter Changes header and commit form, with icon-only actions |
+
+- A saved size is what the user picked. Show a smaller one when it does not fit, never save it, and never switch a mode (dock side, diff view, merge layout) because of the width.
+- A control reduced to its icon keeps its accessible name and its hint.
+- Hints inside a scrolling pane must stay within it, or they are clipped or lengthen it.
+
 ## Icons
 
 **lucide-react**, default **16px**, `strokeWidth` 1.75–2. Use for chrome (sidebar, branch, sync, theme, toolbar, changes, stash, inspector). History topology stays custom SVG.

@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent } from 'react'
 import { MenuChannels, type MenuChannel } from '@shared/ipc'
-import { canRunMenuCommand } from '../logic/menu-command-guard'
+import { canRunMenuCommand } from '@shared/menu-command-guard'
 import { openModals } from '../logic/modal-stack'
 import { focusChangesFilter } from '../features/changes/ChangesFilterBox'
 import { focusBranchFilter } from '../shell/BranchFilterBox'
+import { useExternalTools } from './useExternalTools'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions } from '../state/GitActionsProvider'
 import { useHistoryActions } from '../state/HistoryProvider'
@@ -16,6 +17,7 @@ export function useMenuCommands(): void {
   const { openDialog, openWorktreeDialog } = useDialogActions()
   const { activeRepo } = useSession()
   const { addRepo, openClone, openNewRepo, runSync } = useGitActions()
+  const { openInEditor, openInTerminal } = useExternalTools()
   const { searchInputRef } = useHistoryActions()
   const { goHistory, selectWorkingCopy } = useWorkingTreeActions()
   const { toggleDiffView, toggleDock, toggleSidebar, sidebarCollapsed, setSyntaxHighlighting, syntaxHighlighting } =
@@ -29,10 +31,17 @@ export function useMenuCommands(): void {
       [MenuChannels.addRepo]: () => void addRepo(),
       [MenuChannels.cloneRepo]: openClone,
       [MenuChannels.accounts]: () => openDialog('accounts'),
+      [MenuChannels.preferences]: () => openDialog('preferences'),
       [MenuChannels.identity]: () => openDialog('identity'),
       [MenuChannels.remotes]: () => openDialog('remotes'),
       [MenuChannels.compare]: () => openDialog('compare'),
       [MenuChannels.recovery]: () => openDialog('recovery'),
+      [MenuChannels.openRepoInEditor]: () => {
+        if (activeRepo) openInEditor(activeRepo.path)
+      },
+      [MenuChannels.openInTerminal]: () => {
+        if (activeRepo) openInTerminal(activeRepo.path)
+      },
       [MenuChannels.createBranch]: () => openDialog('createBranch'),
       [MenuChannels.merge]: () => openDialog('mergePick'),
       [MenuChannels.rebase]: () => openDialog('rebasePick'),
@@ -44,6 +53,7 @@ export function useMenuCommands(): void {
       [MenuChannels.pull]: () => void runSync('pull'),
       [MenuChannels.push]: () => void runSync('push'),
       [MenuChannels.updates]: () => openDialog('updates'),
+      [MenuChannels.shortcuts]: () => openDialog('shortcuts'),
       [MenuChannels.about]: () => openDialog('about'),
       [MenuChannels.viewHistory]: goHistory,
       [MenuChannels.viewChanges]: selectWorkingCopy,

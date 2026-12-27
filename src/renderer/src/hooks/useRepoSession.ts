@@ -156,7 +156,7 @@ export function useRepoSession({
   const currentBranch = useMemo(() => branches.find((b) => b.current) ?? null, [branches])
   const localBranchNames = useMemo(() => new Set(branches.map((b) => b.name)), [branches])
   const watchNotice =
-    watchState && watchState.mode !== 'live' && sameRepoPath(watchState.repoPath, activeRepo?.path)
+    liveStatusWatch !== false && watchState && watchState.mode !== 'live' && sameRepoPath(watchState.repoPath, activeRepo?.path)
       ? watchState.reason
       : null
 

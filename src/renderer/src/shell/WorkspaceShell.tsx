@@ -5,6 +5,12 @@ import { ErrorBoundary, IconButton } from '../components/ui'
 import { WorkingTreeDetailPane } from '../features/changes/WorkingTreeDetailPane'
 import { CommitDetailPane } from '../features/commit-detail/CommitDetailPane'
 import { HistoryGraph } from '../features/history-graph/HistoryGraph'
+import {
+  DETAIL_MIN,
+  INSPECTOR_MIN,
+  SIDEBAR_COLLAPSED,
+  SIDEBAR_MIN
+} from '../logic/pane-fit'
 import { useAppStatus } from '../state/AppStatusProvider'
 import {
   useLayoutActions,
@@ -35,10 +41,13 @@ export function WorkspaceShell(): React.JSX.Element {
   const { persistLayout } = useLayoutActions()
   const {
     sidebarWidth,
+    sidebarMaxWidth,
     setSidebarWidth,
     inspectorHeight,
+    inspectorMaxHeight,
     setInspectorHeight,
     detailWidth,
+    detailMaxWidth,
     setDetailWidth
   } = useLayoutChrome()
 
@@ -60,7 +69,7 @@ export function WorkspaceShell(): React.JSX.Element {
       className={workspaceClass}
       style={
         {
-          '--sidebar-width': `${sidebarCollapsed ? 52 : sidebarWidth}px`,
+          '--sidebar-width': `${sidebarCollapsed ? SIDEBAR_COLLAPSED : sidebarWidth}px`,
           '--inspector-height': `${inspectorHeight}px`,
           '--detail-width': `${detailWidth}px`
         } as React.CSSProperties
@@ -74,8 +83,8 @@ export function WorkspaceShell(): React.JSX.Element {
         axis="x"
         className="splitter-sidebar"
         value={sidebarWidth}
-        min={140}
-        max={480}
+        min={SIDEBAR_MIN}
+        max={sidebarMaxWidth}
         disabled={sidebarCollapsed}
         onChange={setSidebarWidth}
         onChangeEnd={(w) => persistLayout({ sidebarWidth: w })}
@@ -118,9 +127,8 @@ export function WorkspaceShell(): React.JSX.Element {
               axis="y"
               className="splitter-inspector-y"
               value={inspectorHeight}
-              min={180}
-              // Capped at the AppPreferencesSchema maximum so the size can be saved as dragged.
-              max={Math.min(900, Math.max(220, Math.floor(window.innerHeight * 0.7)))}
+              min={INSPECTOR_MIN}
+              max={inspectorMaxHeight}
               reverse
               onChange={setInspectorHeight}
               onChangeEnd={(h) => persistLayout({ inspectorHeight: h })}
@@ -132,8 +140,8 @@ export function WorkspaceShell(): React.JSX.Element {
               axis="x"
               className="splitter-detail-x"
               value={detailWidth}
-              min={280}
-              max={Math.min(900, Math.max(360, Math.floor(window.innerWidth * 0.6)))}
+              min={DETAIL_MIN}
+              max={detailMaxWidth}
               reverse
               onChange={setDetailWidth}
               onChangeEnd={(w) => persistLayout({ detailWidth: w })}

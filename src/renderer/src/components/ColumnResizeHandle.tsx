@@ -27,6 +27,8 @@ export function ColumnResizeHandle({
   const startX = useRef(0)
   const startVal = useRef(0)
   const latest = useRef(value)
+  /** The size changed since the press. A plain click must not save `value`, which may be cut to fit the window. */
+  const moved = useRef(false)
   const keyResized = useRef(false)
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export function ColumnResizeHandle({
       e.preventDefault()
       e.stopPropagation()
       dragging.current = true
+      moved.current = false
       startX.current = e.clientX
       startVal.current = value
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -60,7 +63,9 @@ export function ColumnResizeHandle({
       const delta = e.clientX - startX.current
       const signed = reverse ? -delta : delta
       const next = Math.min(max, Math.max(min, startVal.current + signed))
+      if (next === latest.current) return
       latest.current = next
+      moved.current = true
       onChange(next)
     },
     [max, min, onChange, reverse]
@@ -76,7 +81,7 @@ export function ColumnResizeHandle({
       } catch {
         /* ignore */
       }
-      onChangeEnd?.(latest.current)
+      if (moved.current) onChangeEnd?.(latest.current)
     },
     [onChangeEnd]
   )
@@ -88,6 +93,7 @@ export function ColumnResizeHandle({
       // The handle sits inside the commit list, which would take the arrow keys as well.
       e.preventDefault()
       e.stopPropagation()
+      if (next === value) return
       latest.current = next
       keyResized.current = true
       onChange(next)

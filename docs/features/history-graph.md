@@ -23,6 +23,8 @@ Commit rows name their refs in pills before the message: the current branch (che
 
 ## Keyboard
 
+All shortcuts: **Help → Keyboard Shortcuts** ([Keyboard shortcuts](keyboard-shortcuts.md)).
+
 | Key | Where | Does |
 |---|---|---|
 | ↑ / ↓, PageUp / PageDown, Home / End | Commit list | Select another commit; older pages load as the selection nears the end |
@@ -87,10 +89,10 @@ Search suggestions have their own keys (step 4 above). The commit list and the f
 - The branches a `branch:` search matches are passed to `git log --stdin` by full ref name, so a pattern that matches thousands of branches stays within command-line limits, and a local branch named like a remote one (`origin/x`) is not confused with it. A remote's `HEAD` pointer is never matched.
 - A jump reads at most 10,000 commits looking for its commit, then returns everything down to it plus one more page (`HistoryQuery.revealSha`, `HistoryPage.revealed`). A branch tip further down, or outside the **Current branch** filter, is shown by switching to that branch's history (`branch:name`) with a note in the header.
 - Parent index selects which parent to diff against for merges (`DiffRequest.parentIndex`).
-- Column widths for graph/date/author are preference-backed and resizable.
+- Column widths for graph/date/author are preference-backed and resizable. In a window under 1400 px the message keeps at least 180 px: the graph narrows to its lanes, then the author and then the date column are left out ([`history-columns.ts`](../../src/renderer/src/logic/history-columns.ts)). The saved widths come back with the room.
 - Detail dock is `bottom` or `right` via `AppPreferences.detailDock`.
-- Diffs follow `AppPreferences.diffView` and `AppPreferences.syntaxHighlighting`, shared with Changes, in either dock.
-- The inspector never gets wider than its dock. A narrow header wraps: the commit's buttons move to a row of their own. Docked right, the file list narrows before the diff, which keeps room for its Inline / Side by side switch.
+- Diffs follow `AppPreferences.diffView`, `diffWordWrap`, `diffIgnoreWhitespace` and `syntaxHighlighting`, shared with Changes, in either dock.
+- The inspector never gets wider than its dock. A narrow header wraps: the commit's buttons move to a row of their own. Docked right, the file list narrows before the diff, which keeps room for its Inline / Side by side switch; under 900 px the files go above the diff. In a small window the inspector is shown smaller than its saved size, so that the commit list keeps 300 px beside it and 170 px (with its bar) above it. The saved size and dock side do not change ([`pane-fit.ts`](../../src/renderer/src/logic/pane-fit.ts)).
 - The commit message shows up to `AppPreferences.commitBodyHeight` (60 px by default) and scrolls past it. A message taller than 40 px gets a splitter under it (drag, or arrow keys / Home / End when focused). The splitter stops at the whole message and leaves the file list and diff 100 px ([`CommitBody`](../../src/renderer/src/features/commit-detail/CommitBody.tsx)).
 - After routine mutations (commit, sync), history does a tip merge refresh; topology-changing ops (rebase, merge, checkout, delete branch) reload history fully.
 

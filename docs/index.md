@@ -27,8 +27,10 @@ Start at the root [README](../README.md).
 | Remotes & publishing | [remotes-and-publishing](features/remotes-and-publishing.md) |
 | Reference comparison | [reference-comparison](features/reference-comparison.md) |
 | Recovery | [recovery](features/recovery.md) |
+| Keyboard shortcuts & menu | [keyboard-shortcuts](features/keyboard-shortcuts.md) |
 | Merge editor | [merge-editor](features/merge-editor.md) |
 | Host accounts | [host-accounts](features/host-accounts.md) |
+| Preferences, editor and terminal | [preferences](features/preferences.md) |
 | Auto-updates | [auto-updates](features/auto-updates.md) |
 
 > Maintained by the docs-keeper skill. After adding or renaming a doc, re-sync this index.

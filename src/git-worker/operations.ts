@@ -72,6 +72,8 @@ export {
 export {
   stashSave,
   listStashes,
+  getStashFiles,
+  getStashFileDiff,
   stashApply,
   stashPop,
   stashDrop

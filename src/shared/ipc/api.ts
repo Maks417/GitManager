@@ -16,11 +16,14 @@ import type {
   CreateRepoResult,
   DiffRequest,
   DiffResult,
+  ExternalTool,
+  ExternalTools,
   GitIdentity,
   GitProbeResult,
   GitProgress,
   HistoryPage,
   HistoryQuery,
+  MenuState,
   MergeSides,
   NewRepoTarget,
   NewRepoTargetRequest,
@@ -45,7 +48,11 @@ import type {
   RepoWatchState,
   SetGitIdentityRequest,
   StashEntry,
+  StashFileDiffRequest,
+  StashFiles,
+  StashOptions,
   StatusEntry,
+  ToolKind,
   UpdateStatus,
   WorkingTreeDiffRequest,
   WorktreeInfo,
@@ -61,7 +68,7 @@ export interface GitManagerApi {
     /** The saved repositories as just inspected (current branch, remotes), after `list`. */
     onListRefreshed: (callback: (repos: Repository[]) => void) => () => void
     /**
-     * Add the folder `openDialog` asked to confirm, or, with `worktreeOf`, a worktree of that saved repository.
+     * Add the folder `openDialog` or `addDropped` asked to confirm, or, with `worktreeOf`, a worktree of that saved repository.
      * Any other folder is refused.
      */
     add: (path: string, worktreeOf?: string) => Promise<Repository>
@@ -72,6 +79,11 @@ export interface GitManagerApi {
      * in it, and `add` adds it once the user agreed. Null when no folder was picked.
      */
     openDialog: () => Promise<PickedRepository | null>
+    /**
+     * Add the repository of a folder dropped on the window, with the same checks and outcome as `openDialog`.
+     * Takes the dropped `File` itself, so that a page can only name what the user dropped.
+     */
+    addDropped: (item: File) => Promise<PickedRepository>
     /** Create a repository folder, initialize it and add it to the list. */
     create: (request: CreateRepoRequest) => Promise<CreateRepoResult>
     /** Check where a new repository would go, without writing anything. */
@@ -164,8 +176,11 @@ export interface GitManagerApi {
     createTag: (repoPath: string, name: string, sha: string, message?: string) => Promise<void>
     deleteTag: (repoPath: string, name: string) => Promise<void>
     pushTag: (request: TagPushRequest) => Promise<RemoteOpResult>
-    stash: (repoPath: string, message?: string) => Promise<void>
+    stash: (repoPath: string, message?: string, options?: StashOptions) => Promise<void>
     stashList: (repoPath: string) => Promise<StashEntry[]>
+    /** The files a stash holds, untracked ones last. Fails once `ref` names another stash than `sha`. */
+    stashFiles: (repoPath: string, ref: string, sha: string) => Promise<StashFiles>
+    stashFileDiff: (request: StashFileDiffRequest) => Promise<DiffResult>
     stashApply: (repoPath: string, ref: string, sha: string) => Promise<void>
     stashPop: (repoPath: string, ref: string, sha: string) => Promise<void>
     stashDrop: (repoPath: string, ref: string, sha: string) => Promise<void>
@@ -208,6 +223,8 @@ export interface GitManagerApi {
     reloadWindow: () => Promise<void>
     /** Write an error to the log file. One way: nothing comes back, and too many are dropped. */
     reportError: (report: RendererErrorReport) => void
+    /** Enables and disables the application menu's items to match. One way. */
+    reportMenuState: (state: MenuState) => void
     /** Help → Copy Diagnostics has put the text on the clipboard. */
     onDiagnosticsCopied: (callback: () => void) => () => void
   }
@@ -217,6 +234,13 @@ export interface GitManagerApi {
     showInFolder: (repoPath: string, path: string) => Promise<void>
     /** Open a worktree of the repository in Explorer / Finder / the file manager. */
     openWorktreeFolder: (repoPath: string, path: string) => Promise<void>
+    /** Open the repository, or with `path` a file in it, in the editor chosen in the preferences. */
+    openInEditor: (repoPath: string, path?: string) => Promise<void>
+    openInTerminal: (repoPath: string) => Promise<void>
+    /** Installed editors and terminals the app knows. */
+    listTools: () => Promise<ExternalTools>
+    /** Pick any other program in the system dialog; null when cancelled. */
+    pickProgram: (kind: ToolKind) => Promise<ExternalTool | null>
   }
 }
 

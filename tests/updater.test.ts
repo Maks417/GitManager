@@ -121,3 +121,96 @@ describe('updater in a packaged app', () => {
     expect(fakeUpdater.autoInstallOnAppQuit).toBe(true)
   })
 })
+
+describe('periodic checks', () => {
+  const HOUR = 60 * 60 * 1000
+  const check = fakeUpdater.checkForUpdates
+
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  async function start(): Promise<typeof import('../src/main/updater')> {
+    const updater = await import('../src/main/updater')
+    updater.maybeCheckOnStartup(true)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(check).toHaveBeenCalledTimes(1)
+    return updater
+  }
+
+  it('look again about every six hours, counted from the last check of any kind', async () => {
+    const { checkForUpdates } = await start()
+    await vi.advanceTimersByTimeAsync(5 * HOUR)
+    expect(check).toHaveBeenCalledTimes(1)
+    await checkForUpdates()
+    await vi.advanceTimersByTimeAsync(5 * HOUR)
+    expect(check).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(check).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(7 * HOUR)
+    expect(check).toHaveBeenCalledTimes(4)
+  })
+
+  it('follow the preference while the app is open', async () => {
+    const { maybeCheckOnStartup, setPeriodicChecks } = await import('../src/main/updater')
+    maybeCheckOnStartup(false)
+    await vi.advanceTimersByTimeAsync(20 * HOUR)
+    expect(check).not.toHaveBeenCalled()
+    // Saving any other preference repeats the call.
+    setPeriodicChecks(true)
+    setPeriodicChecks(true)
+    await vi.advanceTimersByTimeAsync(7 * HOUR)
+    expect(check).toHaveBeenCalledTimes(1)
+    setPeriodicChecks(false)
+    await vi.advanceTimersByTimeAsync(20 * HOUR)
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('wait while an update downloads, and stop once it is ready', async () => {
+    offerUpdate()
+    await start()
+    await vi.advanceTimersByTimeAsync(20 * HOUR)
+    expect(check).toHaveBeenCalledTimes(1)
+    fakeUpdater.emit('update-downloaded', { version: '2.0.0' })
+    await vi.advanceTimersByTimeAsync(20 * HOUR)
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('try again after a failed download, which is shown', async () => {
+    offerUpdate()
+    const { getUpdateStatus } = await start()
+    fakeUpdater.emit('error', new Error('Connection lost'))
+    expect(getUpdateStatus().error).toBe('Connection lost')
+    await vi.advanceTimersByTimeAsync(7 * HOUR)
+    expect(check).toHaveBeenCalledTimes(2)
+  })
+
+  it('go on in a build that only reports updates', async () => {
+    setPlatform('darwin')
+    offerUpdate()
+    await start()
+    await vi.advanceTimersByTimeAsync(7 * HOUR)
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(fakeUpdater.autoDownload).toBe(false)
+  })
+
+  it('keep a failure quiet, unless the user asked meanwhile', async () => {
+    const { checkForUpdates, getUpdateStatus } = await start()
+    const offline = async (): Promise<null> => {
+      await new Promise((resolve) => setTimeout(resolve, 5 * 60 * 1000))
+      fakeUpdater.emit('error', new Error('Offline'))
+      throw new Error('Offline')
+    }
+    check.mockImplementationOnce(offline)
+    await vi.advanceTimersByTimeAsync(7 * HOUR)
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(getUpdateStatus()).toMatchObject({ checking: false, error: null })
+
+    check.mockImplementationOnce(offline)
+    for (let i = 0; i < 1000 && check.mock.calls.length < 3; i++) await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(getUpdateStatus().checking).toBe(true)
+    const asked = checkForUpdates()
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+    expect(await asked).toMatchObject({ checking: false, error: 'Offline' })
+    expect(check).toHaveBeenCalledTimes(3)
+  })
+})

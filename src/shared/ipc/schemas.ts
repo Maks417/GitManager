@@ -45,6 +45,9 @@ export const PickedRepositorySchema = z.discriminatedUnion('outcome', [
 ])
 export type PickedRepository = z.infer<typeof PickedRepositorySchema>
 
+/** Full path of a dropped file or folder; empty for one that is not on a disk, such as an image from a browser. */
+export const DroppedPathSchema = z.string()
+
 /** What deleting a repository folder would lose. */
 export const RepoRemovalInfoSchema = z.object({
   uncommitted: z.number().int().nonnegative(),
@@ -532,6 +535,13 @@ export const RendererErrorReportSchema = z.object({
 })
 export type RendererErrorReport = z.infer<typeof RendererErrorReportSchema>
 
+/** What is open in the window, as far as it decides which menu commands can run. */
+export const MenuStateSchema = z.object({
+  hasRepo: z.boolean(),
+  modalOpen: z.boolean()
+})
+export type MenuState = z.infer<typeof MenuStateSchema>
+
 /** A layout size: out-of-range numbers are clamped, anything else falls back to the default. */
 function sizePref(min: number, max: number, fallback: number) {
   return z
@@ -552,6 +562,10 @@ export const AppPreferencesSchema = z.object({
   detailDock: z.enum(['right', 'bottom']).default('bottom').catch('bottom'),
   /** File diffs: the changes inline in one file, or the old and the new file side by side. */
   diffView: z.enum(['inline', 'side-by-side']).default('inline').catch('inline'),
+  /** File diffs: long lines continue on the next row instead of running past the edge. */
+  diffWordWrap: z.boolean().default(false).catch(false),
+  /** File diffs: changes to whitespace at the start and end of lines are not shown. */
+  diffIgnoreWhitespace: z.boolean().default(false).catch(false),
   /** Syntax colors in file diffs and the merge editor, for files small enough to color. */
   syntaxHighlighting: z.boolean().default(true).catch(true),
   /** Merge editor panes: ours, result and theirs in three columns, or ours and theirs above a full-width result. */
@@ -576,11 +590,26 @@ export const AppPreferencesSchema = z.object({
   historyAuthorColWidth: sizePref(100, 360, LAYOUT_DEFAULTS.historyAuthorColWidth),
   /** Watch the working tree and refresh status when files change (Windows + macOS). */
   liveStatusWatch: z.boolean().default(true).catch(true),
+  /** Full path of the program for Open in editor / Open in terminal; null for the system's default. */
   externalEditor: z.string().nullable().default(null).catch(null),
   externalTerminal: z.string().nullable().default(null).catch(null),
   checkUpdatesOnStart: z.boolean().default(true).catch(true)
 })
 export type AppPreferences = z.infer<typeof AppPreferencesSchema>
+
+/** A program that opens files and repositories, by its full path. */
+export const ExternalToolSchema = z.object({ name: z.string(), path: z.string() })
+export type ExternalTool = z.infer<typeof ExternalToolSchema>
+
+/** Installed editors and terminals the app knows, the preferred one first. */
+export const ExternalToolsSchema = z.object({
+  editors: z.array(ExternalToolSchema),
+  terminals: z.array(ExternalToolSchema)
+})
+export type ExternalTools = z.infer<typeof ExternalToolsSchema>
+
+export const ToolKindSchema = z.enum(['editor', 'terminal'])
+export type ToolKind = z.infer<typeof ToolKindSchema>
 
 export const RepoWatchEventSchema = z.object({
   repoPath: z.string(),
@@ -807,3 +836,32 @@ export const StashEntrySchema = z.object({
   reflogSelector: z.string()
 })
 export type StashEntry = z.infer<typeof StashEntrySchema>
+
+export const StashOptionsSchema = z.object({
+  /** New files Git does not track yet are stashed too. */
+  includeUntracked: z.boolean().default(true),
+  /** Staged changes also stay in the index and the work tree (`--keep-index`); the stash holds a copy. */
+  keepStaged: z.boolean().default(false)
+})
+export type StashOptions = z.input<typeof StashOptionsSchema>
+
+/** A file in a stash. Untracked ones are stored apart from the tracked changes, so a path can be in both. */
+export const StashFileSchema = FileChangeSchema.extend({ untracked: z.boolean().optional() })
+export type StashFile = z.infer<typeof StashFileSchema>
+
+export const StashFilesSchema = z.object({
+  files: z.array(StashFileSchema),
+  /** Files past the listing limit, left out of `files`. */
+  omittedFiles: z.number().optional()
+})
+export type StashFiles = z.infer<typeof StashFilesSchema>
+
+export const StashFileDiffRequestSchema = z.object({
+  repoPath: z.string().min(1),
+  ref: z.string().regex(/^stash@\{\d+\}$/),
+  sha: z.string().regex(SHA_RE),
+  path: z.string().min(1),
+  oldPath: z.string().min(1).optional(),
+  untracked: z.boolean().optional()
+})
+export type StashFileDiffRequest = z.infer<typeof StashFileDiffRequestSchema>

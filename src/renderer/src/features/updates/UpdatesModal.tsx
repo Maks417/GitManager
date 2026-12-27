@@ -36,7 +36,7 @@ export function UpdatesModal({ status, onClose, onStatus }: Props): React.JSX.El
       }
     >
       <p className="muted" style={{ margin: 0 }}>
-        Checks public GitHub Releases on startup and from Help → Check for Updates.
+        Checks public GitHub Releases on startup, every few hours while the app is open, and from Help → Check for Updates.
       </p>
       <div className="stack">
         <div>Checking: {status?.checking ? 'yes' : 'no'}</div>

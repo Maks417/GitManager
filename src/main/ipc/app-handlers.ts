@@ -1,8 +1,10 @@
 import { BrowserWindow, app, ipcMain, shell } from 'electron'
-import { IpcChannels, RendererErrorReportSchema, type UpdateStatus } from '@shared/ipc'
+import { IpcChannels, MenuStateSchema, RendererErrorReportSchema, ToolKindSchema, type UpdateStatus } from '@shared/ipc'
 import { describeThrown, log } from '@shared/log'
 import { z } from 'zod'
 import { logRendererError } from '../diagnostics'
+import { setMenuState } from '../menu'
+import { listExternalTools, openInEditor, openInTerminal, pickProgram } from '../open-external'
 import { quitGuard } from '../quit'
 import { checkForUpdates, getUpdateStatus, installUpdate, subscribeUpdateStatus } from '../updater'
 import { subscribeRepoWatch, subscribeRepoWatchState } from '../repo-watcher'
@@ -50,6 +52,14 @@ export function registerAppHandlers(): void {
       log('debug', 'An error report from the window was refused', describeThrown(err))
     }
   })
+  ipcMain.on(IpcChannels.app.reportMenuState, (event, raw: unknown) => {
+    try {
+      assertSender(event)
+      setMenuState(MenuStateSchema.parse(raw))
+    } catch (err) {
+      log('debug', 'A menu state from the window was refused', describeThrown(err))
+    }
+  })
 
   ipcMain.handle(IpcChannels.shell.openExternal, async (event, raw: unknown) => {
     assertSender(event)
@@ -69,11 +79,30 @@ export function registerAppHandlers(): void {
     assertSender(event)
     // Only a folder Git lists as a worktree of the repository.
     const folder = z.string().min(1).parse(path)
-    const items = await listWorktreeItems(parseRepoPath(repoPath))
-    const item = items.find((i) => samePath(i.path, folder))
+    const repo = parseRepoPath(repoPath)
+    // The repository's own folder needs no asking (Git lists a submodule's under .git/modules).
+    const item = samePath(repo, folder)
+      ? { path: repo }
+      : (await listWorktreeItems(repo)).find((i) => samePath(i.path, folder))
     if (!item) throw new Error(`${folder} is not a worktree of this repository.`)
     const failure = await shell.openPath(item.path)
     if (failure) throw new Error(failure)
+  })
+  ipcMain.handle(IpcChannels.shell.openInEditor, async (event, repoPath: unknown, path: unknown) => {
+    assertSender(event)
+    await openInEditor(parseRepoPath(repoPath), z.string().min(1).nullish().parse(path) ?? null)
+  })
+  ipcMain.handle(IpcChannels.shell.openInTerminal, async (event, repoPath: unknown) => {
+    assertSender(event)
+    await openInTerminal(parseRepoPath(repoPath))
+  })
+  ipcMain.handle(IpcChannels.shell.listTools, async (event) => {
+    assertSender(event)
+    return listExternalTools()
+  })
+  ipcMain.handle(IpcChannels.shell.pickProgram, async (event, kind: unknown) => {
+    assertSender(event)
+    return pickProgram(BrowserWindow.fromWebContents(event.sender), ToolKindSchema.parse(kind))
   })
 
   subscribeUpdateStatus((status: UpdateStatus) => {

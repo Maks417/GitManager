@@ -20,6 +20,7 @@
 | Comparison | File changes between resolved snapshots | `baseSha`, `targetSha`, `files`, `additions`, `deletions`, `binaryFiles` |
 | RecoveryEntry | Saved backup or recent HEAD reflog entry | `id`, `sha`, `kind` (`commit`, `worktree` or `stash`), `label`, `createdAt`, `saved` |
 | StashEntry | Stash reflog entry | `index`, `sha`, `message`, `reflogSelector` |
+| StashFile | File in a stash | as FileChange, `untracked` |
 | ConflictFile | Path with unmerged stages | `path`, `hasBase`, `hasOurs`, `hasTheirs` |
 | MergeSides | Three-way content + work-tree result | `path`, `base`, `ours`, `theirs`, `result`, `binary`, `tooLarge`, `notUtf8` |
 | RepoRemovalInfo | What deleting a repository folder would lose | `uncommitted`, `stashes`, `unpushed` (a linked worktree counts only `uncommitted`: the rest stays in its main repository) |
@@ -96,8 +97,8 @@ Commit drafts use Chromium local storage under `git-manager:commit-draft:<reposi
 |---|---|
 | `liveStatusWatch` | Default on; drives [`repo-watcher.ts`](../src/main/repo-watcher.ts) |
 | `historyFilter` | `all` or `current` branch |
-| `externalEditor` / `externalTerminal` | Present in schema; **not wired in UI yet** (`_TBD_`: open file/folder in configured tools) |
-| `checkUpdatesOnStart` | Packaged builds may auto-check on launch |
+| `externalEditor` / `externalTerminal` | Full path of a program, or null for the system's default ([Preferences](features/preferences.md)) |
+| `checkUpdatesOnStart` | Packaged builds check for updates on launch and every few hours while open |
 
 ## Invariants
 

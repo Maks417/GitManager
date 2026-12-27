@@ -7,9 +7,11 @@ import * as monaco from '../../lib/monaco-api'
 import { syntaxLanguageFor } from '../../lib/syntax'
 import { monacoThemeFor, useResolvedTheme } from '../../lib/theme'
 import { useLatestRef } from '../../hooks/useLatestRef'
+import { ignoredWhitespaceNote } from '../../logic/diff-notes'
 import { disposeWhenDiffSettled, nextContentVersion } from '../../logic/monaco-lifecycle'
 import { changeLines, changeToGoTo, type ChangeDirection, type ChangeOrigin, type DiffNavigation } from '../../logic/diff-navigation'
 import { changeShortcut } from '../../logic/shortcuts'
+import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { attachHunkActions, type HunkActionsOptions } from './hunk-actions'
 import { ImageDiffView } from './ImageDiffView'
 
@@ -31,9 +33,6 @@ const DIFF_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
   // Side by side is the user's choice (inline is the default), so a narrow editor keeps both panes instead of
   // Monaco switching to inline below its 900px breakpoint.
   useInlineViewWhenSpaceIsLimited: false,
-  // Monaco hides changes to leading and trailing whitespace by default. Git counts them, and the hunk
-  // actions work on Git's hunks.
-  ignoreTrimWhitespace: false,
   // Revert / stage hunk actions cannot apply to a read-only diff. The gutter menu also re-reads its
   // context keys on a debounced change event that outlives the editor, throwing after disposal.
   renderGutterMenu: false,
@@ -42,7 +41,6 @@ const DIFF_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
   scrollBeyondLastLine: false,
   fontSize: 12,
   fontFamily: MONACO_FONT_FAMILY,
-  wordWrap: 'off',
   automaticLayout: true,
   renderValidationDecorations: 'off',
   quickSuggestions: false,
@@ -60,6 +58,7 @@ export function FileDiffViewer({
   hunkActions,
   navigation
 }: Props): React.JSX.Element {
+  const { diffWordWrap, diffIgnoreWhitespace } = useLayoutPrefsState()
   // New text mounts a new editor instead of editing its models: each editor then computes exactly one
   // diff, which is what lets teardown wait for it (see disposeWhenDiffSettled).
   const [shown, setShown] = useState(() => nextContentVersion(null, diff.oldText, diff.newText))
@@ -77,7 +76,8 @@ export function FileDiffViewer({
   const viewKey = editorKey ?? diff.path
   const editor = (
     <DiffEditorHost
-      key={`${viewKey}:${content.version}`}
+      // Ignoring whitespace needs another diff of the same texts, so it takes another editor as well.
+      key={`${viewKey}:${content.version}:${diffIgnoreWhitespace}`}
       viewKey={viewKey}
       original={diff.oldText}
       modified={diff.newText}
@@ -87,7 +87,9 @@ export function FileDiffViewer({
         Math.max(diff.oldText.length, diff.newText.length)
       )}
       sideBySide={sideBySide}
-      hunks={hunkActions ? diff.hunks?.hunks : undefined}
+      wordWrap={diffWordWrap}
+      ignoreWhitespace={diffIgnoreWhitespace}
+      hunks={diff.hunks?.hunks}
       hunkActions={hunkActions}
       navigation={navigation}
     />
@@ -173,6 +175,8 @@ function DiffEditorHost({
   modified,
   language,
   sideBySide,
+  wordWrap,
+  ignoreWhitespace,
   hunks,
   hunkActions,
   navigation
@@ -183,6 +187,10 @@ function DiffEditorHost({
   modified: string
   language: string
   sideBySide: boolean
+  wordWrap: boolean
+  /** Fixed for a mounted host, like the texts. */
+  ignoreWhitespace: boolean
+  /** Git's hunks, whitespace changes included. */
   hunks?: DiffHunk[]
   hunkActions?: HunkActionsOptions
   navigation: DiffNavigation
@@ -193,7 +201,18 @@ function DiffEditorHost({
   const theme = monacoThemeFor(useResolvedTheme())
   // Text is fixed for a mounted host (the parent re-keys it); language, layout and theme are applied to
   // the live editor by the effects below, so switching syntax colors keeps the diff and its scroll position.
-  const [initial] = useState(() => ({ viewKey, original, modified, language, sideBySide, theme }))
+  const [initial] = useState(() => ({
+    viewKey,
+    original,
+    modified,
+    language,
+    sideBySide,
+    wordWrap,
+    ignoreWhitespace,
+    theme
+  }))
+  /** Changes the editor shows, once it has compared the texts. */
+  const [shownChanges, setShownChanges] = useState<number | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -209,8 +228,13 @@ function DiffEditorHost({
     const editor = monaco.editor.createDiffEditor(host, {
       ...DIFF_OPTIONS,
       renderSideBySide: initial.sideBySide,
+      wordWrap: initial.wordWrap ? 'on' : 'off',
+      // Always set: Monaco's own default hides these changes. Git counts them, and the hunk actions work on
+      // Git's hunks.
+      ignoreTrimWhitespace: initial.ignoreWhitespace,
       theme: initial.theme
     })
+    const counted = editor.onDidUpdateDiff(() => setShownChanges(editor.getLineChanges()?.length ?? null))
     editor.setModel({ original: originalModel, modified: modifiedModel })
     editorRef.current = editor
     modelsRef.current = [originalModel, modifiedModel]
@@ -226,6 +250,7 @@ function DiffEditorHost({
       : null
 
     return () => {
+      counted.dispose()
       restore?.dispose()
       const view = editor.getModifiedEditor()
       lastScroll = { viewKey: initial.viewKey, scrollTop: view.getScrollTop(), scrollLeft: view.getScrollLeft() }
@@ -240,9 +265,15 @@ function DiffEditorHost({
     editorRef.current?.updateOptions({ renderSideBySide: sideBySide })
   }, [sideBySide])
 
+  useEffect(() => {
+    editorRef.current?.updateOptions({ wordWrap: wordWrap ? 'on' : 'off' })
+  }, [wordWrap])
+
   // The latest side and callback, without re-creating the toolbar when only they change.
   const hunkActionsRef = useLatestRef(hunkActions)
-  const hasHunkActions = Boolean(hunkActions)
+  // Git's hunks also hold the whitespace changes the editor does not show while they are ignored: staging one
+  // would stage lines nobody sees, so there are no hunk actions then (the note says so).
+  const hasHunkActions = Boolean(hunkActions) && !ignoreWhitespace
   useEffect(() => {
     const editor = editorRef.current
     if (!editor || !hunks || hunks.length === 0 || !hasHunkActions) return
@@ -263,18 +294,31 @@ function DiffEditorHost({
     monaco.editor.setTheme(theme)
   }, [theme])
 
+  const note = ignoreWhitespace
+    ? ignoredWhitespaceNote({ original, modified, shownChanges, hasHunkActions: Boolean(hunks?.length) })
+    : null
+
   return (
-    <div
-      ref={containerRef}
-      className="monaco-fill"
-      // Before Monaco, which moves lines with these keys, sees them.
-      onKeyDownCapture={(e) => {
-        const direction = changeShortcut(e)
-        if (!direction) return
-        e.preventDefault()
-        e.stopPropagation()
-        navigation.go(direction)
-      }}
-    />
+    <div className="diff-with-note">
+      {note && (
+        <p className="diff-note muted text-sm" role="status">
+          {note}
+        </p>
+      )}
+      <div className="diff-editor-slot">
+        <div
+          ref={containerRef}
+          className="monaco-fill"
+          // Before Monaco, which moves lines with these keys, sees them.
+          onKeyDownCapture={(e) => {
+            const direction = changeShortcut(e)
+            if (!direction) return
+            e.preventDefault()
+            e.stopPropagation()
+            navigation.go(direction)
+          }}
+        />
+      </div>
+    </div>
   )
 }

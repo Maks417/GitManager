@@ -1,16 +1,17 @@
-import { BrowserWindow, app, nativeTheme, session } from 'electron'
+import { BrowserWindow, app, nativeTheme, screen, session } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { getDevServerUrl, getRendererEntryFile, isTrustedAppUrl } from './app-url'
 import { startDiagnostics } from './diagnostics'
 import { registerIpcHandlers } from './ipc'
 import { startGitWorker } from '../git-worker/client'
-import { buildAppMenu } from './menu'
+import { buildAppMenu, resetMenuState } from './menu'
 import { quitGuard } from './quit'
 import { restrictPermissions } from './permissions'
 import { loadPreferences, loadWindowState, saveWindowState } from './storage'
 import { applyThemePreference, applyWindowThemeBackground, resolvedWindowBackground } from './theme'
 import { maybeCheckOnStartup } from './updater'
+import { WINDOW_MIN, defaultWindowSize, fitWindowBounds } from './window-bounds'
 import { recoverFromCrashes } from './window-recovery'
 import { restoreWindowState, trackWindowState } from './window-state'
 
@@ -66,11 +67,12 @@ function blockChromiumShortcuts(win: BrowserWindow): void {
 function createWindow(): void {
   const icon = resolveAppIcon()
   const windowState = loadWindowState()
+  const bounds =
+    windowState.bounds && fitWindowBounds(windowState.bounds, windowState.display, screen.getAllDisplays())
   const mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1100,
-    minHeight: 700,
+    ...(bounds ?? defaultWindowSize(screen.getPrimaryDisplay().workAreaSize)),
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
     show: false,
     title: 'Git Manager',
     backgroundColor: resolvedWindowBackground(),
@@ -87,13 +89,19 @@ function createWindow(): void {
     }
   })
 
+  // Again now that the window is on its display: one with another scale factor changes the size given above.
+  if (bounds) mainWindow.setBounds(bounds)
+
   mainWindow.once('ready-to-show', () => {
     restoreWindowState(mainWindow, windowState)
-    trackWindowState(mainWindow, saveWindowState)
+    trackWindowState(mainWindow, saveWindowState, (area) => screen.getDisplayMatching(area))
     mainWindow.show()
   })
   blockChromiumShortcuts(mainWindow)
   recoverFromCrashes(mainWindow)
+  // A page that loads (again) reports what it has open once it is up.
+  mainWindow.webContents.on('did-navigate', resetMenuState)
+  mainWindow.on('closed', resetMenuState)
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // The renderer never navigates. This also stops a dropped file (e.g. an .html from a cloned

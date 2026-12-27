@@ -29,6 +29,20 @@ describe('createModalStack', () => {
     expect(stack.isTop(upper)).toBe(false)
   })
 
+  it('tells subscribers when a dialog opens or closes', () => {
+    const stack = createModalStack()
+    const dialog = Symbol('dialog')
+    const seen: boolean[] = []
+    const unsubscribe = stack.subscribe(() => seen.push(stack.isEmpty()))
+    stack.push(dialog)
+    stack.remove(dialog)
+    stack.remove(dialog)
+    expect(seen).toEqual([false, true])
+    unsubscribe()
+    stack.push(dialog)
+    expect(seen).toHaveLength(2)
+  })
+
   it('says whether any dialog is open', () => {
     const stack = createModalStack()
     const dialog = Symbol('dialog')

@@ -5,6 +5,11 @@ import type { Commit } from '@shared/ipc'
 import { ColumnResizeHandle } from '../../components/ColumnResizeHandle'
 import { Button, IconButton, isMenuKey, menuPointFor } from '../../components/ui'
 import { historyBranchScope, historyCountText, searchWithoutBranches } from '../../logic/history-scope'
+import {
+  AUTHOR_COL_MIN,
+  DATE_COL_MIN,
+  fitHistoryColumns
+} from '../../logic/history-columns'
 import { nextListIndex } from '../../logic/list-nav'
 import { virtualWindow } from '../../logic/virtual-window'
 import { useAppStatus } from '../../state/AppStatusProvider'
@@ -46,6 +51,7 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
   const { prefs, setHistoryFilter } = useLayoutPrefsState()
   const { persistLayout } = useLayoutActions()
   const {
+    narrowWindow,
     historyGraphColWidth: graphW,
     historyDateColWidth: dateW,
     historyAuthorColWidth: authorW,
@@ -67,6 +73,7 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
   const scrollTopRef = useRef(0)
   const scrollRafRef = useRef(0)
   const [viewportH, setViewportH] = useState(400)
+  const [listWidth, setListWidth] = useState(0)
   const [windowRange, setWindowRange] = useState(() => virtualWindow(0, 400, 0, ROW_HEIGHT, OVERSCAN))
 
   const syncWindow = useCallback((scrollTop: number, height: number, totalRows: number): void => {
@@ -84,6 +91,7 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
     const measure = (): void => {
       const height = el.clientHeight
       setViewportH(height)
+      setListWidth(el.clientWidth)
       syncWindow(scrollTopRef.current, height, commits.length)
     }
     measure()
@@ -145,8 +153,22 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
   }, [revealRequest, commits, finishReveal, scrollRowIntoView])
 
   const autoGraphMin = Math.max(80, (maxLane + 2) * 14)
-  const graphWidth = Math.max(graphW, autoGraphMin)
-  const cols = `${graphWidth}px minmax(120px, 1fr) ${dateW}px ${authorW}px`
+  const {
+    graph: graphWidth,
+    showDate,
+    showAuthor,
+    graphMax,
+    dateMax,
+    authorMax,
+    template: cols
+  } = fitHistoryColumns({
+    listWidth,
+    narrow: narrowWindow,
+    graph: graphW,
+    graphMin: autoGraphMin,
+    date: dateW,
+    author: authorW
+  })
 
   const commitWidths = (partial: {
     historyGraphColWidth?: number
@@ -307,7 +329,7 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
             <ColumnResizeHandle
               value={graphWidth}
               min={autoGraphMin}
-              max={560}
+              max={graphMax}
               onChange={setHistoryGraphColWidth}
               onChangeEnd={(w) => commitWidths({ historyGraphColWidth: w })}
               title="Resize graph column"
@@ -315,38 +337,44 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
           </div>
           <div className="history-col">
             Description
-            <ColumnResizeHandle
-              value={dateW}
-              min={72}
-              max={220}
-              reverse
-              onChange={setHistoryDateColWidth}
-              onChangeEnd={(w) => commitWidths({ historyDateColWidth: w })}
-              title="Resize date column"
-            />
+            {showDate && (
+              <ColumnResizeHandle
+                value={dateW}
+                min={DATE_COL_MIN}
+                max={dateMax}
+                reverse
+                onChange={setHistoryDateColWidth}
+                onChangeEnd={(w) => commitWidths({ historyDateColWidth: w })}
+                title="Resize date column"
+              />
+            )}
           </div>
-          <div className="history-col">
-            Date
-            <ColumnResizeHandle
-              value={dateW}
-              min={72}
-              max={220}
-              onChange={setHistoryDateColWidth}
-              onChangeEnd={(w) => commitWidths({ historyDateColWidth: w })}
-              title="Resize date column"
-            />
-          </div>
-          <div className="history-col">
-            Author
-            <ColumnResizeHandle
-              value={authorW}
-              min={100}
-              max={360}
-              onChange={setHistoryAuthorColWidth}
-              onChangeEnd={(w) => commitWidths({ historyAuthorColWidth: w })}
-              title="Resize author column"
-            />
-          </div>
+          {showDate && (
+            <div className="history-col">
+              Date
+              <ColumnResizeHandle
+                value={dateW}
+                min={DATE_COL_MIN}
+                max={dateMax}
+                onChange={setHistoryDateColWidth}
+                onChangeEnd={(w) => commitWidths({ historyDateColWidth: w })}
+                title="Resize date column"
+              />
+            </div>
+          )}
+          {showAuthor && (
+            <div className="history-col">
+              Author
+              <ColumnResizeHandle
+                value={authorW}
+                min={AUTHOR_COL_MIN}
+                max={authorMax}
+                onChange={setHistoryAuthorColWidth}
+                onChangeEnd={(w) => commitWidths({ historyAuthorColWidth: w })}
+                title="Resize author column"
+              />
+            </div>
+          )}
         </div>
         {commits.length === 0 ? (
           <div className="empty-state" role="presentation">
@@ -374,6 +402,8 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
                   selected={selectedSha === c.sha}
                   graphWidth={graphWidth}
                   cols={cols}
+                  showDate={showDate}
+                  showAuthor={showAuthor}
                   rowHeight={ROW_HEIGHT}
                   onSelect={selectCommit}
                   onOpenMenu={onOpenMenu}

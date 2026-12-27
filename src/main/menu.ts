@@ -1,10 +1,37 @@
 import { BrowserWindow, Menu, app } from 'electron'
-import { IpcChannels, MenuChannels } from '@shared/ipc'
+import { IpcChannels, MenuChannels, type MenuChannel, type MenuState } from '@shared/ipc'
+import { canRunMenuCommand } from '@shared/menu-command-guard'
+import { menuAccelerator } from '@shared/shortcuts'
 import { copyDiagnostics, openLogsFolder } from './diagnostics'
 import { checkForUpdates } from './updater'
 
 function sendMenu(channel: string): void {
   BrowserWindow.getFocusedWindow()?.webContents.send(channel)
+}
+
+/** A menu item's id (its channel), its accelerator from the shortcut list, and the command it sends. */
+function command(channel: MenuChannel): Pick<Electron.MenuItemConstructorOptions, 'id' | 'accelerator' | 'click'> {
+  const accelerator = menuAccelerator(channel)
+  return { id: channel, ...(accelerator ? { accelerator } : {}), click: () => sendMenu(channel) }
+}
+
+const NOTHING_OPEN: MenuState = { hasRepo: false, modalOpen: false }
+
+/**
+ * Disables the items the window would ignore in this state. The window still checks each command itself. The
+ * macOS app menu's About has no id, so it stays as it is.
+ */
+export function setMenuState(state: MenuState): void {
+  const menu = Menu.getApplicationMenu()
+  if (!menu) return
+  for (const channel of Object.values(MenuChannels)) {
+    const item = menu.getMenuItemById(channel)
+    if (item) item.enabled = canRunMenuCommand(channel, state)
+  }
+}
+
+export function resetMenuState(): void {
+  setMenuState(NOTHING_OPEN)
 }
 
 /** Every window: none may have the focus by the time Git has answered. */
@@ -27,6 +54,8 @@ export function buildAppMenu(): void {
                 click: () => sendMenu(MenuChannels.about)
               },
               { type: 'separator' as const },
+              { label: 'Settings…', ...command(MenuChannels.preferences) },
+              { type: 'separator' as const },
               { role: 'services' as const },
               { type: 'separator' as const },
               { role: 'hide' as const },
@@ -43,24 +72,27 @@ export function buildAppMenu(): void {
       submenu: [
         {
           label: 'New Repository',
-          accelerator: 'CmdOrCtrl+N',
-          click: () => sendMenu(MenuChannels.newRepo)
+          ...command(MenuChannels.newRepo)
         },
         {
           label: 'Add Local Repository',
-          accelerator: 'CmdOrCtrl+O',
-          click: () => sendMenu(MenuChannels.addRepo)
+          ...command(MenuChannels.addRepo)
         },
         {
           label: 'Clone Repository',
-          accelerator: 'CmdOrCtrl+Shift+O',
-          click: () => sendMenu(MenuChannels.cloneRepo)
+          ...command(MenuChannels.cloneRepo)
         },
         { type: 'separator' },
         {
           label: 'Accounts',
-          click: () => sendMenu(MenuChannels.accounts)
+          ...command(MenuChannels.accounts)
         },
+        // On macOS it is in the application menu, as Settings…
+        ...(!isMac
+          ? [
+              { label: 'Preferences…', ...command(MenuChannels.preferences) }
+            ]
+          : []),
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' }
       ]
@@ -72,42 +104,36 @@ export function buildAppMenu(): void {
       submenu: [
         {
           label: 'History',
-          accelerator: 'CmdOrCtrl+1',
-          click: () => sendMenu(MenuChannels.viewHistory)
+          ...command(MenuChannels.viewHistory)
         },
         {
           label: 'Changes',
-          accelerator: 'CmdOrCtrl+2',
-          click: () => sendMenu(MenuChannels.viewChanges)
+          ...command(MenuChannels.viewChanges)
         },
         { type: 'separator' },
         {
           label: 'Find in History or Changes',
-          accelerator: 'CmdOrCtrl+F',
-          click: () => sendMenu(MenuChannels.focusSearch)
+          ...command(MenuChannels.focusSearch)
         },
         {
           label: 'Toggle Inspector Dock',
-          accelerator: 'CmdOrCtrl+Shift+D',
-          click: () => sendMenu(MenuChannels.toggleDock)
+          ...command(MenuChannels.toggleDock)
         },
         {
           label: 'Toggle Side-by-Side Diff',
-          click: () => sendMenu(MenuChannels.toggleDiffView)
+          ...command(MenuChannels.toggleDiffView)
         },
         {
           label: 'Toggle Syntax Colors',
-          click: () => sendMenu(MenuChannels.toggleSyntaxHighlighting)
+          ...command(MenuChannels.toggleSyntaxHighlighting)
         },
         {
           label: 'Toggle Sidebar',
-          accelerator: 'CmdOrCtrl+B',
-          click: () => sendMenu(MenuChannels.toggleSidebar)
+          ...command(MenuChannels.toggleSidebar)
         },
         {
           label: 'Find Branch',
-          accelerator: 'CmdOrCtrl+Shift+B',
-          click: () => sendMenu(MenuChannels.findBranch)
+          ...command(MenuChannels.findBranch)
         },
         { type: 'separator' },
         { role: 'resetZoom' },
@@ -120,44 +146,45 @@ export function buildAppMenu(): void {
     {
       label: 'Repository',
       submenu: [
-        { label: 'Manage Remotes', click: () => sendMenu(MenuChannels.remotes) },
-        { label: 'Compare References', click: () => sendMenu(MenuChannels.compare) },
-        { label: 'Recovery', click: () => sendMenu(MenuChannels.recovery) },
-        { label: 'New Worktree…', click: () => sendMenu(MenuChannels.newWorktree) },
+        { label: 'Manage Remotes', ...command(MenuChannels.remotes) },
+        { label: 'Compare References', ...command(MenuChannels.compare) },
+        { label: 'Recovery', ...command(MenuChannels.recovery) },
+        { label: 'New Worktree…', ...command(MenuChannels.newWorktree) },
+        { type: 'separator' },
+        { label: 'Open Repository in Editor', ...command(MenuChannels.openRepoInEditor) },
+        { label: 'Open in Terminal', ...command(MenuChannels.openInTerminal) },
         { type: 'separator' },
         {
           label: 'Fetch',
-          accelerator: 'CmdOrCtrl+Shift+F',
-          click: () => sendMenu(MenuChannels.fetch)
+          ...command(MenuChannels.fetch)
         },
         {
           label: 'Pull',
-          accelerator: 'CmdOrCtrl+Shift+L',
-          click: () => sendMenu(MenuChannels.pull)
+          ...command(MenuChannels.pull)
         },
         {
           // No accelerator on purpose: Ctrl/Cmd+Shift+P is the command palette in most editors,
           // and a push publishes commits.
           label: 'Push',
-          click: () => sendMenu(MenuChannels.push)
+          ...command(MenuChannels.push)
         },
         { type: 'separator' },
         {
           label: 'New Branch',
-          click: () => sendMenu(MenuChannels.createBranch)
+          ...command(MenuChannels.createBranch)
         },
         {
           label: 'Merge',
-          click: () => sendMenu(MenuChannels.merge)
+          ...command(MenuChannels.merge)
         },
         {
           label: 'Rebase onto',
-          click: () => sendMenu(MenuChannels.rebase)
+          ...command(MenuChannels.rebase)
         },
         { type: 'separator' },
         {
           label: 'Git Identity',
-          click: () => sendMenu(MenuChannels.identity)
+          ...command(MenuChannels.identity)
         }
       ]
     },
@@ -165,8 +192,11 @@ export function buildAppMenu(): void {
     {
       label: 'Help',
       submenu: [
+        { label: 'Keyboard Shortcuts', ...command(MenuChannels.shortcuts) },
+        { type: 'separator' },
         {
           label: 'Check for Updates',
+          id: MenuChannels.updates,
           click: () => {
             void checkForUpdates()
             sendMenu(MenuChannels.updates)
@@ -180,7 +210,7 @@ export function buildAppMenu(): void {
               { type: 'separator' as const },
               {
                 label: 'About',
-                click: () => sendMenu(MenuChannels.about)
+                ...command(MenuChannels.about)
               }
             ]
           : [])
@@ -189,4 +219,5 @@ export function buildAppMenu(): void {
   ]
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  resetMenuState()
 }

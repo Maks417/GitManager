@@ -136,8 +136,12 @@ export function attachHunkActions(
   const position = (): void => {
     if (active < 0) return
     const lineCount = modified.getModel()?.getLineCount() ?? 0
+    const layout = modified.getLayoutInfo()
+    const right = layout.verticalScrollbarWidth + 12
+    // A narrow pane (side by side in a small window) wraps the buttons instead of cutting them off.
+    node.style.maxWidth = `${Math.max(0, layout.width - right - 4)}px`
     const height = node.offsetHeight || 24
-    const viewHeight = modified.getLayoutInfo().height
+    const viewHeight = layout.height
     const inView = (b: { top: number; bottom: number }): boolean => b.bottom >= 0 && b.top <= viewHeight
     const bounds = hunkBounds(active, lineCount, height)
     if (!picked && lineCount > 0 && !inView(bounds)) {
@@ -156,7 +160,7 @@ export function attachHunkActions(
     }
     node.style.display = ''
     node.style.top = `${Math.max(2, Math.min(top, bottom - height))}px`
-    node.style.right = `${modified.getLayoutInfo().verticalScrollbarWidth + 12}px`
+    node.style.right = `${right}px`
   }
 
   const activate = (index: number): void => {

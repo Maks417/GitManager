@@ -11,6 +11,8 @@ import { IdentityModal } from '../features/identity/IdentityModal'
 import { MergeEditorModal } from '../features/merge-editor/MergeEditorModal'
 import { NewRepoModal } from '../features/repositories/NewRepoModal'
 import { RemoveRepoDialog } from '../features/repositories/RemoveRepoDialog'
+import { PreferencesModal } from '../features/preferences/PreferencesModal'
+import { ShortcutsModal } from '../features/shortcuts/ShortcutsModal'
 import { UpdatesModal } from '../features/updates/UpdatesModal'
 import { RemotesModal } from '../features/remotes/RemotesModal'
 import { PublishBranchModal } from '../features/remotes/PublishBranchModal'
@@ -133,6 +135,7 @@ export function AppDialogs(): React.JSX.Element {
           }}
         />
       )}
+      {open.preferences && <PreferencesModal onClose={() => closeDialog('preferences')} />}
       {open.createRepo && (
         <NewRepoModal
           onClose={() => closeDialog('createRepo')}
@@ -159,6 +162,7 @@ export function AppDialogs(): React.JSX.Element {
       {open.updates && (
         <UpdatesModal status={updateStatus} onClose={() => closeDialog('updates')} onStatus={setUpdateStatus} />
       )}
+      {open.shortcuts && <ShortcutsModal onClose={() => closeDialog('shortcuts')} />}
       {open.about && (
         <AboutModal status={updateStatus} onClose={() => closeDialog('about')} onStatus={setUpdateStatus} />
       )}

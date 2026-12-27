@@ -135,7 +135,9 @@ export function AppToolbar(): React.JSX.Element {
           className="has-hint-above"
           onClick={() => openDialog('mergeEditor')}
         >
-          Resolve conflicts ({conflictCount})
+          <span>
+            <span className="toolbar-label">Resolve conflicts </span>({conflictCount})
+          </span>
         </Button>
       )}
 

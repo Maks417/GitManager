@@ -1,17 +1,32 @@
+import type { DiffResult, StashFile, StashFileDiffRequest, StashFiles, StashOptions } from '@shared/ipc'
 import { assertSha, assertStashRef } from './guards'
+import { getTreeFileDiff, limitFileList, parseNameStatusZ } from './history'
 import { saveStashRecovery } from './recovery'
 import { gitOk, resolveHeadSha, runGit } from './shared'
 
 const STALE_STASH_MESSAGE = 'The stash list has changed. It was refreshed — try again.'
 
-export async function stashSave(repoPath: string, message?: string): Promise<void> {
+/** Files listed for one stash: its dialog renders every row. */
+const MAX_STASH_FILES = 5000
+
+export async function stashSave(repoPath: string, message?: string, options: StashOptions = {}): Promise<void> {
   const head = await resolveHeadSha(repoPath)
   if (!head) {
     throw new Error('Cannot stash before the first commit. Commit your files first, then stash.')
   }
-  const args = ['stash', 'push', '-u']
-  if (message) args.push('-m', message)
-  await gitOk(repoPath, args)
+  const { includeUntracked = true, keepStaged = false } = options
+  // Said outright, so that `stash.*` and `status.*` settings do not decide.
+  const args = ['stash', 'push', includeUntracked ? '--include-untracked' : '--no-include-untracked']
+  if (keepStaged) args.push('--keep-index')
+  const subject = message?.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+  if (subject) args.push('-m', subject)
+  const out = await gitOk(repoPath, args)
+  // Git reports success here (its messages are in English: the runner sets LC_ALL=C).
+  if (out.includes('No local changes to save')) {
+    throw new Error(
+      includeUntracked ? 'Nothing was stashed: there are no changes to save.' : 'Nothing was stashed: only untracked files changed. Include them to stash them.'
+    )
+  }
 }
 
 export async function listStashes(repoPath: string): Promise<
@@ -50,6 +65,40 @@ async function currentStashRef(repoPath: string, ref: string, sha: string): Prom
   const result = await runGit({ cwd: repoPath, args: ['rev-parse', '--verify', '--quiet', ref] })
   if (result.code !== 0 || result.stdout.trim() !== sha) throw new Error(STALE_STASH_MESSAGE)
   return ref
+}
+
+/** The commits a stash is made of: the HEAD it was made on, and its untracked files when it has any. */
+async function stashParents(repoPath: string, sha: string): Promise<{ base: string; untracked: string | null }> {
+  const out = await gitOk(repoPath, ['rev-list', '--parents', '-n', '1', sha])
+  const [, base, index, untracked = null] = out.trim().split(/\s+/)
+  if (!base || !index) throw new Error('This entry is not a stash Git Manager can read.')
+  return { base, untracked }
+}
+
+/**
+ * What `git stash show --include-untracked` lists: the work tree the stash holds against the commit it was made
+ * on, then the untracked files. Read by commit id, so a stash pushed meanwhile cannot mix in.
+ */
+export async function getStashFiles(repoPath: string, ref: string, sha: string): Promise<StashFiles> {
+  await currentStashRef(repoPath, ref, sha)
+  const { base, untracked } = await stashParents(repoPath, sha)
+  const tracked = await gitOk(repoPath, [
+    'diff-tree', '-r', '-M', '-z', '--name-status', '--no-ext-diff', '--no-textconv', base, sha, '--'
+  ])
+  const files: StashFile[] = parseNameStatusZ(tracked)
+  if (untracked) {
+    const names = await gitOk(repoPath, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', untracked])
+    for (const path of names.split('\0')) if (path) files.push({ path, status: 'added', untracked: true })
+  }
+  return limitFileList(files, MAX_STASH_FILES)
+}
+
+export async function getStashFileDiff(repoPath: string, request: StashFileDiffRequest): Promise<DiffResult> {
+  await currentStashRef(repoPath, request.ref, request.sha)
+  const { base, untracked } = await stashParents(repoPath, request.sha)
+  if (!request.untracked) return getTreeFileDiff(repoPath, base, request.sha, request.path, request.oldPath)
+  if (!untracked) throw new Error('This stash has no untracked files.')
+  return getTreeFileDiff(repoPath, null, untracked, request.path)
 }
 
 export async function stashApply(repoPath: string, ref: string, sha: string): Promise<void> {

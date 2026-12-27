@@ -3,10 +3,13 @@ export const MenuChannels = {
   addRepo: 'menu:add-repo',
   cloneRepo: 'menu:clone-repo',
   accounts: 'menu:accounts',
+  preferences: 'menu:preferences',
   identity: 'menu:identity',
   remotes: 'menu:remotes',
   compare: 'menu:compare',
   recovery: 'menu:recovery',
+  openRepoInEditor: 'menu:open-repo-in-editor',
+  openInTerminal: 'menu:open-in-terminal',
   createBranch: 'menu:create-branch',
   merge: 'menu:merge',
   rebase: 'menu:rebase',
@@ -15,6 +18,7 @@ export const MenuChannels = {
   pull: 'menu:pull',
   push: 'menu:push',
   updates: 'menu:updates',
+  shortcuts: 'menu:shortcuts',
   about: 'menu:about',
   viewHistory: 'menu:view-history',
   viewChanges: 'menu:view-changes',
@@ -34,6 +38,7 @@ export const IpcChannels = {
     add: 'repo:add',
     remove: 'repo:remove',
     openDialog: 'repo:open-dialog',
+    addDropped: 'repo:add-dropped',
     create: 'repo:create',
     inspectNewRepo: 'repo:inspect-new-repo',
     clone: 'repo:clone',
@@ -106,6 +111,8 @@ export const IpcChannels = {
     pushTag: 'git:push-tag',
     stash: 'git:stash',
     stashList: 'git:stash-list',
+    stashFiles: 'git:stash-files',
+    stashFileDiff: 'git:stash-file-diff',
     stashApply: 'git:stash-apply',
     stashPop: 'git:stash-pop',
     stashDrop: 'git:stash-drop',
@@ -142,11 +149,16 @@ export const IpcChannels = {
     getInfo: 'app:get-info',
     reloadWindow: 'app:reload-window',
     reportError: 'app:report-error',
+    reportMenuState: 'app:report-menu-state',
     onDiagnosticsCopied: 'app:on-diagnostics-copied'
   },
   shell: {
     openExternal: 'shell:open-external',
     showInFolder: 'shell:show-in-folder',
-    openWorktreeFolder: 'shell:open-worktree-folder'
+    openWorktreeFolder: 'shell:open-worktree-folder',
+    openInEditor: 'shell:open-in-editor',
+    openInTerminal: 'shell:open-in-terminal',
+    listTools: 'shell:list-tools',
+    pickProgram: 'shell:pick-program'
   }
 } as const

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MenuChannels, type MenuChannel } from '../src/shared/ipc'
-import { canRunMenuCommand } from '../src/renderer/src/logic/menu-command-guard'
+import { canRunMenuCommand } from '../src/shared/menu-command-guard'
 
 /** [runs without a repository, runs behind a dialog] */
 const EXPECTED: Record<keyof typeof MenuChannels, [boolean, boolean]> = {
@@ -8,7 +8,9 @@ const EXPECTED: Record<keyof typeof MenuChannels, [boolean, boolean]> = {
   addRepo: [true, false],
   cloneRepo: [true, false],
   accounts: [true, false],
+  preferences: [true, false],
   updates: [true, false],
+  shortcuts: [true, false],
   about: [true, false],
   toggleDock: [true, true],
   toggleDiffView: [true, true],
@@ -18,6 +20,8 @@ const EXPECTED: Record<keyof typeof MenuChannels, [boolean, boolean]> = {
   remotes: [false, false],
   compare: [false, false],
   recovery: [false, false],
+  openRepoInEditor: [false, false],
+  openInTerminal: [false, false],
   createBranch: [false, false],
   merge: [false, false],
   rebase: [false, false],
