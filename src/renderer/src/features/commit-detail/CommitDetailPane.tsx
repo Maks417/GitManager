@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useState } from 'react'
 import type React from 'react'
 import { Copy, Ellipsis, GitBranch, GitMerge } from 'lucide-react'
 import { CommitBody } from './CommitBody'
@@ -6,12 +6,11 @@ import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 import { FileDiffViewer } from '../lazy-monaco-views'
 import { Splitter } from '../../components/Splitter'
-import { LIST_ROW_ATTR, ListSpacer, useListWindow } from '../../hooks/useListWindow'
-import { Button, FileStatusDot, isMenuKey, menuPointFor, RepoFolderBadge } from '../../components/ui'
+import { ChangedFilesList } from '../../components/ChangedFilesList'
+import { Button } from '../../components/ui'
 import { confirmMerge, confirmRebase, omittedFilesNote } from '../../lib/copy'
 import { formatRelativeDate } from '../../lib/format'
 import { canMoveTo } from '../../logic/commit-actions'
-import { nextListIndex } from '../../logic/list-nav'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { INSPECTOR_FILES_MIN } from '../../logic/pane-fit'
 import { useAppStatus, useAppStatusActions } from '../../state/AppStatusProvider'
@@ -34,8 +33,6 @@ import {
   useSelectionDiffContent
 } from '../../state/SelectionProvider'
 
-const fileOptionId = (index: number): string => `inspector-file-${index}`
-
 export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Element {
   const { busy } = useAppStatus()
   const { rebaseInProgress, mergeInProgress, sequencerOp } = useSession()
@@ -57,19 +54,11 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
   const { openCommitMenu } = useCommitMenu()
   const { openFileMenu } = useFileMenu()
   const [diffNavigation] = useState(createDiffNavigation)
-  const filesRef = useRef<HTMLUListElement>(null)
-  // A commit can change thousands of files; only the rows near the viewport are rendered.
-  const filesWindow = useListWindow(filesRef, filesRef, detail?.files.length ?? 0)
   const detailSha = detail?.commit.sha ?? null
   // The commit a diff was loaded for: while the next commit's diff loads, the last one stays on screen and
   // must keep its editor rather than remount under the new commit's key.
   const [diffOwner, setDiffOwner] = useState({ diff, sha: detailSha })
   if (diffOwner.diff !== diff) setDiffOwner({ diff, sha: detailSha })
-
-  // Each commit's file list starts at its top, where its first file is selected.
-  useEffect(() => {
-    if (filesRef.current) filesRef.current.scrollTop = 0
-  }, [detailSha])
 
   if (!detail) {
     return (
@@ -86,7 +75,6 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
   // Moving to another commit: this one stays shown, dimmed, until the new detail arrives.
   const stale = commit.sha !== selectedSha
   const canCombine = !stale && canMoveTo(commit.sha, headSha, { busy, rebaseInProgress, mergeInProgress, sequencerOp })
-  const selectedIndex = files.findIndex((f) => f.path === selectedFile?.path)
 
   const fileTarget = (f: (typeof files)[number]): FileTarget => ({
     path: f.path,
@@ -97,34 +85,11 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
     isRepository: f.submodule
   })
 
-  const onFilesKeyDown = (e: React.KeyboardEvent<HTMLUListElement>): void => {
-    if (isMenuKey(e)) {
-      const file = files[selectedIndex]
-      if (!file) return
-      e.preventDefault()
-      filesWindow.scrollToRow(selectedIndex)
-      // Next frame: a row scrolled into the window is rendered by then, and the scroll's own event (which
-      // closes open menus) has fired.
-      const id = fileOptionId(selectedIndex)
-      requestAnimationFrame(() => {
-        const row = document.getElementById(id)
-        if (row) openFileMenu(fileTarget(file), menuPointFor(row))
-      })
-      return
-    }
-    if (e.key === 'Escape') {
-      // Back to the commit list this file list was entered from.
-      const commits = document.querySelector<HTMLElement>('.history-table')
-      if (!commits) return
-      e.preventDefault()
-      commits.focus()
-      return
-    }
-    const next = nextListIndex(e.key, selectedIndex, files.length)
-    if (next === null) return
-    e.preventDefault()
-    setSelectedFile(files[next]!)
-    filesWindow.scrollToRow(next)
+  /** Back to the commit list this file list was entered from. */
+  const leaveFiles = (): boolean => {
+    const commits = document.querySelector<HTMLElement>('.history-table')
+    commits?.focus()
+    return commits !== null
   }
 
   return (
@@ -198,45 +163,19 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
         {commit.body ? <CommitBody body={commit.body} /> : null}
       </div>
       <div className="inspector-body" style={{ ['--inspector-files-width' as string]: `${filesWidth}px` }}>
-        <ul
-          ref={filesRef}
-          className="file-list inspector-files"
-          role="listbox"
-          aria-label="Changed files"
-          tabIndex={0}
-          aria-activedescendant={
-            selectedIndex >= filesWindow.startIndex && selectedIndex < filesWindow.endIndex
-              ? fileOptionId(selectedIndex)
-              : undefined
-          }
-          onKeyDown={onFilesKeyDown}
-          data-pane-focus
+        <ChangedFilesList
+          label="Changed files"
+          className="inspector-files"
+          idPrefix="inspector-file"
+          listKey={commit.sha}
+          files={files}
+          selected={selectedFile}
+          onSelect={setSelectedFile}
+          onMenu={(f, point) => openFileMenu(fileTarget(f), point)}
+          onEscape={leaveFiles}
+          omitted={detail.omittedFiles}
+          paneFocus
         >
-          <ListSpacer rows={filesWindow.startIndex} rowHeight={filesWindow.rowHeight} />
-          {files.slice(filesWindow.startIndex, filesWindow.endIndex).map((f, i) => (
-            <li
-              {...{ [LIST_ROW_ATTR]: '' }}
-              key={f.path}
-              id={fileOptionId(filesWindow.startIndex + i)}
-              role="option"
-              aria-selected={selectedFile?.path === f.path}
-              className={selectedFile?.path === f.path ? 'active' : ''}
-              onClick={() => setSelectedFile(f)}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                setSelectedFile(f)
-                openFileMenu(fileTarget(f), { x: e.clientX, y: e.clientY })
-              }}
-              title={f.path}
-            >
-              <div className="row-inline">
-                <FileStatusDot kind={f.status} oldPath={f.oldPath} />
-                <span className="cell-ellipsis">{f.path}</span>
-                <RepoFolderBadge submodule={f.submodule} />
-              </div>
-            </li>
-          ))}
-          <ListSpacer rows={files.length - filesWindow.endIndex} rowHeight={filesWindow.rowHeight} />
           {detail.omittedFiles ? (
             <li className="muted" role="presentation">
               {omittedFilesNote(detail.omittedFiles)}
@@ -247,7 +186,7 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
               No file changes
             </li>
           )}
-        </ul>
+        </ChangedFilesList>
         <Splitter
           axis="x"
           className="splitter-inline-x"

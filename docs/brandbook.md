@@ -154,9 +154,9 @@ The smallest window is 760×520 with its frame, about 744×455 for the page on W
 | Toolbar | History, Changes, Resolve conflicts, Search (in History), Sync (+ Fetch, Pull, Push or Publish branch, Push to), theme |
 | Welcome | Add local, New, Clone, Connect accounts; Install Git and Check again without Git |
 | History | Branch chip, Compare, Recovery, All / Current branch, Jump to HEAD |
-| Changes | Stage / Unstage / Discard, file filter, Commit/Amend, Stash (+ options), stash View/Apply/Pop/Drop, Continue/Skip/Abort, Unstaged/Staged, diff toggles |
+| Changes | Stage / Unstage / Discard, List / Tree, file filter, Commit/Amend, Stash (+ options), stash View/Apply/Pop/Drop, Continue/Skip/Abort, Unstaged/Staged, diff toggles |
 | Diff toggles | Syntax colors, word wrap, ignore whitespace, previous/next change, Inline / Side by side |
-| Inspector | Copy SHA, Merge into current, Rebase onto, More, dock position, diff toggles |
+| Inspector | Copy SHA, Merge into current, Rebase onto, More, dock position, List / Tree, diff toggles |
 | Sidebar | Collapse, Current branch tracking, branch filter, New branch, Fetch, branch history buttons and **⋯** menu, Worktrees |
 
 ## Theme

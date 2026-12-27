@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
-import type { Comparison, DiffResult } from '@shared/ipc'
-import { Banner, Button, Field, FileStatusDot, Input, Modal, RepoFolderBadge } from '../../components/ui'
+import type { Comparison, DiffResult, FileChange } from '@shared/ipc'
+import { ChangedFilesList } from '../../components/ChangedFilesList'
+import { Banner, Button, Field, Input, Modal } from '../../components/ui'
 import { useAsyncAction } from '../../lib/useAsyncAction'
 import { toErrorMessage } from '../../lib/errors'
 import { omittedFilesNote } from '../../lib/copy'
-import { nextListIndex } from '../../logic/list-nav'
+import { firstListedFile } from '../../logic/file-tree'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
@@ -21,18 +22,23 @@ interface Props {
   onClose: () => void
 }
 
+const NO_FILES: readonly FileChange[] = []
+
+/** Git counts no lines in a binary file. The one of a submodule stays empty: it is about a commit, not about text. */
+const lineCounts = (file: FileChange): string =>
+  file.additions !== undefined ? `+${file.additions} −${file.deletions}` : file.submodule ? '\u00a0' : 'Binary'
+
 export function CompareModal({ repoPath, refs, initialBase, initialTarget, snapshots, onClose }: Props): React.JSX.Element {
   const [base, setBase] = useState(initialBase ?? (refs.includes('main') ? 'main' : refs[0] ?? 'HEAD'))
   const [target, setTarget] = useState(initialTarget ?? 'HEAD')
   const [mergeBase, setMergeBase] = useState(!snapshots)
   const [diffNavigation] = useState(createDiffNavigation)
   const [comparison, setComparison] = useState<Comparison | null>(null)
-  const [selected, setSelected] = useState(0)
+  const [file, setFile] = useState<FileChange | null>(null)
   const [diff, setDiff] = useState<{ key: string; result: DiffResult } | null>(null)
   const [diffError, setDiffError] = useState<{ key: string; message: string } | null>(null)
   const { busy, error, run } = useAsyncAction()
-  const { diffView, syntaxHighlighting } = useLayoutPrefsState()
-  const file = comparison?.files[selected]
+  const { diffView, fileListView, syntaxHighlighting } = useLayoutPrefsState()
   const diffKey = comparison && file ? `${comparison.baseSha}:${comparison.targetSha}:${file.path}:${file.oldPath ?? ''}` : ''
 
   useEffect(() => {
@@ -49,17 +55,10 @@ export function CompareModal({ repoPath, refs, initialBase, initialTarget, snaps
     void run(async () => {
       const result = await window.gitManager.history.compare({ repoPath, base: base.trim(), target: target.trim(), mergeBase })
       setComparison(result)
-      setSelected(0)
+      setFile(firstListedFile(result.files, fileListView === 'tree') ?? null)
       setDiff(null)
       setDiffError(null)
     })
-  }
-  const onListKeyDown = (e: React.KeyboardEvent<HTMLUListElement>): void => {
-    const next = nextListIndex(e.key, selected, comparison?.files.length ?? 0)
-    if (next === null) return
-    e.preventDefault()
-    setSelected(next)
-    document.getElementById(`comparison-file-${next}`)?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
@@ -82,14 +81,12 @@ export function CompareModal({ repoPath, refs, initialBase, initialTarget, snaps
         <span>{comparison.files.length + (comparison.omittedFiles ?? 0)} files · +{comparison.additions} −{comparison.deletions}{comparison.binaryFiles > 0 ? ` · ${comparison.binaryFiles} binary` : ''}</span>
       </div>}
       <div className="file-history-layout">
-        <ul className="file-list file-history-list" role="listbox" aria-label="Compared files" tabIndex={0} aria-activedescendant={file ? `comparison-file-${selected}` : undefined} onKeyDown={onListKeyDown}>
-          {comparison?.files.map((item, index) => <li key={item.path} id={`comparison-file-${index}`} role="option" aria-selected={selected === index} className={selected === index ? 'active' : ''} onClick={() => setSelected(index)} title={item.oldPath ? `${item.oldPath} → ${item.path}` : item.path}>
-            <div className="row-inline"><FileStatusDot kind={item.status} oldPath={item.oldPath} /><span className="cell-ellipsis">{item.path}</span><RepoFolderBadge submodule={item.submodule} /></div>
-            {item.additions !== undefined && <span className="muted text-xs">+{item.additions} −{item.deletions}</span>}
-          </li>)}
+        <ChangedFilesList label="Compared files" className="file-history-list" idPrefix="comparison-file" listKey={comparison ? `${comparison.baseSha}:${comparison.targetSha}` : ''}
+          files={comparison?.files ?? NO_FILES} selected={file} onSelect={setFile} details={lineCounts} omitted={comparison?.omittedFiles}
+        >
           {comparison?.omittedFiles ? <li role="presentation" className="muted">{omittedFilesNote(comparison.omittedFiles)}</li> : null}
           {(!comparison || comparison.files.length === 0) && <li role="presentation" className="muted">{!comparison ? 'Choose references and compare.' : 'No file differences.'}</li>}
-        </ul>
+        </ChangedFilesList>
         <div className="diff-host">
           <div className="diff-toolbar"><span className="cell-ellipsis muted">{file?.path}</span><div className="diff-toolbar-end"><SyntaxHighlightToggle /><DiffViewSwitch navigation={diffNavigation} /></div></div>
           <div className="diff-editor-slot">

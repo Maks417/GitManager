@@ -961,7 +961,7 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
 @media (max-width: 899.98px) {
   .workspace.dock-right .inspector-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(64px, 30%) minmax(0, 1fr);
+    grid-template-rows: minmax(98px, 30%) minmax(0, 1fr);
   }
 
   .workspace.dock-right .inspector-body > .splitter {
@@ -1351,6 +1351,72 @@ mark.branch-match {
 .file-list li.active,
 .history-row.selected {
   background: var(--row-selected);
+}
+
+/* In a tree with a folder active: the file whose diff is still shown. */
+.file-list li.shown {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* A row of a file tree. The indent takes at most 30% of the list: a deeper tree gets smaller steps, so that names
+   keep their room. Folder rows are as tall as file rows, which useListWindow counts on. */
+.file-list li.file-tree-row {
+  padding-left: calc(10px + var(--depth) * min(14px, 30% / var(--tree-depth)));
+}
+
+.file-tree-chevron,
+.file-tree-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.file-tree-label {
+  flex: 0 1 auto;
+}
+
+.file-tree-count,
+.file-tree-details {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* The files of a commit, a comparison or a stash, below their number and the List / Tree switch. */
+.file-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.file-list-pane > .file-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.file-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 4px 8px 4px 12px;
+  flex-shrink: 0;
+}
+
+/* Icons only, with their names in the hints, which open to the left to stay in the pane. */
+.file-view-switch {
+  flex-shrink: 0;
+}
+
+.file-view-switch .btn-icon > span {
+  display: none;
+}
+
+.file-view-switch .has-hint[data-hint]:hover:not(:disabled)::after,
+.file-view-switch .has-hint[data-hint]:focus-visible:not(:disabled)::after {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 
 /* The repository and branch you are on: context, not the focus of attention. */
@@ -3115,6 +3181,9 @@ button.error-details-toggle {
 }
 
 .changes-files-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   border-bottom: none;
   padding-bottom: 0;
 }

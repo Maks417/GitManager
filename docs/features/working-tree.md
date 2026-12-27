@@ -38,6 +38,20 @@ Each row shows the file name first and its folder dimmed after it; a long folder
 
 The filter above the list narrows both sections by path: words in any order, or `*` and `?` as wildcards for the path or the file name. While it is active, files it hides are never staged, unstaged or discarded by an action: **Stage all** becomes **Stage shown (3)**, the select-all boxes check only shown files, and the counts read `3 of 120`. Checked files that are hidden stay checked and are counted as hidden. Committing is not filtered: it always commits everything staged. The filter is cleared when the tree is clean or the view is left.
 
+## Folder tree
+
+The **List** / **Tree** switch above the files shows them as one list or in their folders. The choice applies to every list of changed files (Changes, the files of a commit, Compare and the files of a stash), is saved as `AppPreferences.fileListView` (`list` by default) and is also in [Preferences](preferences.md). A tree stays a tree in a narrow window and for a single file.
+
+- Folders come before files, both sorted by name, as in Explorer, most Linux file managers and code editors, and as in the sidebar's branch folders. Folders with nothing in them but one other folder share a row (`src/renderer/src`). Each folder shows how many files are below it. A renamed file is in its new folder and names the old path.
+- Click a folder, or press Enter on it, to open or close it. → opens a folder or goes into it, ← closes it or goes to its parent; the other keys move through the rows on show. While a folder is active, the diff stays on the file that was active before, which keeps a mark at its left edge.
+- A folder's check box checks all files below it, and shows a mixed state when only some are; Space does the same. Its menu stages, unstages or discards the files below it that the action applies to, and says how many. With nothing checked, **Stage**, **Unstage** and **Discard** act on the active folder. Discard asks first and saves the usual [Recovery](recovery.md) backup. As with **Stage all**, staging a folder marks its conflicted files as resolved; the menu says how many. Delete on a folder does nothing.
+- After a file or folder is staged or discarded, the next file on show becomes active.
+- A filter shows the matching files with their folders, all open, and folder actions work on these files only. Without the filter, closed folders are closed again.
+- Closed folders in Changes are remembered per repository until the app closes; in a commit, a comparison or a stash, until another one is shown.
+- The indent takes at most 30% of the list, so a deep tree has smaller steps instead of names out of view.
+
+The tree is built in [`file-tree.ts`](../../src/renderer/src/logic/file-tree.ts) and rendered like the list, only near the viewport. The filter keeps the order of the full tree, so typing does not sort again.
+
 ## Diff view
 
 A file's diff shows its changes inline, in one file. **Side by side** in the bar above the diff shows the old and the new file next to each other instead, and **Inline** switches back; View → Toggle Side-by-Side Diff does the same. The choice applies to every diff, here and in the History inspector, and is saved as `AppPreferences.diffView` (`inline` by default). Side by side keeps both panes however narrow the diff is. A file with both staged and unstaged changes also has **Unstaged** / **Staged** in that bar.
@@ -81,6 +95,8 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 |---|---|
 | Changes pane | [`src/renderer/src/features/changes/WorkingTreeDetailPane.tsx`](../../src/renderer/src/features/changes/WorkingTreeDetailPane.tsx) |
 | File list, filter box | [`src/renderer/src/features/changes/ChangesFileList.tsx`](../../src/renderer/src/features/changes/ChangesFileList.tsx), [`src/renderer/src/features/changes/ChangesFilterBox.tsx`](../../src/renderer/src/features/changes/ChangesFilterBox.tsx) |
+| Folder tree: building and moving in it, its state in Changes, folder row, switch | [`src/renderer/src/logic/file-tree.ts`](../../src/renderer/src/logic/file-tree.ts), [`src/renderer/src/features/changes/useChangesTree.ts`](../../src/renderer/src/features/changes/useChangesTree.ts), [`src/renderer/src/components/FileTreeRow.tsx`](../../src/renderer/src/components/FileTreeRow.tsx), [`src/renderer/src/components/FileListViewSwitch.tsx`](../../src/renderer/src/components/FileListViewSwitch.tsx) |
+| Files of a commit, comparison or stash | [`src/renderer/src/components/ChangedFilesList.tsx`](../../src/renderer/src/components/ChangedFilesList.tsx) |
 | Which files an action affects, filter matching, name and folder | [`src/renderer/src/logic/changes-scope.ts`](../../src/renderer/src/logic/changes-scope.ts), [`src/renderer/src/logic/path-filter.ts`](../../src/renderer/src/logic/path-filter.ts), [`src/renderer/src/logic/path-label.ts`](../../src/renderer/src/logic/path-label.ts) |
 | Diff viewer, Inline / Side by side switch and syntax colors | [`src/renderer/src/features/diff/FileDiffViewer.tsx`](../../src/renderer/src/features/diff/FileDiffViewer.tsx), [`src/renderer/src/features/diff/DiffViewSwitch.tsx`](../../src/renderer/src/features/diff/DiffViewSwitch.tsx), [`src/renderer/src/features/diff/SyntaxHighlightToggle.tsx`](../../src/renderer/src/features/diff/SyntaxHighlightToggle.tsx), [`src/renderer/src/logic/syntax-language.ts`](../../src/renderer/src/logic/syntax-language.ts) |
 | Status letters | [`src/renderer/src/components/ui/FileStatusDot.tsx`](../../src/renderer/src/components/ui/FileStatusDot.tsx), [`src/renderer/src/logic/file-status.ts`](../../src/renderer/src/logic/file-status.ts) |

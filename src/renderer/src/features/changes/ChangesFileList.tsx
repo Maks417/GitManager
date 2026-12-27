@@ -1,21 +1,25 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { ChevronDown, ChevronRight, Minus, Plus, Undo2 } from 'lucide-react'
 import type { StatusEntry } from '@shared/ipc'
+import { FileTreeFolderRow, treeListStyle, treeRowProps } from '../../components/FileTreeRow'
 import { FileStatusDot, IconButton, isMenuKey, menuPointFor, RefPill, RepoFolderBadge, type MenuItem } from '../../components/ui'
 import type { DiffSide } from '../../hooks/selection'
 import { LIST_ROW_ATTR, ListSpacer, useListWindow, type ListWindow } from '../../hooks/useListWindow'
-import { blockedReason, canApply, rowAction, shownCount, type FileAction } from '../../logic/changes-scope'
+import { blockedReason, canApply, folderAction, rowAction, shownCount, type FileAction } from '../../logic/changes-scope'
 import { fileStatusLabel, statusKindFor } from '../../logic/file-status'
+import { folderCheckState, isFolderOpen, treeStep, type FileTreeFolder } from '../../logic/file-tree'
 import { nextListIndex } from '../../logic/list-nav'
 import { submoduleRowLabel } from '../../logic/whole-file-summary'
-import { pathDetail, pathTitle, splitPath } from '../../logic/path-label'
+import { pathDetail, pathTitle, renameDetail, splitPath } from '../../logic/path-label'
 import { useFileMenu, type FileTarget } from '../../state/FileMenuProvider'
 import { useSelectionActions, useSelectionFocus } from '../../state/SelectionProvider'
+import type { ChangesTree } from './useChangesTree'
 
 const changesRowId = (index: number): string => `changes-row-${index}`
 
 type OnFileAction = (action: FileAction, path: string) => void
+type OnFolderAction = (action: FileAction, folder: FileTreeFolder) => void
 
 /** The file menu of a row: what Stage, Unstage and Discard can do in its section, then the usual entries. */
 function fileTarget(s: StatusEntry, side: DiffSide, busy: boolean, onFileAction: OnFileAction): FileTarget {
@@ -42,12 +46,44 @@ function fileTarget(s: StatusEntry, side: DiffSide, busy: boolean, onFileAction:
   }
 }
 
+/** The menu of a folder: the same actions for the files below it that they apply to. */
+function folderTarget(
+  folder: FileTreeFolder,
+  entries: readonly StatusEntry[],
+  side: DiffSide,
+  busy: boolean,
+  onFolderAction: OnFolderAction
+): FileTarget {
+  const actions = side === 'staged' ? (['unstage'] as const) : (['stage', 'discard'] as const)
+  return {
+    path: folder.path,
+    isFolder: true,
+    inWorkTree: entries.some((s) => s.workTreeStatus !== 'D' && s.indexStatus !== 'D'),
+    actions: actions.map((action) => {
+      const { label, paths, reason } = folderAction(action, entries)
+      return {
+        label,
+        disabled: busy || paths.length === 0,
+        reason: reason ?? undefined,
+        danger: action === 'discard',
+        onSelect: () => onFolderAction(action, folder)
+      }
+    })
+  }
+}
+
 interface RowProps {
   entry: StatusEntry
+  /** Its place in the tree; none in the flat list. Plain numbers, so a tree built anew renders only rows that moved. */
+  depth?: number
+  position?: number
+  siblings?: number
   side: DiffSide
   /** Position among the rows the arrow keys walk through, for the row id. */
   navIndex: number
   active: boolean
+  /** The diff is of this file: the active row or, while a folder is active, the file that was. */
+  shown: boolean
   checked: boolean
   busy: boolean
   onFileAction: OnFileAction
@@ -58,9 +94,13 @@ interface RowProps {
 
 const ChangesFileRow = memo(function ChangesFileRow({
   entry,
+  depth,
+  position = 1,
+  siblings = 1,
   side,
   navIndex,
   active,
+  shown,
   checked,
   busy,
   onFileAction,
@@ -71,7 +111,9 @@ const ChangesFileRow = memo(function ChangesFileRow({
   const kind = statusKindFor(entry, side)
   // Only the side that shows the rename names the old path.
   const oldPath = kind === 'renamed' || kind === 'copied' ? entry.oldPath : undefined
-  const detail = pathDetail(entry.path, oldPath)
+  const inTree = depth !== undefined
+  const { name } = splitPath(entry.path)
+  const detail = inTree ? renameDetail(entry.path, oldPath) : pathDetail(entry.path, oldPath)
   const action = rowAction(entry, side)
 
   // Enter and Delete do the same for the active row, so these stay out of the Tab order, and a press on
@@ -98,10 +140,11 @@ const ChangesFileRow = memo(function ChangesFileRow({
       {...{ [LIST_ROW_ATTR]: '' }}
       id={navIndex >= 0 ? changesRowId(navIndex) : undefined}
       role="option"
-      aria-selected={active}
+      {...(inTree && treeRowProps({ depth, position, siblings }))}
+      aria-selected={shown}
       aria-checked={checked}
-      aria-label={`${fileStatusLabel(kind, oldPath)} ${entry.submodule ? 'submodule ' : entry.nestedRepo ? 'nested repository ' : ''}${entry.path}`}
-      className={[active ? 'active' : '', checked ? 'checked' : ''].filter(Boolean).join(' ')}
+      aria-label={`${fileStatusLabel(kind, oldPath)} ${entry.submodule ? 'submodule ' : entry.nestedRepo ? 'nested repository ' : ''}${inTree ? name : entry.path}`}
+      className={[inTree ? 'file-tree-row' : '', active ? 'active' : shown ? 'shown' : '', checked ? 'checked' : ''].filter(Boolean).join(' ')}
       onClick={() => onSelect(entry.path, side)}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -123,7 +166,7 @@ const ChangesFileRow = memo(function ChangesFileRow({
         />
         <FileStatusDot kind={kind} oldPath={entry.oldPath} />
         <span className="changes-file-path">
-          <span className="cell-ellipsis changes-file-name">{splitPath(entry.path).name}</span>
+          <span className="cell-ellipsis changes-file-name">{name}</span>
           {detail && <span className="cell-ellipsis muted text-xs changes-file-folder">{detail}</span>}
         </span>
         <RepoFolderBadge
@@ -144,6 +187,12 @@ const ChangesFileRow = memo(function ChangesFileRow({
   )
 })
 
+/** A row the arrow keys walk through. */
+type NavRow = { side: DiffSide; sectionIndex: number } & (
+  | { entry: StatusEntry; folder?: undefined }
+  | { folder: FileTreeFolder; entry?: undefined }
+)
+
 interface ChangesFileListProps {
   /** The list element, which holds the keyboard focus. */
   listRef: React.RefObject<HTMLDivElement | null>
@@ -153,17 +202,22 @@ interface ChangesFileListProps {
   stagedTotal: number
   changesTotal: number
   filtering: boolean
+  /** The same files in their folders; null for the flat list. */
+  tree: ChangesTree | null
   checked: ReadonlySet<string>
   busy: boolean
   /** Stage, unstage or discard one file (Enter, Delete, the row buttons and the menu). */
   onFileAction: OnFileAction
+  /** The same for the files below a folder (its menu). */
+  onFolderAction: OnFolderAction
   onToggleChecked: (path: string) => void
   onSetGroupChecked: (paths: string[], selected: boolean) => void
 }
 
 /**
- * Staged files and other changes, each a collapsible section. Only the rows near the viewport are
- * rendered, so thousands of new files stay fast; the arrow keys walk both sections as one list.
+ * Staged files and other changes, each a collapsible section, as flat lists or as trees of folders. Only the
+ * rows near the viewport are rendered, so thousands of new files stay fast; the arrow keys walk both sections as
+ * one list.
  */
 export const ChangesFileList = memo(function ChangesFileList({
   listRef: scrollerRef,
@@ -172,9 +226,11 @@ export const ChangesFileList = memo(function ChangesFileList({
   stagedTotal,
   changesTotal,
   filtering,
+  tree,
   checked,
   busy,
   onFileAction,
+  onFolderAction,
   onToggleChecked,
   onSetGroupChecked
 }: ChangesFileListProps): React.JSX.Element {
@@ -189,47 +245,64 @@ export const ChangesFileList = memo(function ChangesFileList({
 
   const stagedListRef = useRef<HTMLUListElement>(null)
   const changesListRef = useRef<HTMLUListElement>(null)
-  const stagedWindow = useListWindow(scrollerRef, stagedListRef, stagedExpanded ? stagedEntries.length : 0)
-  const changesWindow = useListWindow(scrollerRef, changesListRef, changesExpanded ? changesEntries.length : 0)
+  // Rows of each section; the folders of a tree are rows too.
+  const stagedCount = stagedExpanded ? (tree?.staged.rows ?? stagedEntries).length : 0
+  const changesCount = changesExpanded ? (tree?.unstaged.rows ?? changesEntries).length : 0
+  const stagedWindow = useListWindow(scrollerRef, stagedListRef, stagedCount)
+  const changesWindow = useListWindow(scrollerRef, changesListRef, changesCount)
 
   // The arrow keys walk the staged files, then the other changes, as far as they are expanded.
-  const stagedNavCount = stagedExpanded ? stagedEntries.length : 0
-  const navCount = stagedNavCount + (changesExpanded ? changesEntries.length : 0)
-  const rowAt = (index: number): { entry: StatusEntry; side: DiffSide; sectionIndex: number } | null => {
+  const navCount = stagedCount + changesCount
+  const rowAt = (index: number): NavRow | null => {
     if (index < 0 || index >= navCount) return null
-    if (index < stagedNavCount) return { entry: stagedEntries[index]!, side: 'staged', sectionIndex: index }
-    const sectionIndex = index - stagedNavCount
-    return { entry: changesEntries[sectionIndex]!, side: 'unstaged', sectionIndex }
+    const side = index < stagedCount ? 'staged' : 'unstaged'
+    const sectionIndex = side === 'staged' ? index : index - stagedCount
+    if (!tree) return { entry: (side === 'staged' ? stagedEntries : changesEntries)[sectionIndex]!, side, sectionIndex }
+    const item = tree[side].rows[sectionIndex]!
+    return item.kind === 'folder' ? { folder: item, side, sectionIndex } : { entry: item.file, side, sectionIndex }
   }
 
-  const activeSectionIndex = useMemo(() => {
-    if (!focusedPath) return -1
+  const focusedIndex = useMemo(() => {
+    if (tree || !focusedPath) return -1
     const entries = diffSide === 'staged' ? (stagedExpanded ? stagedEntries : []) : changesExpanded ? changesEntries : []
     return entries.findIndex((s) => s.path === focusedPath)
-  }, [focusedPath, diffSide, stagedExpanded, stagedEntries, changesExpanded, changesEntries])
+  }, [tree, focusedPath, diffSide, stagedExpanded, stagedEntries, changesExpanded, changesEntries])
+  // In a tree the active row can be a folder, in either section.
+  const activeSide = !tree ? diffSide : tree.staged.activeIndex >= 0 ? 'staged' : 'unstaged'
+  const activeExpanded = activeSide === 'staged' ? stagedExpanded : changesExpanded
+  const activeSectionIndex = !tree ? focusedIndex : activeExpanded ? tree[activeSide].activeIndex : -1
   const navIndex =
-    activeSectionIndex < 0 ? -1 : diffSide === 'staged' ? activeSectionIndex : stagedNavCount + activeSectionIndex
-  const activeWindow = diffSide === 'staged' ? stagedWindow : changesWindow
+    activeSectionIndex < 0 ? -1 : activeSide === 'staged' ? activeSectionIndex : stagedCount + activeSectionIndex
+  const activeWindow = activeSide === 'staged' ? stagedWindow : changesWindow
   // Only a rendered row can be the active descendant.
   const activeRendered =
     activeSectionIndex >= activeWindow.startIndex && activeSectionIndex < activeWindow.endIndex
 
+  const setActiveFolder = tree?.setActiveFolder
   const onSelect = useCallback(
     (path: string, side: DiffSide): void => {
+      setActiveFolder?.(null)
       setFocusedStatusPath(path)
       setDiffSide(side)
     },
-    [setFocusedStatusPath, setDiffSide]
+    [setActiveFolder, setFocusedStatusPath, setDiffSide]
   )
 
   const onMenu = useCallback(
     (entry: StatusEntry, side: DiffSide, point: { x: number; y: number }): void => {
-      setFocusedStatusPath(entry.path)
-      setDiffSide(side)
+      onSelect(entry.path, side)
       openFileMenu(fileTarget(entry, side, busy, onFileAction), point)
     },
-    [setFocusedStatusPath, setDiffSide, openFileMenu, busy, onFileAction]
+    [onSelect, openFileMenu, busy, onFileAction]
   )
+
+  /** The files below a folder. */
+  const filesOf = (side: DiffSide, folder: FileTreeFolder): readonly StatusEntry[] =>
+    tree ? tree[side].tree.files.slice(folder.start, folder.end) : []
+  const stagedTree = tree?.staged.tree
+  const changesTree = tree?.unstaged.tree
+  const stagedChecks = useMemo(() => stagedTree && folderCheckState(stagedTree, checked), [stagedTree, checked])
+  const changesChecks = useMemo(() => changesTree && folderCheckState(changesTree, checked), [changesTree, checked])
 
   // Enter and Delete move files out from under the active row: keep the row that is active next in view,
   // until the list is scrolled by hand.
@@ -239,8 +312,29 @@ export const ChangesFileList = memo(function ChangesFileList({
     if (followActive.current && activeSectionIndex >= 0) revealActive(activeSectionIndex)
   }, [activeSectionIndex, stagedEntries.length, changesEntries.length, revealActive])
 
+  // Between list and tree the active row is somewhere else.
+  const asTree = tree !== null
+  const shownAsTree = useRef(asTree)
+  const revealAfterSwitch = useEffectEvent(() => {
+    if (shownAsTree.current === asTree) return
+    shownAsTree.current = asTree
+    if (activeSectionIndex >= 0) revealActive(activeSectionIndex)
+  })
+  useEffect(() => revealAfterSwitch(), [asTree])
+
   const revealRow = (row: { side: DiffSide; sectionIndex: number }): void => {
     ;(row.side === 'staged' ? stagedWindow : changesWindow).scrollToRow(row.sectionIndex)
+  }
+
+  const targetOf = (row: NavRow): FileTarget =>
+    row.folder
+      ? folderTarget(row.folder, filesOf(row.side, row.folder), row.side, busy, onFolderAction)
+      : fileTarget(row.entry, row.side, busy, onFileAction)
+
+  const goTo = (row: NavRow): void => {
+    if (row.folder) tree?.setActiveFolder({ side: row.side, path: row.folder.path })
+    else onSelect(row.entry.path, row.side)
+    revealRow(row)
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -257,7 +351,7 @@ export const ChangesFileList = memo(function ChangesFileList({
       const id = changesRowId(navIndex)
       requestAnimationFrame(() => {
         const el = document.getElementById(id)
-        if (el) openFileMenu(fileTarget(row.entry, row.side, busy, onFileAction), menuPointFor(el))
+        if (el) openFileMenu(targetOf(row), menuPointFor(el))
       })
       return
     }
@@ -265,7 +359,21 @@ export const ChangesFileList = memo(function ChangesFileList({
       const row = rowAt(navIndex)
       if (!row) return
       e.preventDefault()
-      onToggleChecked(row.entry.path)
+      if (row.folder) {
+        const checks = row.side === 'staged' ? stagedChecks : changesChecks
+        const paths = filesOf(row.side, row.folder).map((s) => s.path)
+        if (!busy) onSetGroupChecked(paths, checks?.(row.folder) !== 'all')
+      } else onToggleChecked(row.entry.path)
+      return
+    }
+    if (tree && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const row = rowAt(navIndex)
+      if (!row || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+      e.preventDefault()
+      const { rows, closed } = tree[row.side]
+      const step = treeStep(e.key, rows, row.sectionIndex, closed, tree.fixed)
+      if (step?.kind === 'toggle') tree.toggleFolder(row.side, step.folder, step.open)
+      else if (step) goTo(rowAt(step.index + navIndex - row.sectionIndex)!)
       return
     }
     if (e.key === 'Enter' || e.key === 'Delete' || e.key === 'Backspace') {
@@ -275,6 +383,11 @@ export const ChangesFileList = memo(function ChangesFileList({
       e.preventDefault()
       // A held key must not run through the whole list.
       if (e.repeat) return
+      if (row.folder) {
+        // As in the sidebar. Whole folders are staged and discarded from the menu or the buttons.
+        if (e.key === 'Enter') tree?.toggleFolder(row.side, row.folder, !isFolderOpen(row.folder, tree[row.side].closed))
+        return
+      }
       const action = e.key === 'Enter' ? rowAction(row.entry, row.side) : 'discard'
       if (!action || (action === 'discard' && (row.side === 'staged' || !canApply('discard', row.entry)))) return
       followActive.current = true
@@ -286,9 +399,55 @@ export const ChangesFileList = memo(function ChangesFileList({
     const row = rowAt(next)
     if (!row) return
     e.preventDefault()
-    setFocusedStatusPath(row.entry.path)
-    setDiffSide(row.side)
-    revealRow(row)
+    goTo(row)
+  }
+
+  const renderRow = (side: DiffSide, sectionIndex: number, navOffset: number): React.JSX.Element => {
+    const item = tree?.[side].rows[sectionIndex]
+    const isActive = activeSide === side && activeSectionIndex === sectionIndex
+    if (tree && item?.kind === 'folder') {
+      const open = isFolderOpen(item, tree[side].closed)
+      return (
+        <FileTreeFolderRow
+          key={`folder:${item.path}`}
+          id={changesRowId(navOffset + sectionIndex)}
+          folder={item}
+          open={open}
+          active={isActive}
+          check={{
+            state: (side === 'staged' ? stagedChecks : changesChecks)?.(item) ?? 'none',
+            disabled: busy,
+            onChange: (on) => onSetGroupChecked(filesOf(side, item).map((s) => s.path), on)
+          }}
+          onClick={() => tree.toggleFolder(side, item, !open)}
+          onContextMenu={(point) => {
+            tree.setActiveFolder({ side, path: item.path })
+            openFileMenu(folderTarget(item, filesOf(side, item), side, busy, onFolderAction), point)
+          }}
+        />
+      )
+    }
+    const file = item?.kind === 'file' ? item : undefined
+    const entry = file?.file ?? (side === 'staged' ? stagedEntries : changesEntries)[sectionIndex]!
+    return (
+      <ChangesFileRow
+        key={entry.path}
+        entry={entry}
+        depth={file?.depth}
+        position={file?.position}
+        siblings={file?.siblings}
+        side={side}
+        navIndex={navOffset + sectionIndex}
+        active={isActive}
+        shown={focusedPath === entry.path && diffSide === side}
+        checked={checked.has(entry.path)}
+        busy={busy}
+        onFileAction={onFileAction}
+        onSelect={onSelect}
+        onToggleChecked={onToggleChecked}
+        onMenu={onMenu}
+      />
+    )
   }
 
   const renderSection = (
@@ -297,6 +456,7 @@ export const ChangesFileList = memo(function ChangesFileList({
     total: number,
     side: DiffSide,
     expanded: boolean,
+    rowCount: number,
     onToggle: () => void,
     listRef: React.RefObject<HTMLUListElement | null>,
     win: ListWindow,
@@ -331,27 +491,15 @@ export const ChangesFileList = memo(function ChangesFileList({
           </button>
         </div>
         {expanded && (
-          <ul ref={listRef} className="file-list" role="presentation">
+          <ul
+            ref={listRef}
+            className="file-list"
+            role="presentation"
+            style={tree ? treeListStyle(tree[side].tree.maxDepth) : undefined}
+          >
             <ListSpacer rows={win.startIndex} rowHeight={win.rowHeight} />
-            {entries.slice(win.startIndex, win.endIndex).map((s, i) => {
-              const sectionIndex = win.startIndex + i
-              return (
-                <ChangesFileRow
-                  key={s.path}
-                  entry={s}
-                  side={side}
-                  navIndex={navOffset + sectionIndex}
-                  active={focusedPath === s.path && diffSide === side}
-                  checked={checked.has(s.path)}
-                  busy={busy}
-                  onFileAction={onFileAction}
-                  onSelect={onSelect}
-                  onToggleChecked={onToggleChecked}
-                  onMenu={onMenu}
-                />
-              )
-            })}
-            <ListSpacer rows={entries.length - win.endIndex} rowHeight={win.rowHeight} />
+            {Array.from({ length: win.endIndex - win.startIndex }, (_, i) => renderRow(side, win.startIndex + i, navOffset))}
+            <ListSpacer rows={rowCount - win.endIndex} rowHeight={win.rowHeight} />
           </ul>
         )}
       </div>
@@ -362,7 +510,7 @@ export const ChangesFileList = memo(function ChangesFileList({
     <div
       ref={scrollerRef}
       className="changes-file-list"
-      role="listbox"
+      role={tree ? 'tree' : 'listbox'}
       aria-label="Changed files"
       tabIndex={0}
       aria-activedescendant={navIndex >= 0 && activeRendered ? changesRowId(navIndex) : undefined}
@@ -383,6 +531,7 @@ export const ChangesFileList = memo(function ChangesFileList({
         stagedTotal,
         'staged',
         stagedExpanded,
+        stagedCount,
         () => setStagedExpanded((v) => !v),
         stagedListRef,
         stagedWindow,
@@ -394,10 +543,11 @@ export const ChangesFileList = memo(function ChangesFileList({
         changesTotal,
         'unstaged',
         changesExpanded,
+        changesCount,
         () => setChangesExpanded((v) => !v),
         changesListRef,
         changesWindow,
-        stagedNavCount
+        stagedCount
       )}
     </div>
   )

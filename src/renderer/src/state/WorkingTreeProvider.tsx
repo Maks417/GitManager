@@ -4,6 +4,7 @@ import { useWorkingTree } from '../hooks/useWorkingTree'
 import { useAppStatusActions } from './AppStatusProvider'
 import { useRequiredContext } from './context'
 import { useHistoryState } from './HistoryProvider'
+import { useLayoutPrefsState } from './LayoutProvider'
 import { useSession, useStatus, useStatusChange } from './RepoSessionProvider'
 import {
   useSelectionActions,
@@ -42,6 +43,7 @@ export function WorkingTreeProvider({ children }: { children: React.ReactNode })
   const statusChange = useStatusChange()
   const { commits, headSha } = useHistoryState()
   const { setError } = useAppStatusActions()
+  const { fileListView } = useLayoutPrefsState()
 
   const { selectWorkingCopy, selectCommit, goHistory } = useWorkingTree({
     ...core,
@@ -54,6 +56,7 @@ export function WorkingTreeProvider({ children }: { children: React.ReactNode })
     statusChange,
     commits,
     headSha,
+    fileListView,
     setError
   })
 

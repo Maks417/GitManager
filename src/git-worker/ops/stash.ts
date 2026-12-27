@@ -6,7 +6,7 @@ import { gitOk, resolveHeadSha, runGit } from './shared'
 
 const STALE_STASH_MESSAGE = 'The stash list has changed. It was refreshed — try again.'
 
-/** Files listed for one stash: its dialog renders every row. */
+/** Files listed for one stash. */
 const MAX_STASH_FILES = 5000
 
 export async function stashSave(repoPath: string, message?: string, options: StashOptions = {}): Promise<void> {

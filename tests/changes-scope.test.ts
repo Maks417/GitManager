@@ -7,6 +7,7 @@ import {
   bulkLabel,
   canApply,
   focusAfterAction,
+  folderAction,
   rowAction,
   shownCount
 } from '../src/renderer/src/logic/changes-scope'
@@ -147,5 +148,46 @@ describe('focusAfterAction', () => {
     expect(focusAfterAction(list, 'a', ['b'])).toBeNull()
     expect(focusAfterAction(list, 'a', ['a', 'b', 'c', 'd'])).toBeNull()
     expect(focusAfterAction(list, null, ['a'])).toBeNull()
+  })
+})
+
+describe('folders of a tree', () => {
+  const nested = entry('lib/', { untracked: true, unstaged: false, nestedRepo: true })
+  const submodule = entry('sub', { submodule: { newCommits: false, modifiedContent: true, untrackedContent: false } })
+
+  it('offer each action for the files it suits', () => {
+    expect(folderAction('stage', [changed, untracked])).toEqual({
+      label: 'Stage 2 files',
+      paths: ['changed.ts', 'new.ts'],
+      reason: null
+    })
+    expect(folderAction('stage', [changed, conflicted]).label).toBe('Stage 2 files (1 as resolved)')
+    expect(folderAction('discard', [changed, conflicted, submodule])).toMatchObject({
+      label: 'Discard changes in 1 file',
+      paths: ['changed.ts']
+    })
+    expect(folderAction('unstage', [staged, both]).paths).toEqual(['staged.ts', 'both.ts'])
+  })
+
+  it('say why nothing in them can be staged or discarded', () => {
+    expect(folderAction('stage', [nested])).toMatchObject({ paths: [], reason: blockedReason('stage', nested) })
+    expect(folderAction('discard', [submodule])).toMatchObject({ paths: [], reason: blockedReason('discard', submodule) })
+  })
+
+  it('are what the buttons act on while one is active, unless files are checked', () => {
+    const folder = { path: 'src', side: 'unstaged', entries: [changed, untracked] } as const
+    const focus = { path: 'both.ts', side: 'unstaged' } as const
+    const scope = actionScope('stage', ALL, NONE, focus, folder)
+    expect(scope).toEqual({ source: 'folder', folder: 'src', paths: ['changed.ts', 'new.ts'] })
+    expect(actionLabel('stage', scope)).toMatchObject({ text: 'Stage (2)', hint: 'Stage 2 files in src' })
+    expect(actionScope('unstage', ALL, NONE, focus, folder)).toEqual({ source: 'none', paths: [] })
+    expect(actionScope('stage', ALL, new Set(['both.ts']), focus, folder)).toEqual({ source: 'checked', paths: ['both.ts'] })
+  })
+
+  it('that are closed are passed over by the focus while another file is on show', () => {
+    const list = [changed, untracked, both]
+    const onShow = (path: string): boolean => path === 'both.ts'
+    expect(focusAfterAction(list, 'changed.ts', ['changed.ts'], onShow)).toBe('both.ts')
+    expect(focusAfterAction(list, 'changed.ts', ['changed.ts'], () => false)).toBe('new.ts')
   })
 })

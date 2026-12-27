@@ -18,6 +18,7 @@ const stored = (name: string): unknown => JSON.parse(readFileSync(stateFile(name
 const DEFAULTS = {
   theme: 'system',
   detailDock: 'bottom',
+  fileListView: 'list',
   diffView: 'inline',
   diffWordWrap: false,
   diffIgnoreWhitespace: false,

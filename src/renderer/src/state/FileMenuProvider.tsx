@@ -23,6 +23,8 @@ export interface FileTarget {
   untracked?: boolean
   /** A submodule or nested repository: a folder with a history of its own, so no file history and no blame. */
   isRepository?: boolean
+  /** A folder of a file tree: no file history, no blame, and nothing an editor opens. */
+  isFolder?: boolean
   /** What the list itself offers for the file (Changes: stage, unstage, discard), shown first. */
   actions?: MenuItem[]
 }
@@ -69,16 +71,20 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
           if (activeRepo) void addNestedRepo(activeRepo.path, target.path)
         }
       })
-    } else items.push(...historyItems(target))
+    } else if (!target.isFolder) items.push(...historyItems(target))
     items.push(
-      {
-        label: 'Open in editor',
-        separatorBefore: true,
-        disabled: !target.inWorkTree || !activeRepo,
-        onSelect: () => {
-          if (activeRepo) openInEditor(activeRepo.path, target.path)
-        }
-      },
+      ...(target.isFolder
+        ? []
+        : [
+            {
+              label: 'Open in editor',
+              separatorBefore: true,
+              disabled: !target.inWorkTree || !activeRepo,
+              onSelect: () => {
+                if (activeRepo) openInEditor(activeRepo.path, target.path)
+              }
+            }
+          ]),
       ...(target.isRepository
         ? [
             {
@@ -92,6 +98,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
         : []),
       {
         label: 'Copy path',
+        separatorBefore: target.isFolder,
         onSelect: () => copyText(target.path, 'Path copied')
       },
       {

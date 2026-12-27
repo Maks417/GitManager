@@ -62,7 +62,7 @@
 | Feature | What it does |
 |---|---|
 | **History-first graph** | Large commit topology with search, branch filter, and inline or side-by-side diffs |
-| **Working tree** | Stage whole files, hunks or lines; commit with a message draft saved per repository; stash with a message and look inside a stash |
+| **Working tree** | Stage whole files, folders, hunks or lines; see changed files as a list or a folder tree; commit with a message draft saved per repository; stash with a message and look inside a stash |
 | **Branches & sync** | Create/switch/rename branches, merge/rebase with local and remote branches, fetch, pull and push; open the page for a new pull request on GitHub, GitLab or Bitbucket; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
 | **Worktrees** | Check out branches in folders of their own: create, open, lock and remove worktrees, and see which branches other worktrees hold |
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
@@ -214,7 +214,7 @@ Most of the other keys act on the part of the window that has the focus (<kbd>Al
 | <kbd>Alt</kbd>+<kbd>Enter</kbd> | History | Search suggestions: go to the tip of the branch |
 | <kbd>Esc</kbd> | History | Search box: close the suggestions, then clear the search |
 | <kbd>Enter</kbd> | Changes | Stage or unstage the file |
-| <kbd>Space</kbd> | Changes | Check or uncheck the file |
+| <kbd>Space</kbd> | Changes | Check or uncheck the file, or every file in the folder |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Changes | Discard the file's unstaged changes, after a confirmation |
 | <kbd>Esc</kbd> | Changes | Clear the file filter, then go back to the files |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Diff | Go to the next / previous change |
@@ -223,6 +223,8 @@ Most of the other keys act on the part of the window that has the focus (<kbd>Al
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Dialogs and lists | Move through commits, files, repositories, branches and menus |
 | <kbd>Page Up</kbd> / <kbd>Page Down</kbd> | Dialogs and lists | Move a page up / down |
 | <kbd>Home</kbd> / <kbd>End</kbd> | Dialogs and lists | Go to the first / last row |
+| <kbd>→</kbd> / <kbd>←</kbd> | Dialogs and lists | File tree: open the folder or go into it / close it or go to its parent |
+| <kbd>Enter</kbd> | Dialogs and lists | File tree: open or close the folder |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / <kbd>Menu</kbd> | Dialogs and lists | Open the row's menu |
 | <kbd>Enter</kbd> | Dialogs and lists | Confirm the dialog, unless it deletes or discards something |
 | <kbd>Esc</kbd> | Dialogs and lists | Close the dialog or menu |

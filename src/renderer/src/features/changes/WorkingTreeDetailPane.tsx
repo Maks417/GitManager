@@ -22,9 +22,11 @@ import { ChangesFilterBox } from './ChangesFilterBox'
 import { CommitForm } from './CommitForm'
 import { StashFilesModal } from './StashFilesModal'
 import { StashModal } from './StashModal'
+import { activeFolderOf, useChangesTree } from './useChangesTree'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { SyntaxHighlightToggle } from '../diff/SyntaxHighlightToggle'
 import { FileDiffViewer } from '../lazy-monaco-views'
+import { FileListViewSwitch } from '../../components/FileListViewSwitch'
 import { OperationBar } from '../../components/OperationBar'
 import { Splitter } from '../../components/Splitter'
 import { Button, IconButton, SegmentedControl } from '../../components/ui'
@@ -38,11 +40,13 @@ import {
   bulkLabel,
   canApply,
   focusAfterAction,
+  folderAction,
   isChanged,
   isStaged,
   shownCount,
   type FileAction
 } from '../../logic/changes-scope'
+import { buildFileTree, type FileTreeFolder } from '../../logic/file-tree'
 import { pathFilter } from '../../logic/path-filter'
 import { createDiffNavigation } from '../../logic/diff-navigation'
 import { CHANGES_FILES_MIN } from '../../logic/pane-fit'
@@ -91,7 +95,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   const { rebaseContinue, rebaseSkip, rebaseAbort, mergeAbort, sequencerStep } = useGitActions()
   // A push after a commit shows its own progress and Cancel.
   const remoteOp = useRemoteOp()
-  const { diffView, syntaxHighlighting } = useLayoutPrefsState()
+  const { diffView, fileListView, syntaxHighlighting } = useLayoutPrefsState()
   const { persistLayout } = useLayoutActions()
   const {
     changesFilesWidth: filesWidth,
@@ -124,10 +128,18 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   if (filter && status.length === 0) setFilter('')
   const matches = useMemo(() => pathFilter(filter), [filter])
   const filtering = matches !== null
+  const asTree = fileListView === 'tree'
+  /** In the order they show in, sorted once and not again for every letter of the filter. */
+  const ordered = useMemo(() => (asTree ? buildFileTree(status).files : status), [asTree, status])
   /** The files the filter lets through. Every action below works on these only. */
-  const shown = useMemo(() => (matches ? status.filter((s) => matches(s.path)) : status), [status, matches])
+  const shown = useMemo(() => (matches ? ordered.filter((s) => matches(s.path)) : ordered), [ordered, matches])
   const stagedShown = useMemo(() => shown.filter(isStaged), [shown])
   const changesShown = useMemo(() => shown.filter(isChanged), [shown])
+  const tree = useChangesTree(repoPath, asTree, filtering, stagedShown, changesShown, {
+    path: focusedPath,
+    side: diffSide
+  })
+  const activeFolder = activeFolderOf(tree)
   const stagedCount = useMemo(() => status.filter(isStaged).length, [status])
   const changesCount = useMemo(() => status.filter(isChanged).length, [status])
   const checkedCount = useMemo(() => status.filter((s) => checked.has(s.path)).length, [status, checked])
@@ -232,25 +244,44 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
 
   /**
    * Stage, unstage or discard whole files. `uncheck` are the checks to clear afterwards. When the focused
-   * file leaves its list, the next one there takes the focus, so a list can be worked through.
+   * file leaves its list, the next one there takes the focus, so a list can be worked through. The same goes for
+   * the active `folder` of a tree, once none of its files are left.
    */
-  const applyToFiles = async (action: FileAction, paths: string[], uncheck: string[]): Promise<void> => {
+  const applyToFiles = async (
+    action: FileAction,
+    paths: string[],
+    uncheck: string[],
+    folder?: FileTreeFolder
+  ): Promise<void> => {
     if (busy || paths.length === 0) return
     if (action === 'discard') {
       const nested = status.filter((s) => s.nestedRepo && paths.includes(s.path)).map((s) => s.path)
       if (!(await confirm(confirmDiscard(paths, nested)))) return
     }
     const side = actionSide(action)
+    const onShow = tree && new Set(tree[side].rows.flatMap((row) => (row.kind === 'file' ? [row.key] : [])))
+    const leaves = folder !== undefined && folder.end - folder.start === paths.length
     const next =
-      diffSide === side
-        ? focusAfterAction(side === 'staged' ? stagedShown : changesShown, focusedPath, paths)
+      leaves || diffSide === side
+        ? focusAfterAction(
+            side === 'staged' ? stagedShown : changesShown,
+            leaves ? paths.at(-1)! : focusedPath,
+            paths,
+            onShow ? (path) => onShow.has(path) : undefined
+          )
         : null
-    if (next) setFocusedStatusPath(next)
+    if (next) {
+      setFocusedStatusPath(next)
+      setDiffSide(side)
+    }
     await run(async () => {
       try {
         await window.gitManager.git[action](repoPath, paths)
       } catch (err) {
-        if (next) setFocusedStatusPath((current) => (current === next ? focusedPath : current))
+        if (next) {
+          setFocusedStatusPath((current) => (current === next ? focusedPath : current))
+          setDiffSide(diffSide)
+        }
         throw err
       }
       setGroupChecked(uncheck, false)
@@ -264,11 +295,23 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     [applyRef]
   )
 
+  const applyToFolder = (action: FileAction, folder: FileTreeFolder): void => {
+    if (!tree) return
+    const entries = tree[actionSide(action)].tree.files.slice(folder.start, folder.end)
+    const { paths } = folderAction(action, entries)
+    void applyToFiles(action, paths, paths, folder)
+  }
+  const applyToFolderRef = useLatestRef(applyToFolder)
+  const onFolderAction = useCallback(
+    (action: FileAction, folder: FileTreeFolder): void => applyToFolderRef.current(action, folder),
+    [applyToFolderRef]
+  )
+
   /** From the filter box to the list, on a file the filter shows. */
   const focusFileList = (): void => {
     const visible = diffSide === 'staged' ? stagedShown : changesShown
     const first = stagedShown[0] ?? changesShown[0]
-    if (first && !visible.some((s) => s.path === focusedPath)) {
+    if (first && !activeFolder && !visible.some((s) => s.path === focusedPath)) {
       setFocusedStatusPath(first.path)
       setDiffSide(stagedShown.length > 0 ? 'staged' : 'unstaged')
     }
@@ -276,7 +319,13 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
   }
 
   const actionButton = (action: FileAction, icon: React.ReactNode): React.JSX.Element => {
-    const scope = actionScope(action, shown, checked, { path: focusedPath, side: diffSide })
+    const scope = actionScope(
+      action,
+      shown,
+      checked,
+      { path: focusedPath, side: diffSide },
+      activeFolder && { path: activeFolder.folder.path, side: activeFolder.side, entries: activeFolder.entries }
+    )
     const { text, hint, title } = actionLabel(action, scope)
     return (
       <Button
@@ -286,7 +335,12 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
         data-file-action={action}
         disabled={busy || scope.paths.length === 0}
         onClick={() =>
-          void applyToFiles(action, scope.paths, scope.source === 'checked' ? shown.map((s) => s.path) : scope.paths)
+          void applyToFiles(
+            action,
+            scope.paths,
+            scope.source === 'checked' ? shown.map((s) => s.path) : scope.paths,
+            scope.source === 'folder' ? activeFolder?.folder : undefined
+          )
         }
       >
         {text}
@@ -537,6 +591,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
               />
               <span>Files</span>
             </label>
+            <FileListViewSwitch />
           </div>
           <span className="muted text-sm changes-files-meta">
             {shownCount(shown.length, status.length, filtering)} file{status.length === 1 ? '' : 's'}
@@ -572,9 +627,11 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
           stagedTotal={stagedCount}
           changesTotal={changesCount}
           filtering={filtering}
+          tree={tree}
           checked={checked}
           busy={busy}
           onFileAction={onFileAction}
+          onFolderAction={onFolderAction}
           onToggleChecked={toggleChecked}
           onSetGroupChecked={setGroupChecked}
         />

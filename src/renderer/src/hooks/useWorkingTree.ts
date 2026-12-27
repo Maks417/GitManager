@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
+  AppPreferences,
   Commit,
   CommitDetail,
   DiffResult,
@@ -10,6 +11,7 @@ import type {
 import { isSha } from '@shared/sha'
 import { toErrorMessage } from '../lib/errors'
 import { viewErrorSource } from '../logic/error-queue'
+import { firstListedFile } from '../logic/file-tree'
 import { statusChangeTouches, workingTreeDiffDelayMs } from '../logic/working-tree-diff-refresh'
 import { defaultSideFor, type DiffSide, type Selection, type StatusChange, type ViewMode } from './selection'
 import { useLatestRef } from './useLatestRef'
@@ -87,6 +89,8 @@ type UseWorkingTreeArgs = Omit<ReturnType<typeof useWorkingTreeState>, 'diff' | 
   statusChange: StatusChange
   commits: Commit[]
   headSha: string | null
+  /** Which file is the first one depends on how the lists show them. */
+  fileListView: AppPreferences['fileListView']
   setError: (msg: string | null, source?: string) => void
 }
 
@@ -101,6 +105,7 @@ export function useWorkingTree({
   statusChange,
   commits,
   headSha,
+  fileListView,
   setError,
   selection,
   setSelection,
@@ -128,6 +133,8 @@ export function useWorkingTree({
   const selectionKind = selection?.kind ?? null
   const selectedPath = selectedFile?.path
   const selectedOldPath = selectedFile?.oldPath
+  const asTree = fileListView === 'tree'
+  const asTreeRef = useLatestRef(asTree)
   // Until the selected commit's detail arrives, `selectedFile` still belongs to the previous commit.
   const detailSha = detail?.commit.sha ?? null
   // Sent with the file diff, so the worker need not look the parent up (null: a root commit).
@@ -147,10 +154,10 @@ export function useWorkingTree({
       if (!hasSide) setDiffSide(defaultSideFor(focused))
       return
     }
-    const first = status[0]
+    const first = firstListedFile(status, asTree)
     setFocusedStatusPath(first?.path ?? null)
     if (first) setDiffSide(defaultSideFor(first))
-  }, [status, workingCopySelected, focusedStatusPath, diffSide, setFocusedStatusPath, setDiffSide])
+  }, [status, workingCopySelected, focusedStatusPath, diffSide, asTree, setFocusedStatusPath, setDiffSide])
 
   useEffect(() => {
     if (!repoPath || selectionKind !== 'commit' || !selectedSha || !isSha(selectedSha)) {
@@ -177,7 +184,7 @@ export function useWorkingTree({
           const d = await window.gitManager.history.commitDetail(repoPath, sha)
           if (cancelled) return
           setDetail(d)
-          setSelectedFile(d.files[0] || null)
+          setSelectedFile(firstListedFile(d.files, asTreeRef.current) ?? null)
           setError(null, viewErrorSource('commit', repoPath, sha))
         } catch (err) {
           if (cancelled) return
@@ -203,6 +210,7 @@ export function useWorkingTree({
     selectedSha,
     selectedInHistory,
     detailSha,
+    asTreeRef,
     setError,
     setDetail,
     setSelectedFile,
@@ -357,10 +365,10 @@ export function useWorkingTree({
     }
     setSelection({ kind: 'working-copy' })
     // The commit detail and file stay: going back to History shows them again without reloading.
-    const first = status[0]
+    const first = firstListedFile(status, asTree)
     setFocusedStatusPath(first?.path ?? null)
     if (first) setDiffSide(defaultSideFor(first))
-  }, [status, selectionRef, setViewMode, setSelection, setDiff, setFocusedStatusPath, setDiffSide])
+  }, [status, asTree, selectionRef, setViewMode, setSelection, setDiff, setFocusedStatusPath, setDiffSide])
 
   const selectCommit = useCallback(
     (sha: string): void => {

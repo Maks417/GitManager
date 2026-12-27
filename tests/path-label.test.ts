@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pathDetail, pathTitle, splitPath } from '../src/renderer/src/logic/path-label'
+import { pathDetail, pathTitle, renameDetail, splitPath } from '../src/renderer/src/logic/path-label'
 
 describe('splitPath', () => {
   it('separates the name from its folder', () => {
@@ -23,6 +23,14 @@ describe('pathDetail', () => {
     expect(pathDetail('src/new.ts', 'src/old.ts')).toBe('src ← old.ts')
     expect(pathDetail('lib/a.ts', 'src/a.ts')).toBe('lib ← src/a.ts')
     expect(pathDetail('new.ts', 'old.ts')).toBe('← old.ts')
+  })
+})
+
+describe('renameDetail', () => {
+  it('names only where a file came from', () => {
+    expect(renameDetail('src/a.ts')).toBe('')
+    expect(renameDetail('src/new.ts', 'src/old.ts')).toBe('← old.ts')
+    expect(renameDetail('lib/a.ts', 'src/a.ts')).toBe('← src/a.ts')
   })
 })
 

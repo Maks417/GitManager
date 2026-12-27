@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { Locator, Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
@@ -90,6 +90,35 @@ describe('Git Manager', () => {
     await expect.poll(async () => (await subjects(page))[0]).toBe('Serve ristretto')
     expect(await git(repo, 'log', '-1', '--format=%s %an')).toBe('Serve ristretto Test User\n')
     expect(await git(repo, 'status', '--porcelain')).toBe('')
+  })
+
+  it('stages a folder of the file tree, and shows the tree again after a restart', async () => {
+    const repo = await coffeeRepo()
+    mkdirSync(join(repo, 'drinks/hot'), { recursive: true })
+    for (const file of ['drinks/hot/mocha.txt', 'drinks/hot/latte.txt', 'prices.txt']) writeFileSync(join(repo, file), 'new\n')
+    const { page, profile, close } = await launchApp({ repos: [repo] })
+    await button(page, 'Changes (3)').click()
+    await changedFile(page, 'drinks/hot/latte.txt').waitFor()
+    await button(page.locator('.changes-sidebar-header'), 'Tree').click()
+
+    const tree = page.getByRole('tree', { name: 'Changed files' })
+    const folder = tree.getByRole('treeitem', { name: 'drinks/hot, 2 files' })
+    const latte = tree.getByRole('treeitem', { name: 'latte.txt' })
+    await latte.waitFor()
+    await folder.click()
+    await latte.waitFor({ state: 'detached' })
+    await folder.click()
+    await latte.waitFor()
+
+    await folder.getByRole('checkbox').click()
+    await button(page, 'Stage (2)').click()
+    await page.getByRole('group', { name: 'Staged' }).getByRole('treeitem', { name: 'drinks/hot, 2 files' }).waitFor()
+    expect(await git(repo, 'diff', '--cached', '--name-only')).toBe('drinks/hot/latte.txt\ndrinks/hot/mocha.txt\n')
+    await close()
+
+    const second = await launchApp({ repos: [repo], profile })
+    await button(second.page, 'Changes (3)').click()
+    await second.page.getByRole('tree', { name: 'Changed files' }).getByRole('treeitem', { name: 'mocha.txt' }).waitFor()
   })
 
   it('stages and commits while a fetch runs, then shows what was fetched', async () => {

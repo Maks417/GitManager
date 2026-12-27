@@ -7,7 +7,7 @@ One dialog for the choices the app remembers, and commands that open a file or a
 ## User flow
 
 1. **File → Preferences…** (Ctrl+,), or **Git Manager → Settings…** (⌘,) on macOS, opens the dialog. It works without a repository.
-2. Every change is saved and applied at once; there is no Save button. The toolbar's theme switch, the diff switches and the View menu change the same preferences, so both always show the same value.
+2. Every change is saved and applied at once; there is no Save button. The toolbar's theme switch, the List / Tree switch above the files, the diff switches and the View menu change the same preferences, so both always show the same value.
 3. Under **Tools**, choose an external editor and terminal from the programs found on the computer, or **Browse…** for any other.
 4. Open things from:
    - a file's context menu in Changes and in the commit inspector: **Open in editor**
@@ -16,7 +16,7 @@ One dialog for the choices the app remembers, and commands that open a file or a
 
 | Section | Preference | `AppPreferences` key |
 |---|---|---|
-| Appearance | Theme, inspector position | `theme`, `detailDock` |
+| Appearance | Theme, inspector position, lists of changed files as a list or a tree ([Folder tree](working-tree.md#folder-tree)) | `theme`, `detailDock`, `fileListView` |
 | Diffs | Default view, syntax colors, wrap long lines, ignore whitespace at the start and end of lines | `diffView`, `syntaxHighlighting`, `diffWordWrap`, `diffIgnoreWhitespace` |
 | Repositories | Watch files for changes ([live status](working-tree.md#live-status)) | `liveStatusWatch` |
 | Updates | Check for updates automatically (at start and every few hours) | `checkUpdatesOnStart` |

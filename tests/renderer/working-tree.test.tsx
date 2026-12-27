@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import type { DiffResult, RemoteOpResult, RepoSessionSnapshot, StatusEntry } from '@shared/ipc'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AppPreferences, DiffResult, RemoteOpResult, RepoSessionSnapshot, StatusEntry } from '@shared/ipc'
 import { WorkingTreeDetailPane } from '@renderer/src/features/changes/WorkingTreeDetailPane'
 import { WholeFileSummary } from '@renderer/src/features/diff/WholeFileSummary'
 import { useSession } from '@renderer/src/state/RepoSessionProvider'
@@ -18,10 +18,13 @@ function Pane(): React.JSX.Element | null {
 }
 
 /** The app in the Changes view. `setStatus` is what Git answers from then on. */
-async function openChanges(initial: StatusEntry[]): Promise<{ app: RenderedApp; setStatus: (next: StatusEntry[]) => void }> {
+async function openChanges(
+  initial: StatusEntry[],
+  prefs: Partial<AppPreferences> = {}
+): Promise<{ app: RenderedApp; setStatus: (next: StatusEntry[]) => void }> {
   let status = initial
   const app = await renderApp(
-    { repos: [alpha, beta], overrides: { repo: { refresh: async () => snapshot({ status }) } } },
+    { repos: [alpha, beta], prefs, overrides: { repo: { refresh: async () => snapshot({ status }) } } },
     <Pane />
   )
   await app.run(({ tree }) => tree.selectWorkingCopy())
@@ -108,6 +111,142 @@ describe('discarding', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }))
     expect(app.api.git.discard.mock.calls).toEqual([[alpha.path, ['a.txt']]])
     expect(app.now.selection.focusedStatusPath).toBe('b.txt')
+  })
+})
+
+describe('as a tree', () => {
+  const FILES = [changed('src/a.txt'), changed('src/lib/b.txt'), changed('src/lib/c.txt', 'untracked'), changed('top.txt')]
+  const asTree = (initial = FILES) => openChanges(initial, { fileListView: 'tree' })
+  const tree = (): HTMLElement => screen.getByRole('tree', { name: 'Changed files' })
+  const row = (name: string | RegExp): HTMLElement => within(tree()).getByRole('treeitem', { name })
+  const names = (): (string | null)[] =>
+    within(tree())
+      .queryAllByRole('treeitem')
+      .map((el) => el.getAttribute('aria-label'))
+  const active = (): string | null | undefined =>
+    document.getElementById(tree().getAttribute('aria-activedescendant') ?? '')?.getAttribute('aria-label')
+  const box = (el: HTMLElement): HTMLInputElement => within(el).getByRole('checkbox')
+  const press = async (key: string): Promise<void> => {
+    act(() => void fireEvent.keyDown(tree(), { key }))
+    await settle()
+  }
+
+  // Closed folders are remembered per repository until the app closes.
+  afterEach(async () => {
+    for (const el of screen.queryAllByRole('treeitem', { expanded: false })) await click(el)
+  })
+
+  it('starts on the first file of the tree and walks rows with the arrow keys', async () => {
+    const { app } = await asTree()
+    expect(names()).toEqual(['src, 3 files', 'lib, 2 files', 'Modified b.txt', 'Untracked c.txt', 'Modified a.txt', 'Modified top.txt'])
+    expect(app.now.selection.focusedStatusPath).toBe('src/lib/b.txt')
+
+    await press('ArrowLeft')
+    expect(active()).toBe('lib, 2 files')
+    // The diff stays on the file.
+    expect(app.now.selection.focusedStatusPath).toBe('src/lib/b.txt')
+    await press('ArrowLeft')
+    expect(names()).not.toContain('Modified b.txt')
+    await press('ArrowDown')
+    expect(app.now.selection.focusedStatusPath).toBe('src/a.txt')
+    await press('Home')
+    await press('ArrowRight')
+    expect(active()).toBe('lib, 2 files')
+    await press('Enter')
+    expect(names()).toContain('Modified b.txt')
+    await press('ArrowRight')
+    expect(active()).toBe('Modified b.txt')
+  })
+
+  it('checks every file of a folder, with a mixed state in between', async () => {
+    const { app } = await asTree()
+    await click(box(row('lib, 2 files')))
+    expect(row('lib, 2 files').getAttribute('aria-checked')).toBe('true')
+    expect(row('src, 3 files').getAttribute('aria-checked')).toBe('mixed')
+    expect(box(row('src, 3 files')).indeterminate).toBe(true)
+    await click(button('Stage (2)'))
+    expect(app.api.git.stage.mock.calls).toEqual([[alpha.path, ['src/lib/b.txt', 'src/lib/c.txt']]])
+
+    // Space on the folder: the rest first, then none.
+    await press('Home')
+    await press(' ')
+    expect(row('src, 3 files').getAttribute('aria-checked')).toBe('true')
+    await press(' ')
+    expect(row('src, 3 files').getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('stages a folder from its menu and goes on to the next file', async () => {
+    const { app, setStatus } = await asTree()
+    act(() => void fireEvent.contextMenu(row('lib, 2 files')))
+    setStatus([changed('src/a.txt'), changed('src/lib/b.txt', 'staged'), changed('src/lib/c.txt', 'staged'), changed('top.txt')])
+    await click(screen.getByRole('menuitem', { name: 'Stage 2 files' }))
+    expect(app.api.git.stage.mock.calls).toEqual([[alpha.path, ['src/lib/b.txt', 'src/lib/c.txt']]])
+    expect(app.now.selection).toMatchObject({ focusedStatusPath: 'src/a.txt', diffSide: 'unstaged' })
+    expect(active()).toBe('Modified a.txt')
+
+    act(() => void fireEvent.contextMenu(row('src/lib, 2 files')))
+    await click(screen.getByRole('menuitem', { name: 'Unstage 2 files' }))
+    expect(app.api.git.unstage.mock.calls).toEqual([[alpha.path, ['src/lib/b.txt', 'src/lib/c.txt']]])
+  })
+
+  it('goes back to the file and the folder when staging the folder fails', async () => {
+    const { app } = await asTree()
+    await press('ArrowLeft')
+    app.api.git.stage.mockRejectedValueOnce(new Error('index.lock'))
+    await click(button('Stage (2)'))
+    expect(app.now.app.errors).toHaveLength(1)
+    expect(app.now.selection.focusedStatusPath).toBe('src/lib/b.txt')
+    expect(active()).toBe('lib, 2 files')
+  })
+
+  it('discards the files of a folder it may discard, after the question', async () => {
+    const submodule = { ...changed('src/sub'), submodule: { newCommits: true, modifiedContent: false, untrackedContent: false } }
+    const { app } = await asTree([...FILES, submodule, changed('src/x.txt', 'conflicted')])
+    act(() => void fireEvent.contextMenu(row('src, 5 files')))
+    expect(screen.getByRole('menuitem', { name: 'Stage 5 files (1 as resolved)' })).toBeTruthy()
+    await click(screen.getByRole('menuitem', { name: 'Discard changes in 3 files' }))
+    const dialog = screen.getByRole('dialog', { name: 'Discard changes' })
+    expect(dialog.textContent).toContain('3 files')
+    expect(app.api.git.discard).not.toHaveBeenCalled()
+    await click(within(dialog).getByRole('button', { name: 'Discard' }))
+    expect(app.api.git.discard.mock.calls).toEqual([[alpha.path, ['src/lib/b.txt', 'src/lib/c.txt', 'src/a.txt']]])
+  })
+
+  it('filters to matching files in their opened folders, and folder actions keep to them', async () => {
+    const { app } = await asTree()
+    await click(row('src, 3 files'))
+    expect(names()).toEqual(['src, 3 files', 'Modified top.txt'])
+    const filter = screen.getByRole('textbox', { name: 'Filter files' })
+    act(() => void fireEvent.change(filter, { target: { value: 'b.txt' } }))
+    await settle()
+    expect(names()).toEqual(['src/lib, 1 file', 'Modified b.txt'])
+    act(() => void fireEvent.contextMenu(row('src/lib, 1 file')))
+    await click(screen.getByRole('menuitem', { name: 'Stage 1 file' }))
+    expect(app.api.git.stage.mock.calls).toEqual([[alpha.path, ['src/lib/b.txt']]])
+
+    act(() => void fireEvent.change(filter, { target: { value: '' } }))
+    await settle()
+    expect(names()).toEqual(['src, 3 files', 'Modified top.txt'])
+  })
+
+  it('keeps the file, the checks and the closed folders between list and tree and over a refresh', async () => {
+    const { app, setStatus } = await asTree()
+    await click(row('Untracked c.txt'))
+    await click(box(row('Untracked c.txt')))
+    await click(row('lib, 2 files'))
+    await click(button('List'))
+    expect(app.api.prefs.set).toHaveBeenLastCalledWith({ fileListView: 'list' })
+    expect(screen.queryByRole('tree', { name: 'Changed files' })).toBeNull()
+    expect(screen.getByRole('option', { selected: true }).getAttribute('aria-label')).toBe('Untracked src/lib/c.txt')
+    expect(screen.getAllByRole('option', { checked: true })).toHaveLength(1)
+
+    await click(button('Tree'))
+    setStatus([...FILES, changed('zz.txt')])
+    await app.emit((events) => events.changed(saveOf('zz.txt')))
+    expect(names()).toEqual(['src, 3 files', 'lib, 2 files', 'Modified a.txt', 'Modified top.txt', 'Modified zz.txt'])
+    expect(app.now.selection.focusedStatusPath).toBe('src/lib/c.txt')
+    expect(active()).toBe('lib, 2 files')
+    expect(button('Stage (1)')).toBeTruthy()
   })
 })
 

@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type React from 'react'
 import type { DiffResult, StashEntry, StashFile, StashFiles } from '@shared/ipc'
-import { Banner, FileStatusDot, Modal, RepoFolderBadge } from '../../components/ui'
+import { ChangedFilesList } from '../../components/ChangedFilesList'
+import { Banner, Modal } from '../../components/ui'
 import { omittedFilesNote } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
 import { createDiffNavigation } from '../../logic/diff-navigation'
-import { nextListIndex } from '../../logic/list-nav'
+import { firstListedFile } from '../../logic/file-tree'
 import { useLayoutPrefsState } from '../../state/LayoutProvider'
 import { DiffViewSwitch } from '../diff/DiffViewSwitch'
 import { FileDiffViewer } from '../lazy-monaco-views'
@@ -26,28 +27,32 @@ const dialogStyle: React.CSSProperties = {
   flexDirection: 'column'
 }
 
-const optionId = (index: number): string => `stash-file-${index}`
+const NO_FILES: readonly StashFile[] = []
 
 /** A path can be both a tracked change and an untracked file (removed from the index, kept on disk). */
 const fileKey = (file: StashFile): string => `${file.untracked ? 'untracked' : 'tracked'}:${file.path}`
 
 /** The files in a stash, untracked ones included, with the diff of the selected one. */
 export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): React.JSX.Element {
-  const { diffView, syntaxHighlighting } = useLayoutPrefsState()
+  const { diffView, fileListView, syntaxHighlighting } = useLayoutPrefsState()
   const [diffNavigation] = useState(createDiffNavigation)
   const [content, setContent] = useState<StashFiles | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState(0)
+  const [file, setFile] = useState<StashFile | null>(null)
   const [diff, setDiff] = useState<{ key: string; result: DiffResult } | null>(null)
   const [diffError, setDiffError] = useState<{ key: string; message: string } | null>(null)
   const { reflogSelector: ref, sha } = stash
   const failed = useEffectEvent(onFailed)
+  const loaded = useEffectEvent((result: StashFiles): void => {
+    setContent(result)
+    setFile(firstListedFile(result.files, fileListView === 'tree') ?? null)
+  })
 
   useEffect(() => {
     let cancelled = false
     window.gitManager.git.stashFiles(repoPath, ref, sha).then(
       (result) => {
-        if (!cancelled) setContent(result)
+        if (!cancelled) loaded(result)
       },
       (err) => {
         if (cancelled) return
@@ -60,8 +65,7 @@ export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): 
     }
   }, [repoPath, ref, sha])
 
-  const files = content?.files ?? []
-  const file = files[selected]
+  const files = content?.files ?? NO_FILES
   const key = file ? fileKey(file) : ''
   useEffect(() => {
     if (!file) return
@@ -83,14 +87,6 @@ export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): 
     }
   }, [repoPath, ref, sha, file, key])
 
-  const onListKeyDown = (e: React.KeyboardEvent<HTMLUListElement>): void => {
-    const next = nextListIndex(e.key, selected, files.length)
-    if (next === null) return
-    e.preventDefault()
-    setSelected(next)
-    document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' })
-  }
-
   return (
     <Modal
       title={`Files in ${ref}`}
@@ -104,31 +100,18 @@ export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): 
       </p>
       {error && <Banner>{error}</Banner>}
       <div className="file-history-layout">
-        <ul
-          className="file-list file-history-list"
-          role="listbox"
-          aria-label="Files in the stash"
-          tabIndex={0}
-          aria-activedescendant={file ? optionId(selected) : undefined}
-          onKeyDown={onListKeyDown}
+        <ChangedFilesList
+          label="Files in the stash"
+          className="file-history-list"
+          idPrefix="stash-file"
+          listKey={sha}
+          files={files}
+          keyOf={fileKey}
+          kindOf={(f) => (f.untracked ? 'untracked' : f.status)}
+          selected={file}
+          onSelect={setFile}
+          omitted={content?.omittedFiles}
         >
-          {files.map((f, index) => (
-            <li
-              key={fileKey(f)}
-              id={optionId(index)}
-              role="option"
-              aria-selected={index === selected}
-              className={index === selected ? 'active' : ''}
-              onClick={() => setSelected(index)}
-              title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-            >
-              <div className="row-inline">
-                <FileStatusDot kind={f.untracked ? 'untracked' : f.status} oldPath={f.oldPath} />
-                <span className="cell-ellipsis">{f.path}</span>
-                <RepoFolderBadge submodule={f.submodule} />
-              </div>
-            </li>
-          ))}
           {content?.omittedFiles ? (
             <li className="muted" role="presentation">
               {omittedFilesNote(content.omittedFiles)}
@@ -139,7 +122,7 @@ export function StashFilesModal({ repoPath, stash, onClose, onFailed }: Props): 
               {content ? 'No file changes' : 'Loading…'}
             </li>
           )}
-        </ul>
+        </ChangedFilesList>
         <div className="diff-host">
           <div className="diff-toolbar">
             {file && (

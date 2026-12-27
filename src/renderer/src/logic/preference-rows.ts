@@ -14,13 +14,13 @@ interface ToggleRow {
 
 /** One of a few values, shown as a segmented control. */
 type ChoiceRow = {
-  [K in 'theme' | 'detailDock' | 'diffView']: {
+  [K in 'theme' | 'detailDock' | 'fileListView' | 'diffView']: {
     kind: 'choice'
     key: K
     label: string
     options: { value: AppPreferences[K]; label: string }[]
   }
-}['theme' | 'detailDock' | 'diffView']
+}['theme' | 'detailDock' | 'fileListView' | 'diffView']
 
 export type PreferenceRow = ToggleRow | ChoiceRow
 
@@ -51,6 +51,15 @@ export const PREFERENCE_SECTIONS: PreferenceSection[] = [
         options: [
           { value: 'bottom', label: 'Bottom' },
           { value: 'right', label: 'Right' }
+        ]
+      },
+      {
+        kind: 'choice',
+        key: 'fileListView',
+        label: 'Lists of changed files',
+        options: [
+          { value: 'list', label: 'List' },
+          { value: 'tree', label: 'Tree' }
         ]
       }
     ]

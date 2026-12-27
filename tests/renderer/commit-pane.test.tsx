@@ -1,16 +1,21 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { FileChange, RepoSessionSnapshot } from '@shared/ipc'
+import type { AppPreferences, FileChange, RepoSessionSnapshot } from '@shared/ipc'
 import { CommitDetailPane } from '@renderer/src/features/commit-detail/CommitDetailPane'
 import { commit, commits, historyPage, sha, snapshot } from './helpers/fixtures'
 import { renderApp, settle, type RenderedApp } from './helpers/render-app'
 
 async function showCommit(
   n: number,
-  { state = {}, files = [] }: { state?: Partial<RepoSessionSnapshot>; files?: FileChange[] } = {}
+  {
+    state = {},
+    files = [],
+    prefs = {}
+  }: { state?: Partial<RepoSessionSnapshot>; files?: FileChange[]; prefs?: Partial<AppPreferences> } = {}
 ): Promise<RenderedApp> {
   const app = await renderApp(
     {
+      prefs,
       overrides: {
         repo: { refresh: async () => snapshot(state) },
         history: {
@@ -76,5 +81,44 @@ describe('the menu of a file in a commit', () => {
     act(() => void fireEvent.click(item(NEEDS_FILE[2]!)))
     await settle()
     expect(app.now.app.errors).toMatchObject([{ message: 'kept.txt is not in the working tree any more.' }])
+  })
+})
+
+describe('the files of a commit as a tree', () => {
+  const files: FileChange[] = [
+    { path: 'README.md', status: 'modified' },
+    { path: 'src/app/main.ts', status: 'renamed', oldPath: 'src/main.ts' },
+    { path: 'src/app/ui/view.ts', status: 'added' }
+  ]
+  const press = async (key: string): Promise<void> => {
+    act(() => void fireEvent.keyDown(screen.getByRole('tree', { name: 'Changed files' }), { key }))
+    await settle(200)
+  }
+  const rows = (): (string | null)[] => screen.getAllByRole('treeitem').map((el) => el.textContent)
+
+  it('starts on its first file, and the arrow keys show diffs and close folders', async () => {
+    const app = await showCommit(2, { files, prefs: { fileListView: 'tree' } })
+    expect(rows()).toEqual(['src/app2', 'ui1', 'Aview.ts', 'Rmain.ts← src/main.ts', 'MREADME.md'])
+    expect(app.now.selection.selectedFile?.path).toBe('src/app/ui/view.ts')
+    await press('ArrowDown')
+    expect(app.now.selection.selectedFile?.path).toBe('src/app/main.ts')
+    await press('ArrowLeft')
+    await press('ArrowLeft')
+    expect(rows()).toEqual(['src/app2', 'MREADME.md'])
+    // The folder is active, the diff stays.
+    expect(app.now.selection.selectedFile?.path).toBe('src/app/main.ts')
+
+    // The same file and folders after a look at the list.
+    act(() => void fireEvent.click(screen.getByRole('button', { name: 'List' })))
+    await settle()
+    expect(screen.getByRole('option', { selected: true }).textContent).toContain('src/app/main.ts')
+    act(() => void fireEvent.click(screen.getByRole('button', { name: 'Tree' })))
+    await settle()
+    expect(rows()).toEqual(['src/app2', 'MREADME.md'])
+
+    // Another commit starts with every folder open.
+    await app.run(({ tree }) => tree.selectCommit(sha(1)))
+    await settle(200)
+    expect(within(screen.getByRole('tree', { name: 'Changed files' })).getAllByRole('treeitem')).toHaveLength(5)
   })
 })

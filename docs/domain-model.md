@@ -99,6 +99,7 @@ Commit drafts use Chromium local storage under `git-manager:commit-draft:<reposi
 |---|---|
 | `liveStatusWatch` | Default on; drives [`repo-watcher.ts`](../src/main/repo-watcher.ts) |
 | `historyFilter` | `all` or `current` branch |
+| `fileListView` | `list` (default) or `tree`: every list of changed files — Changes, a commit, Compare, a stash ([Folder tree](features/working-tree.md#folder-tree)) |
 | `diffView`, `diffWordWrap`, `diffIgnoreWhitespace`, `syntaxHighlighting` | Apply to every diff; defaults `inline`, off, off, on ([Diff view](features/working-tree.md#diff-view)) |
 | `branchesExpanded` | Local branches in the sidebar; open by default |
 | `externalEditor` / `externalTerminal` | Full path of a program, or null for the system's default program and the first terminal found ([Preferences](features/preferences.md)) |

@@ -18,11 +18,14 @@ export function splitPath(path: string): PathLabel {
  * A file renamed inside its folder names only the old file.
  */
 export function pathDetail(path: string, oldPath?: string): string {
-  const { folder } = splitPath(path)
-  if (!oldPath) return folder
+  return [splitPath(path).folder, renameDetail(path, oldPath)].filter(Boolean).join(' ')
+}
+
+/** The same without the folder, for a row that is already below it. */
+export function renameDetail(path: string, oldPath?: string): string {
+  if (!oldPath) return ''
   const old = splitPath(oldPath)
-  const from = `← ${old.folder === folder ? old.name : oldPath}`
-  return folder ? `${folder} ${from}` : from
+  return `← ${old.folder === splitPath(path).folder ? old.name : oldPath}`
 }
 
 /** The full path for a tooltip; a rename or copy shows the old and the new one. */

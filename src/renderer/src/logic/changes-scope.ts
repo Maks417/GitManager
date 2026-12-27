@@ -48,26 +48,37 @@ export function rowAction(entry: StatusEntry, side: FileSide): FileAction | null
 }
 
 export interface ActionScope {
-  /** `checked`: the checked files decide, also when the action suits none of them. */
-  source: 'checked' | 'focused' | 'none'
+  /** `checked`: the checked files decide, also when the action suits none of them. `folder`: those below the active folder. */
+  source: 'checked' | 'focused' | 'folder' | 'none'
   paths: string[]
+  /** The active folder. */
+  folder?: string
   /** Why there is nothing to act on, when the focused row is a submodule or nested repository the action leaves alone. */
   reason?: string
 }
 
 /**
  * The files Stage, Unstage or Discard acts on: the checked ones it applies to or, with none checked, the
- * focused row. `shown` is what the filter lets through; a hidden file is never part of it.
+ * focused row: a file or, in a tree, a folder with the files below it. `shown` is what the filter lets through; a
+ * hidden file is never part of it.
  */
 export function actionScope(
   action: FileAction,
   shown: readonly StatusEntry[],
   checked: ReadonlySet<string>,
-  focused: { path: string | null; side: FileSide }
+  focused: { path: string | null; side: FileSide },
+  folder: { path: string; side: FileSide; entries: readonly StatusEntry[] } | null = null
 ): ActionScope {
   const checkedShown = shown.filter((s) => checked.has(s.path))
   if (checkedShown.length > 0) {
     return { source: 'checked', paths: checkedShown.filter((s) => canApply(action, s)).map((s) => s.path) }
+  }
+  if (folder) {
+    if (folder.side !== actionSide(action)) return { source: 'none', paths: [] }
+    const { paths, reason } = folderScope(action, folder.entries)
+    return paths.length > 0
+      ? { source: 'folder', folder: folder.path, paths }
+      : { source: 'none', paths, ...(reason && { reason }) }
   }
   const entry = focused.side === actionSide(action) ? shown.find((s) => s.path === focused.path) : undefined
   if (entry && canApply(action, entry)) return { source: 'focused', paths: [entry.path] }
@@ -75,10 +86,34 @@ export function actionScope(
   return { source: 'none', paths: [], ...(reason && { reason }) }
 }
 
+/** The files below a folder that an action applies to; without any, why, when they are left alone for a reason. */
+function folderScope(action: FileAction, entries: readonly StatusEntry[]): { paths: string[]; reason: string | null } {
+  const paths = entries.filter((s) => canApply(action, s)).map((s) => s.path)
+  const reason = paths.length > 0 ? null : (entries.map((s) => blockedReason(action, s)).find(Boolean) ?? null)
+  return { paths, reason }
+}
+
 const VERBS: Record<FileAction, string> = { stage: 'Stage', unstage: 'Unstage', discard: 'Discard' }
 
 const countFiles = (count: number, adjective = ''): string =>
   `${count} ${adjective}file${count === 1 ? '' : 's'}`
+
+export interface FolderAction {
+  label: string
+  paths: string[]
+  /** Why there is nothing to act on. */
+  reason: string | null
+}
+
+/** What the menu of a folder offers. The number tells that it is all files below it, or fewer when some are left alone. */
+export function folderAction(action: FileAction, entries: readonly StatusEntry[]): FolderAction {
+  const { paths, reason } = folderScope(action, entries)
+  const files = countFiles(paths.length)
+  if (action === 'discard') return { label: `Discard changes in ${files}`, paths, reason }
+  // Staging a conflicted file marks it as resolved, as with the Stage button.
+  const conflicts = action === 'stage' ? entries.filter((s) => s.conflicted).length : 0
+  return { label: `${VERBS[action]} ${files}${conflicts > 0 ? ` (${conflicts} as resolved)` : ''}`, paths, reason }
+}
 
 export interface ActionLabel {
   text: string
@@ -92,6 +127,10 @@ export function actionLabel(action: FileAction, scope: ActionScope): ActionLabel
   const verb = VERBS[action]
   if (scope.source === 'focused') {
     return { text: verb, hint: `${verb} the focused file`, title: `${verb} ${scope.paths[0]}` }
+  }
+  if (scope.source === 'folder') {
+    const all = `${verb} ${countFiles(scope.paths.length)} in ${scope.folder}`
+    return { text: `${verb} (${scope.paths.length})`, hint: all, title: all }
   }
   if (scope.paths.length === 0) {
     const what = scope.source === 'checked' ? 'checked' : 'checked or focused'
@@ -119,17 +158,22 @@ export const shownCount = (shown: number, total: number, filtering: boolean): st
 
 /**
  * Where the focus goes when `acted` leave the list the focused file is in: the next file that stays, or
- * else the one before. Null when the focused file is not leaving or nothing else is left.
+ * else the one before. Null when the focused file is not leaving or nothing else is left. Files `isOnShow` turns
+ * down, in the closed folders of a tree, are only taken when there is no other.
  */
 export function focusAfterAction(
   list: readonly StatusEntry[],
   focusedPath: string | null,
-  acted: readonly string[]
+  acted: readonly string[],
+  isOnShow: (path: string) => boolean = () => true
 ): string | null {
   const leaving = new Set(acted)
   if (focusedPath === null || !leaving.has(focusedPath)) return null
   const index = list.findIndex((s) => s.path === focusedPath)
   if (index < 0) return null
   const stays = (s: StatusEntry): boolean => !leaving.has(s.path)
-  return (list.slice(index + 1).find(stays) ?? list.slice(0, index).findLast(stays))?.path ?? null
+  const after = list.slice(index + 1).filter(stays)
+  const before = list.slice(0, index).filter(stays)
+  const onShow = (s: StatusEntry): boolean => isOnShow(s.path)
+  return (after.find(onShow) ?? before.findLast(onShow) ?? after[0] ?? before.at(-1))?.path ?? null
 }

@@ -62,7 +62,7 @@ export const SHORTCUTS = [
 
   { id: 'commit', group: 'Changes', description: 'Commit, from the commit message box', keys: ['CmdOrCtrl+Enter'] },
   { id: 'stage', group: 'Changes', description: 'Stage or unstage the file', keys: ['Enter'] },
-  { id: 'check-file', group: 'Changes', description: 'Check or uncheck the file', keys: ['Space'] },
+  { id: 'check-file', group: 'Changes', description: 'Check or uncheck the file, or every file in the folder', keys: ['Space'] },
   { id: 'discard', group: 'Changes', description: "Discard the file's unstaged changes, after a confirmation", keys: ['Delete', 'Backspace'] },
   { id: 'file-filter-clear', group: 'Changes', description: 'Clear the file filter, then go back to the files', keys: ['Esc'] },
 
@@ -76,6 +76,8 @@ export const SHORTCUTS = [
   { id: 'list-move', group: 'Dialogs and lists', description: 'Move through commits, files, repositories, branches and menus', keys: ['Up', 'Down'] },
   { id: 'list-page', group: 'Dialogs and lists', description: 'Move a page up / down', keys: ['PageUp', 'PageDown'] },
   { id: 'list-ends', group: 'Dialogs and lists', description: 'Go to the first / last row', keys: ['Home', 'End'] },
+  { id: 'file-folder', group: 'Dialogs and lists', description: 'File tree: open the folder or go into it / close it or go to its parent', keys: ['Right', 'Left'] },
+  { id: 'file-folder-toggle', group: 'Dialogs and lists', description: 'File tree: open or close the folder', keys: ['Enter'] },
   { id: 'row-menu', group: 'Dialogs and lists', description: "Open the row's menu", keys: ['Shift+F10', 'Menu'], macKeys: ['Shift+F10'] },
   { id: 'dialog-confirm', group: 'Dialogs and lists', description: 'Confirm the dialog, unless it deletes or discards something', keys: ['Enter'] },
   { id: 'dialog-close', group: 'Dialogs and lists', description: 'Close the dialog or menu', keys: ['Esc'] },

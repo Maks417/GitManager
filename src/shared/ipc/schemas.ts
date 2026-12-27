@@ -613,6 +613,8 @@ function sizePref(min: number, max: number, fallback: number) {
 export const AppPreferencesSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']).default('system').catch('system'),
   detailDock: z.enum(['right', 'bottom']).default('bottom').catch('bottom'),
+  /** Lists of changed files: every file with its path, or the files in their folders. */
+  fileListView: z.enum(['list', 'tree']).default('list').catch('list'),
   /** File diffs: the changes inline in one file, or the old and the new file side by side. */
   diffView: z.enum(['inline', 'side-by-side']).default('inline').catch('inline'),
   /** File diffs: long lines continue on the next row instead of running past the edge. */

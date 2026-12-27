@@ -59,7 +59,7 @@ export async function compareRefs(repoPath: string, request: CompareRequest): Pr
   return { baseSha, targetSha, ...limitFileList(files, MAX_COMPARED_FILES), additions, deletions, binaryFiles }
 }
 
-/** Files listed by a comparison: its dialog renders every row. */
+/** Files listed by a comparison. */
 const MAX_COMPARED_FILES = 5000
 
 export async function getComparisonDiff(repoPath: string, request: CompareDiffRequest) {

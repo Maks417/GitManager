@@ -35,6 +35,7 @@ export function useLayoutPrefs(): {
   remoteBranchesExpanded: boolean
   worktreesExpanded: boolean
   detailDock: 'right' | 'bottom'
+  fileListView: AppPreferences['fileListView']
   diffView: AppPreferences['diffView']
   diffWordWrap: boolean
   diffIgnoreWhitespace: boolean
@@ -50,6 +51,7 @@ export function useLayoutPrefs(): {
   toggleWorktrees: () => void
   setThemePref: (theme: ThemePreference) => void
   setHistoryFilter: (historyFilter: AppPreferences['historyFilter']) => void
+  setFileListView: (view: AppPreferences['fileListView']) => void
   setDiffView: (diffView: AppPreferences['diffView']) => void
   setDiffWordWrap: (enabled: boolean) => void
   setDiffIgnoreWhitespace: (enabled: boolean) => void
@@ -86,6 +88,7 @@ export function useLayoutPrefs(): {
   const remoteBranchesExpanded = Boolean(prefs?.remoteBranchesExpanded)
   const worktreesExpanded = Boolean(prefs?.worktreesExpanded)
   const detailDock = prefs?.detailDock === 'right' ? 'right' : 'bottom'
+  const fileListView = prefs?.fileListView === 'tree' ? 'tree' : 'list'
   const diffView = prefs?.diffView === 'side-by-side' ? 'side-by-side' : 'inline'
   const diffWordWrap = Boolean(prefs?.diffWordWrap)
   const diffIgnoreWhitespace = Boolean(prefs?.diffIgnoreWhitespace)
@@ -173,6 +176,10 @@ export function useLayoutPrefs(): {
     save({ historyFilter })
   }, [save])
 
+  const setFileListView = useCallback((view: AppPreferences['fileListView']): void => {
+    save({ fileListView: view })
+  }, [save])
+
   const setDiffView = useCallback((view: AppPreferences['diffView']): void => {
     save({ diffView: view })
   }, [save])
@@ -221,6 +228,7 @@ export function useLayoutPrefs(): {
     remoteBranchesExpanded,
     worktreesExpanded,
     detailDock,
+    fileListView,
     diffView,
     diffWordWrap,
     diffIgnoreWhitespace,
@@ -236,6 +244,7 @@ export function useLayoutPrefs(): {
     toggleWorktrees,
     setThemePref,
     setHistoryFilter,
+    setFileListView,
     setDiffView,
     setDiffWordWrap,
     setDiffIgnoreWhitespace,

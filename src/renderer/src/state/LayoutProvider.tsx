@@ -16,6 +16,7 @@ export type LayoutPrefs = Pick<
   | 'remoteBranchesExpanded'
   | 'worktreesExpanded'
   | 'detailDock'
+  | 'fileListView'
   | 'diffView'
   | 'diffWordWrap'
   | 'diffIgnoreWhitespace'
@@ -29,6 +30,7 @@ export type LayoutPrefs = Pick<
   | 'toggleWorktrees'
   | 'setThemePref'
   | 'setHistoryFilter'
+  | 'setFileListView'
   | 'setDiffView'
   | 'setDiffWordWrap'
   | 'setDiffIgnoreWhitespace'
@@ -126,6 +128,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       remoteBranchesExpanded: layout.remoteBranchesExpanded,
       worktreesExpanded: layout.worktreesExpanded,
       detailDock: layout.detailDock,
+      fileListView: layout.fileListView,
       diffView: layout.diffView,
       diffWordWrap: layout.diffWordWrap,
       diffIgnoreWhitespace: layout.diffIgnoreWhitespace,
@@ -139,6 +142,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       toggleWorktrees: layout.toggleWorktrees,
       setThemePref: layout.setThemePref,
       setHistoryFilter: layout.setHistoryFilter,
+      setFileListView: layout.setFileListView,
       setDiffView: layout.setDiffView,
       setDiffWordWrap: layout.setDiffWordWrap,
       setDiffIgnoreWhitespace: layout.setDiffIgnoreWhitespace,
@@ -153,6 +157,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       layout.remoteBranchesExpanded,
       layout.worktreesExpanded,
       layout.detailDock,
+      layout.fileListView,
       layout.diffView,
       layout.diffWordWrap,
       layout.diffIgnoreWhitespace,
@@ -166,6 +171,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       layout.toggleWorktrees,
       layout.setThemePref,
       layout.setHistoryFilter,
+      layout.setFileListView,
       layout.setDiffView,
       layout.setDiffWordWrap,
       layout.setDiffIgnoreWhitespace,
