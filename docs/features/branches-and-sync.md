@@ -15,7 +15,7 @@ Operate on branches and remotes: checkout (local and remote-tracking), create/re
 3. Sync menu: Fetch, Pull, Push. It opens with its first item focused; ↑ / ↓ go round the items, and Escape closes it and returns focus to Sync.
    A branch without an upstream opens **Publish branch** for destination review. A tracked branch also offers **Push to**. URLs are managed through **Repository → Manage Remotes**; upstreams through the branch’s **⋯ → Tracking** ([Remotes & publishing](remotes-and-publishing.md)).
    After a push, the success line offers **Create pull request** (**Create merge request** on GitLab), which opens the host's page for it in the browser. The same action is in the branch's menu, and for the current branch in the Repository menu.
-4. Merge / Rebase open a branch picker, and are in the menu of every local and remote branch; conflicts open the merge editor.
+4. Merge / Rebase (onto another branch; to tidy commits, see [Interactive rebase](interactive-rebase.md)) open a branch picker, and are in the menu of every local and remote branch; conflicts open the merge editor.
 5. While rebasing, Continue / Skip commit / Abort are available from the merge editor and the Changes pane. While merging (`MERGE_HEAD` exists), Abort merge is available in both, and committing from Changes concludes the merge. A cherry-pick or revert that stopped is continued, skipped or aborted in the same places ([Commit actions](commit-actions.md)).
 
 ## Key modules & files

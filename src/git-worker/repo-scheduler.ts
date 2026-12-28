@@ -120,6 +120,8 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   rebaseContinue: MUTATE,
   rebaseAbort: MUTATE,
   rebaseSkip: MUTATE,
+  getEditableCommits: READ,
+  editCommits: MUTATE,
   isRebaseInProgress: READ_BG,
   isMergeInProgress: READ_BG,
   mergeAbort: MUTATE,

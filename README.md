@@ -68,6 +68,7 @@
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
 | **Recovery** | Restore tracked-change backups and dropped stashes, and create branches from saved commits or recent HEAD history |
 | **Commit actions** | Check out, cherry-pick, revert, reset, compare, and create, push or delete tags from a commit's menu |
+| **Interactive rebase** | Reorder, squash, fix up, reword and drop your newest commits in one dialog, with a backup saved first |
 | **File history & blame** | Follow a file across renames and see which commits introduced its lines |
 | **Merge editor** | Three-way conflict resolution: colored conflicts and scrollbar marks, F7 navigation, inline accept actions, panes that scroll together, columns or stacked layout |
 | **Submodules & Git LFS** | Shows changed submodules and Git LFS files in plain words instead of as pointer text; it does not update submodules or download LFS files |
@@ -211,6 +212,8 @@ Most of the other keys act on the part of the window that has the focus (<kbd>Al
 | <kbd>Esc</kbd> | Sidebar | Clear the branch filter |
 | <kbd>Enter</kbd> | History | Go from the commit list to the commit's files |
 | <kbd>Esc</kbd> | History | Go back from the commit's files to the commit list |
+| <kbd>K</kbd> / <kbd>R</kbd> / <kbd>S</kbd> / <kbd>F</kbd> / <kbd>D</kbd> | History | Edit commits: keep, reword, squash, fix up or drop the commit |
+| <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>Alt</kbd>+<kbd>↓</kbd> | History | Edit commits: move the commit up / down |
 | <kbd>Alt</kbd>+<kbd>Enter</kbd> | History | Search suggestions: go to the tip of the branch |
 | <kbd>Esc</kbd> | History | Search box: close the suggestions, then clear the search |
 | <kbd>Enter</kbd> | Changes | Stage or unstage the file |
@@ -338,6 +341,7 @@ Full write-up: [`docs/architecture.md`](docs/architecture.md).
 | [Privacy](docs/privacy.md) | What goes over the network, what is stored where |
 | [History graph](docs/features/history-graph.md) | Topology UI |
 | [Commit actions](docs/features/commit-actions.md) | Cherry-pick, revert, reset, checkout, tags |
+| [Interactive rebase](docs/features/interactive-rebase.md) | Reorder, squash, fix up, reword and drop commits |
 | [File history](docs/features/file-history.md) | One file's commits, across renames |
 | [Blame](docs/features/blame.md) | The commit behind each line |
 | [Working tree](docs/features/working-tree.md) | Changes & commits |

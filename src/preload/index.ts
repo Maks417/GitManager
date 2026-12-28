@@ -119,6 +119,9 @@ const api = {
     rebaseAbort: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.rebaseAbort, repoPath),
     rebaseInProgress: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.rebaseInProgress, repoPath),
     rebaseSkip: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.rebaseSkip, repoPath),
+    editableCommits: (repoPath: string, from: string) =>
+      ipcRenderer.invoke(IpcChannels.git.editableCommits, repoPath, from),
+    editCommits: (request: unknown) => ipcRenderer.invoke(IpcChannels.git.editCommits, request),
     mergeAbort: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.mergeAbort, repoPath),
     mergeInProgress: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.mergeInProgress, repoPath),
     cherryPick: (repoPath: string, sha: string) => ipcRenderer.invoke(IpcChannels.git.cherryPick, repoPath, sha),

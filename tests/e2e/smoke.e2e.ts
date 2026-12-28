@@ -408,6 +408,51 @@ describe('Git Manager', () => {
     expect(await git(repo, 'ls-files', '--unmerged')).toBe('')
   })
 
+  it('squashes two commits from History, with a new message', async () => {
+    const repo = await coffeeRepo()
+    const { page } = await launchApp({ repos: [repo] })
+    await rowOf(page, 'Add the menu').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Edit commits from here…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit commits of main' })
+    await dialog.locator('[data-edit-commit]:focus', { hasText: 'Add the menu' }).waitFor()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('s')
+    const message = dialog.getByLabel('Message of the 2 commits combined')
+    expect(await message.inputValue()).toBe('Add the menu\n\nServe cortado')
+    await message.fill('# The "menu", with $(cortado)')
+    await dialog.getByText('1 commit stays, 1 is combined into it. 1 gets a new message.').waitFor()
+    await button(dialog, 'Start rebase').click()
+    await dialog.waitFor({ state: 'detached' })
+
+    await expect.poll(() => subjects(page)).toEqual(['# The "menu", with $(cortado)', 'Initial commit'])
+    await page.locator('.history-row.selected', { hasText: 'The "menu"' }).waitFor()
+    expect(await git(repo, 'log', '-1', '--format=%B')).toBe('# The "menu", with $(cortado)\n\n')
+    expect(read(repo, 'menu.txt')).toBe('espresso\ncortado\n')
+    expect(await git(repo, 'status', '--porcelain')).toBe('')
+  })
+
+  it('stops on the conflict of a reorder, and Abort brings the branch back', async () => {
+    const repo = await coffeeRepo()
+    const before = await git(repo, 'rev-parse', 'HEAD')
+    const { page } = await launchApp({ repos: [repo] })
+    await rowOf(page, 'Add the menu').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Edit commits from here…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit commits of main' })
+    await dialog.locator('[data-edit-commit]:focus').waitFor()
+    await page.keyboard.press('Alt+ArrowDown')
+    await button(dialog, 'Start rebase').click()
+
+    const editor = page.getByRole('dialog', { name: 'menu.txt' })
+    await button(editor, 'Abort rebase').click()
+    await button(page.getByRole('dialog', { name: 'Abort rebase' }), 'Abort rebase').click()
+    await editor.waitFor({ state: 'detached' })
+    await idle(page)
+    expect(await git(repo, 'rev-parse', 'HEAD')).toBe(before)
+    expect(await headBranch(repo)).toBe('main')
+    expect(await git(repo, 'status', '--porcelain')).toBe('')
+    await expect.poll(() => subjects(page)).toEqual(['Serve cortado', 'Add the menu', 'Initial commit'])
+  })
+
   // Some systems package http-backend apart from Git; without it there is no server to sign in to.
   it.skipIf(!findHttpBackend())('asks for the sign-in a remote wants, fetches with it, and takes Cancel for an answer', async () => {
     const root = tempFolder('served')

@@ -101,6 +101,8 @@ export const IpcChannels = {
     rebaseAbort: 'git:rebase-abort',
     rebaseInProgress: 'git:rebase-in-progress',
     rebaseSkip: 'git:rebase-skip',
+    editableCommits: 'git:editable-commits',
+    editCommits: 'git:edit-commits',
     mergeAbort: 'git:merge-abort',
     mergeInProgress: 'git:merge-in-progress',
     cherryPick: 'git:cherry-pick',

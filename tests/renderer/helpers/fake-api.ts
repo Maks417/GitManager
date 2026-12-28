@@ -181,6 +181,8 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       rebaseAbort: done,
       rebaseInProgress: async () => false,
       rebaseSkip: noConflicts,
+      editableCommits: notFaked('git.editableCommits'),
+      editCommits: noConflicts,
       mergeAbort: done,
       mergeInProgress: async () => false,
       cherryPick: noConflicts,

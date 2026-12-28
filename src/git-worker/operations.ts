@@ -59,6 +59,8 @@ export {
   pushTag
 } from './ops/branches'
 
+export { getEditableCommits, editCommits } from './ops/edit-commits'
+
 export {
   cherryPickCommit,
   revertCommit,

@@ -106,6 +106,20 @@ export const confirmRebase = (ref: string, onRemote = false): ConfirmRequest => 
   confirmLabel: 'Rebase'
 })
 
+/** In the dialog that edits commits, when some of them are on a remote-tracking branch. */
+export const editingPushedCommits = (pushed: number, total: number): string =>
+  `${pushed === total ? (total === 1 ? 'This commit is' : 'These commits are') : `${pushed} of these ${total} commits ${pushed === 1 ? 'is' : 'are'}`} already on a remote, so others may have ${pushed === 1 ? 'it' : 'them'}. After changing pushed commits you will need to force push.`
+
+export const confirmDiscardCommitEdits: ConfirmRequest = {
+  title: 'Discard edited messages',
+  message: 'Close without changing the commits? The messages you typed are lost.',
+  confirmLabel: 'Discard',
+  danger: true
+}
+
+export const rebaseStopped = (reason: string): string =>
+  `The rebase stopped part way. Continue or abort it in Changes. Git said:\n\n${reason}`
+
 export const confirmDeleteBranch = (name: string): ConfirmRequest => ({
   title: 'Delete branch',
   message: `Delete branch "${name}"? ${RECOVERY_NOTE}`,

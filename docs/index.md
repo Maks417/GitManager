@@ -30,6 +30,7 @@ Start at the root [README](../README.md).
 | Repository management | [repository-management](features/repository-management.md) |
 | History graph | [history-graph](features/history-graph.md) |
 | Commit actions | [commit-actions](features/commit-actions.md) |
+| Interactive rebase | [interactive-rebase](features/interactive-rebase.md) |
 | File history | [file-history](features/file-history.md) |
 | Blame | [blame](features/blame.md) |
 | Working tree & commits | [working-tree](features/working-tree.md) |

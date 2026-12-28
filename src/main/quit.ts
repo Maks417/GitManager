@@ -13,6 +13,7 @@ const OPERATIONS: Record<string, string> = {
   rebaseOnto: 'a rebase',
   rebaseContinue: 'a rebase',
   rebaseSkip: 'a rebase',
+  editCommits: 'a rebase',
   rebaseAbort: 'aborting a rebase',
   commit: 'a commit',
   cherryPickCommit: 'a cherry-pick',

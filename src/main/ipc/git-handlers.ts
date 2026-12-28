@@ -5,6 +5,7 @@ import {
   SetUpstreamRequestSchema,
   ApplyPartialRequestSchema,
   CredentialAnswerSchema,
+  EditCommitsRequestSchema,
   IpcChannels,
   RecoveryPageRequestSchema,
   RemoteOpRequestSchema,
@@ -214,6 +215,15 @@ export function registerGitHandlers(): void {
   ipcMain.handle(IpcChannels.git.rebaseSkip, async (event, repoPath: unknown) => {
     assertSender(event)
     return git.rebaseSkip(parseRepoPath(repoPath))
+  })
+  ipcMain.handle(IpcChannels.git.editableCommits, async (event, repoPath: unknown, from: unknown) => {
+    assertSender(event)
+    return git.getEditableCommits(parseRepoPath(repoPath), parseSha(from))
+  })
+  ipcMain.handle(IpcChannels.git.editCommits, async (event, raw: unknown) => {
+    assertSender(event)
+    const { repoPath, ...request } = EditCommitsRequestSchema.parse(raw)
+    return git.editCommits(parseRepoPath(repoPath), request)
   })
   ipcMain.handle(IpcChannels.git.mergeAbort, async (event, repoPath: unknown) => {
     assertSender(event)

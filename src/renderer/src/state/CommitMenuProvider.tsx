@@ -3,6 +3,7 @@ import type React from 'react'
 import type { Commit } from '@shared/ipc'
 import { ContextMenu, type MenuItem } from '../components/ui'
 import { CreateBranchModal } from '../features/branches/CreateBranchModal'
+import { EditCommitsModal } from '../features/commit-actions/EditCommitsModal'
 import { ResetModal } from '../features/commit-actions/ResetModal'
 import { TagModal } from '../features/commit-actions/TagModal'
 import { CompareModal } from '../features/comparison/CompareModal'
@@ -14,7 +15,8 @@ import {
   confirmRebase,
   confirmRevert
 } from '../lib/copy'
-import { canMoveTo, operationBlocked } from '../logic/commit-actions'
+import { canMoveTo, operationBlocked, operationReason } from '../logic/commit-actions'
+import { editCommitsProblem } from '../logic/edit-commits'
 import { useAppStatus, useAppStatusActions } from './AppStatusProvider'
 import { useConfirm } from './ConfirmProvider'
 import { useRequiredContext } from './context'
@@ -28,20 +30,20 @@ export interface CommitMenu {
   openCommitMenu: (commit: Commit, point: { x: number; y: number }) => void
 }
 
-type CommitDialog = { kind: 'branch' | 'tag' | 'reset' | 'compare'; commit: Commit } | null
+type CommitDialog = { kind: 'branch' | 'tag' | 'edit' | 'reset' | 'compare'; commit: Commit } | null
 
 const CommitMenuContext = createContext<CommitMenu | null>(null)
 
 /**
  * The actions on one commit, for the History list (right-click, Shift+F10) and the commit pane's More menu:
- * check out, branch and tag here, merge, rebase, cherry-pick, revert, reset, tags, copy.
+ * check out, branch and tag here, merge, rebase, cherry-pick, revert, edit commits, reset, tags, copy.
  */
 export function CommitMenuProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const { busy } = useAppStatus()
   const { copyText } = useAppStatusActions()
   const { activeRepo, currentBranch, rebaseInProgress, mergeInProgress, sequencerOp } = useSession()
   const { status } = useStatus()
-  const { headSha } = useHistoryState()
+  const { headSha, commits } = useHistoryState()
   const actions = useGitActions()
   const { openWorktreeDialog } = useDialogActions()
   const confirm = useConfirm()
@@ -63,6 +65,7 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
     const activity = { busy, rebaseInProgress, mergeInProgress, sequencerOp }
     const blocked = operationBlocked(activity)
     const stays = !canMoveTo(commit.sha, headSha, activity)
+    const editProblem = editCommitsProblem(commit.sha, headSha, branch, commits)
     const hasRemote = (activeRepo?.remotes.length ?? 0) > 0
     const tags = commit.refs.filter((r) => r.type === 'tag').map((r) => r.name)
     const afterConfirm = (request: Parameters<typeof confirm>[0], then: () => void) => (): void => {
@@ -111,6 +114,13 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
         onSelect: afterConfirm(confirmRevert(short, commit.subject, onto), () =>
           void actions.runMergeOrRebase('revert', commit.sha)
         )
+      },
+      {
+        label: 'Edit commits from here…',
+        separatorBefore: true,
+        disabled: blocked || editProblem !== null,
+        reason: blocked ? operationReason(activity) : (editProblem ?? undefined),
+        onSelect: () => setDialog({ kind: 'edit', commit })
       },
       {
         label: `Reset ${onto} to here`,
@@ -191,6 +201,14 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
           commit={dialog.commit}
           onClose={closeDialog}
           onCreate={(name, message) => actions.createTag(name, dialog.commit.sha, message || undefined)}
+        />
+      )}
+      {dialog?.kind === 'edit' && activeRepo && (
+        <EditCommitsModal
+          commit={dialog.commit}
+          repoPath={activeRepo.path}
+          onClose={closeDialog}
+          onEdit={actions.editCommits}
         />
       )}
       {dialog?.kind === 'reset' && activeRepo && (

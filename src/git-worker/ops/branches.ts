@@ -1,4 +1,4 @@
-import type { BranchInfo, RemoteBranchInfo, RemoteOpResult, RemoteProgress } from '@shared/ipc'
+import type { BranchInfo, RebaseStepResult, RemoteBranchInfo, RemoteOpResult, RemoteProgress } from '@shared/ipc'
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
 import { isAbsolute, join, normalize } from 'path'
@@ -11,6 +11,7 @@ import { branchNameConflict } from './branch-names'
 import { assertRevision } from './guards'
 import { currentBranchName, gitOk, resolveHeadSha, runGit } from './shared'
 import { assertRemoteName } from './remotes'
+import { isPlannedRebase, stepPlannedRebase } from './rebase-plan'
 import { saveCommitRecovery } from './recovery'
 import { samePath } from './worktrees'
 import { chunkPaths } from './status'
@@ -501,12 +502,23 @@ export async function rebaseOnto(repoPath: string, upstream: string): Promise<{ 
   return rebaseResult(repoPath, result)
 }
 
-export async function rebaseContinue(repoPath: string): Promise<{ conflicts: string[] }> {
-  const result = await runGit({
-    cwd: repoPath,
-    args: ['-c', 'core.editor=true', 'rebase', '--continue']
-  })
-  return rebaseResult(repoPath, result)
+/**
+ * Continue or skip. Git asks for the message of the commit it stopped on, and nobody could see an editor: `true` keeps
+ * it as it is (GIT_EDITOR goes over core.editor, and may be inherited from the shell that started the app). The
+ * messages of commits edited in the app come from its own plan.
+ */
+async function rebaseStep(repoPath: string, step: 'continue' | 'skip'): Promise<RebaseStepResult> {
+  const planned = await isPlannedRebase(repoPath)
+  const result = planned
+    ? await stepPlannedRebase(repoPath, step)
+    : await runGit({ cwd: repoPath, args: ['rebase', `--${step}`], env: { GIT_EDITOR: 'true' } })
+  const { conflicts } = await rebaseResult(repoPath, result)
+  if (!planned || conflicts.length > 0) return { conflicts }
+  return { conflicts, editedHead: (await resolveHeadSha(repoPath)) ?? undefined }
+}
+
+export async function rebaseContinue(repoPath: string): Promise<RebaseStepResult> {
+  return rebaseStep(repoPath, 'continue')
 }
 
 export async function rebaseAbort(repoPath: string): Promise<void> {
@@ -514,9 +526,8 @@ export async function rebaseAbort(repoPath: string): Promise<void> {
 }
 
 /** Drop the commit the rebase stopped on (e.g. it became empty after resolving) and continue. */
-export async function rebaseSkip(repoPath: string): Promise<{ conflicts: string[] }> {
-  const result = await runGit({ cwd: repoPath, args: ['-c', 'core.editor=true', 'rebase', '--skip'] })
-  return rebaseResult(repoPath, result)
+export async function rebaseSkip(repoPath: string): Promise<RebaseStepResult> {
+  return rebaseStep(repoPath, 'skip')
 }
 
 export async function isMergeInProgress(repoPath: string): Promise<boolean> {

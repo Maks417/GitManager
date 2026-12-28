@@ -1,4 +1,4 @@
-import type { AddWorktreeRequest, RemoteOpKind, RemoteOpRequest, RemoteOpResult, Repository, ResetMode, SequencerStep } from '@shared/ipc'
+import type { AddWorktreeRequest, EditCommitsRequest, RemoteOpKind, RemoteOpRequest, RemoteOpResult, Repository, ResetMode, SequencerStep } from '@shared/ipc'
 import type { AppStatusActions } from './AppStatusProvider'
 import type { DialogActions } from './DialogsProvider'
 import type { SessionActions } from './RepoSessionProvider'
@@ -69,6 +69,11 @@ export interface GitActions {
   pushTag: (name: string, remove: boolean) => Promise<void>
   /** Continue, skip or abort the cherry-pick or revert in progress. */
   sequencerStep: (step: SequencerStep) => Promise<void>
+  /**
+   * Reorder, squash, fix up, reword and drop commits. Throws when nothing was started. Conflicts open the merge
+   * editor; a rebase that stopped for another reason goes to the banner, with Changes shown.
+   */
+  editCommits: (request: Omit<EditCommitsRequest, 'repoPath'>) => Promise<void>
   rebaseContinue: () => Promise<void>
   rebaseSkip: () => Promise<void>
   rebaseAbort: () => Promise<void>

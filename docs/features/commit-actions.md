@@ -19,6 +19,7 @@ Work with one commit picked in History: check it out, compare it, branch or tag 
 | **Merge into …** / **Rebase … onto this** | Merges the commit into the current branch, or rebases that branch onto it, after asking |
 | **Cherry-pick onto …** | Applies the commit on top of the current branch as a new commit, after asking |
 | **Revert** | Adds a commit that undoes this one, after asking |
+| **Edit commits from here…** | Reorders, combines, rewords and drops the commits from this one up to the newest ([Interactive rebase](interactive-rebase.md)) |
 | **Reset … to here** | Opens the [reset dialog](#reset) |
 | **Push tag**, **Delete tag**, **Delete tag … on remote** | One set for each tag on the commit. The two remote actions show only when the repository has a remote |
 | **Copy SHA**, **Copy message** | The full id, or the subject and body |
@@ -53,11 +54,12 @@ The dialog says how many commits leave the branch, and for a hard reset how many
 - HEAD, the current branch, the index and the work tree
 - Tags, here and on the remote
 - `CHERRY_PICK_HEAD` / `REVERT_HEAD`, which say that a cherry-pick or revert is in progress
-- [Recovery](recovery.md) backups, before a reset or rebase
+- [Recovery](recovery.md) backups, before a reset, a rebase or editing commits
 
 ## Edge cases & rules
 
 - In the menu, merge, rebase, cherry-pick, revert and reset are off while another merge, rebase, cherry-pick or revert is in progress. All but Revert are also off on the HEAD commit, as is checkout.
+- **Edit commits from here…** is off for the same reasons, with a detached HEAD, for a commit that is not on the current branch, and when a merge commit is in between. Its tooltip says which.
 - A merge commit is cherry-picked or reverted against its first parent (`-m 1`): the changes it brought into the branch it was merged into.
 - Every reset first saves the previous HEAD in Recovery; a hard reset also saves tracked changes. If that fails, nothing is reset. Untracked files are not in the backup.
 - A tag name must be valid for Git (`git check-ref-format`), and an existing tag is never moved.

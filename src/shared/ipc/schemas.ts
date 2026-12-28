@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_ANSWER_CHARS } from '../credentials'
+import { EDIT_ACTIONS, MAX_EDIT_COMMITS } from '../edit-commits'
 import { PROVIDER_IDS } from '../providers'
 import { SHA_RE } from '../sha'
 import { HISTORY_PAGE_SIZE, LAYOUT_DEFAULTS } from '../layout-defaults'
@@ -765,6 +766,63 @@ export const SequencerOpSchema = z.enum(['cherry-pick', 'revert'])
 export type SequencerOp = z.infer<typeof SequencerOpSchema>
 export const SequencerStepSchema = z.enum(['continue', 'skip', 'abort'])
 export type SequencerStep = z.infer<typeof SequencerStepSchema>
+
+/** A commit in the "Edit commits" dialog. */
+export const EditableCommitSchema = z.object({
+  sha: z.string(),
+  shortSha: z.string(),
+  authorName: z.string(),
+  authoredAt: z.string(),
+  /** The whole message, without line breaks at its end. */
+  message: z.string(),
+  /** Reachable from a remote-tracking branch: others may have it. */
+  onRemote: z.boolean()
+})
+export type EditableCommit = z.infer<typeof EditableCommitSchema>
+
+export const EditableCommitsSchema = z.object({
+  branch: z.string(),
+  headSha: z.string(),
+  /** Oldest first. */
+  commits: z.array(EditableCommitSchema),
+  /** Uncommitted changes of tracked files that Git does not rebase over. */
+  blockedByChanges: z.boolean()
+})
+export type EditableCommits = z.infer<typeof EditableCommitsSchema>
+
+export const EditCommitsRequestSchema = z.object({
+  repoPath: z.string().min(1),
+  /** The oldest commit to edit; every commit from it up to HEAD has a step. */
+  from: z.string().regex(SHA_RE, 'Invalid commit id'),
+  /** HEAD as the user saw it; anything else is refused. */
+  headSha: z.string().regex(SHA_RE, 'Invalid commit id'),
+  /** In their new order, oldest first. */
+  steps: z
+    .array(
+      z.object({
+        sha: z.string().regex(SHA_RE, 'Invalid commit id'),
+        action: z.enum(EDIT_ACTIONS),
+        /** For Reword and Squash, on the first commit of the ones that become one. */
+        message: z.string().max(1_000_000).optional()
+      })
+    )
+    .min(1)
+    .max(MAX_EDIT_COMMITS)
+})
+export type EditCommitsRequest = z.infer<typeof EditCommitsRequestSchema>
+
+export const RebaseStepResultSchema = z.object({
+  conflicts: z.array(z.string()),
+  /** The new HEAD, once a rebase that edits commits has finished. */
+  editedHead: z.string().optional()
+})
+export type RebaseStepResult = z.infer<typeof RebaseStepResultSchema>
+
+export const EditCommitsResultSchema = RebaseStepResultSchema.extend({
+  /** Git's reason when the rebase stopped part way without conflicts, such as a hook that refused a commit. */
+  stopped: z.string().optional()
+})
+export type EditCommitsResult = z.infer<typeof EditCommitsResultSchema>
 
 export const RemoteProgressSchema = z.object({
   /** Git's current step, e.g. "Receiving objects". */

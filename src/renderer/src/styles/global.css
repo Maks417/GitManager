@@ -3612,6 +3612,157 @@ body.resizing-row * {
   color: var(--danger);
 }
 
+/* Said by screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Editing commits */
+.edit-commits-dialog {
+  width: min(860px, 94vw);
+}
+
+.edit-commits-dialog .modal-body {
+  /* Long subjects are cut instead of widening the dialog. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.edit-commits-dialog .modal-body > .banner,
+.edit-commits-dialog .modal-body > .error-banner {
+  margin: 0;
+}
+
+.edit-commits-note,
+.edit-commits-summary p {
+  margin: 0;
+}
+
+.edit-commits-problem {
+  color: var(--danger);
+}
+
+.edit-commits-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  /* Scrolls by itself, so that the summary and the warnings stay in view. */
+  max-height: max(180px, calc(100vh - 380px));
+  overflow: auto;
+}
+
+.edit-commit-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-2);
+}
+
+.edit-commit-row + .edit-commit-row,
+.edit-commit-message + .edit-commit-row {
+  border-top: 1px solid var(--border);
+}
+
+.edit-commit-row:hover {
+  background: var(--row-hover);
+}
+
+.edit-commit-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.edit-commit-row > * {
+  flex: none;
+}
+
+.edit-commit-row select {
+  padding: 3px 6px;
+}
+
+.edit-commit-grip {
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.edit-commit-joins {
+  color: var(--text-muted);
+}
+
+.edit-commit-row > .edit-commit-subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-commit-row.edit-drop .edit-commit-subject {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.edit-commit-author {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-commit-date {
+  min-width: 64px;
+  text-align: right;
+}
+
+.edit-commit-row.dragging {
+  opacity: 0.45;
+}
+
+.edit-commit-row.drop-above {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.edit-commit-row.drop-below {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.edit-commit-message {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  padding: var(--space-1) var(--space-2) var(--space-2) 30px;
+}
+
+.edit-commit-message label {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.edit-commit-message textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  resize: vertical;
+}
+
+@media (max-width: 899.98px), (max-height: 559.98px) {
+  /* The whole dialog body scrolls: a list with its own scrollbar would show two rows. */
+  .edit-commits-list {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .edit-commit-author {
+    max-width: 90px;
+  }
+}
+
 /* File history and blame dialogs */
 .file-history-body,
 .blame-body {

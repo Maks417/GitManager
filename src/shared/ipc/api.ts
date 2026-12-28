@@ -19,6 +19,9 @@ import type {
   CredentialPrompt,
   DiffRequest,
   DiffResult,
+  EditableCommits,
+  EditCommitsRequest,
+  EditCommitsResult,
   ExternalTool,
   ExternalTools,
   GitIdentity,
@@ -32,6 +35,7 @@ import type {
   NewRepoTargetRequest,
   PickedRepository,
   ProviderAccount,
+  RebaseStepResult,
   RemoteBranchInfo,
   RemoteOpRequest,
   RemoteOpResult,
@@ -177,10 +181,14 @@ export interface GitManagerApi {
     worktreePrune: (repoPath: string) => Promise<number>
     merge: (repoPath: string, ref: string) => Promise<{ conflicts: string[] }>
     rebase: (repoPath: string, upstream: string) => Promise<{ conflicts: string[] }>
-    rebaseContinue: (repoPath: string) => Promise<{ conflicts: string[] }>
+    rebaseContinue: (repoPath: string) => Promise<RebaseStepResult>
     rebaseAbort: (repoPath: string) => Promise<void>
     rebaseInProgress: (repoPath: string) => Promise<boolean>
-    rebaseSkip: (repoPath: string) => Promise<{ conflicts: string[] }>
+    rebaseSkip: (repoPath: string) => Promise<RebaseStepResult>
+    /** The commits from `from` up to HEAD, oldest first; fails with the reason when they cannot be edited. */
+    editableCommits: (repoPath: string, from: string) => Promise<EditableCommits>
+    /** Reorder, squash, fix up, reword and drop commits (interactive rebase). */
+    editCommits: (request: EditCommitsRequest) => Promise<EditCommitsResult>
     mergeAbort: (repoPath: string) => Promise<void>
     mergeInProgress: (repoPath: string) => Promise<boolean>
     cherryPick: (repoPath: string, sha: string) => Promise<{ conflicts: string[] }>

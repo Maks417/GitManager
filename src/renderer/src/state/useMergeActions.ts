@@ -1,13 +1,19 @@
 import { useCallback } from 'react'
-import type { SequencerStep } from '@shared/ipc'
+import type { EditCommitsRequest, SequencerStep } from '@shared/ipc'
+import { rebaseStopped } from '../lib/copy'
 import { runWithBusy } from '../lib/useAsyncAction'
 import { errorSource } from '../logic/error-queue'
 import type { DialogActions } from './DialogsProvider'
 import type { ConflictingOp, GitActionDeps, GitActions } from './git-action-types'
+import type { HistoryActions } from './HistoryProvider'
+import type { SelectionActions } from './SelectionProvider'
 
-type MergeDeps = Omit<GitActionDeps, 'notify'> & Pick<DialogActions, 'closeDialog'>
+type MergeDeps = GitActionDeps &
+  Pick<DialogActions, 'closeDialog'> &
+  Pick<HistoryActions, 'revealCommit'> &
+  Pick<SelectionActions, 'setViewMode'>
 
-type MergeActions = Pick<GitActions, 'runMergeOrRebase' | 'sequencerStep'> & {
+type MergeActions = Pick<GitActions, 'runMergeOrRebase' | 'editCommits' | 'sequencerStep'> & {
   rebaseStep: (step: 'rebaseContinue' | 'rebaseSkip') => Promise<void>
   abortOperation: (op: 'rebaseAbort' | 'mergeAbort') => Promise<void>
 }
@@ -16,6 +22,9 @@ type MergeActions = Pick<GitActions, 'runMergeOrRebase' | 'sequencerStep'> & {
 export function useMergeActions({
   setBusy,
   setError,
+  notify,
+  setViewMode,
+  revealCommit,
   getActiveRepo,
   afterGitMutation,
   openDialog,
@@ -40,6 +49,38 @@ export function useMergeActions({
       )
     },
     [getActiveRepo, afterGitMutation, openDialog, setBusy, setError]
+  )
+
+  /** Edited commits have new ids: show the newest one, which nothing selected before. */
+  const showEdited = useCallback(
+    async (headSha: string): Promise<void> => {
+      await revealCommit(headSha)
+      notify('Commits edited')
+    },
+    [revealCommit, notify]
+  )
+
+  const editCommits = useCallback(
+    async (request: Omit<EditCommitsRequest, 'repoPath'>): Promise<void> => {
+      const repo = getActiveRepo()
+      if (!repo) return
+      const source = errorSource('edit-commits', repo.path)
+      setBusy(true)
+      try {
+        const result = await window.gitManager.git
+          .editCommits({ ...request, repoPath: repo.path })
+          .finally(() => afterGitMutation({ history: 'full' }).catch(() => undefined))
+        setError(null, source)
+        if (result.conflicts.length > 0) openDialog('mergeEditor')
+        else if (result.stopped) {
+          setViewMode('changes')
+          setError(rebaseStopped(result.stopped), source)
+        } else if (result.editedHead) await showEdited(result.editedHead)
+      } finally {
+        setBusy(false)
+      }
+    },
+    [getActiveRepo, afterGitMutation, openDialog, setBusy, setError, setViewMode, showEdited]
   )
 
   const sequencerStep = useCallback(
@@ -67,8 +108,12 @@ export function useMergeActions({
       // The next commit may stop on conflicts again; once past them the merge editor is not needed.
       if (result.conflicts.length > 0) openDialog('mergeEditor')
       else closeDialog('mergeEditor')
+      if (result.editedHead) {
+        setError(null, errorSource('edit-commits', repo.path))
+        await showEdited(result.editedHead)
+      }
     },
-    [getActiveRepo, afterGitMutation, openDialog, closeDialog]
+    [getActiveRepo, afterGitMutation, openDialog, closeDialog, setError, showEdited]
   )
 
   const abortOperation = useCallback(
@@ -81,5 +126,5 @@ export function useMergeActions({
     [getActiveRepo, afterGitMutation]
   )
 
-  return { runMergeOrRebase, sequencerStep, rebaseStep, abortOperation }
+  return { runMergeOrRebase, editCommits, sequencerStep, rebaseStep, abortOperation }
 }

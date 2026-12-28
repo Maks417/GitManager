@@ -57,6 +57,8 @@ export const SHORTCUTS = [
 
   { id: 'commit-files', group: 'History', description: "Go from the commit list to the commit's files", keys: ['Enter'] },
   { id: 'commit-list', group: 'History', description: "Go back from the commit's files to the commit list", keys: ['Esc'] },
+  { id: 'edit-commits-action', group: 'History', description: 'Edit commits: keep, reword, squash, fix up or drop the commit', keys: ['K', 'R', 'S', 'F', 'D'] },
+  { id: 'edit-commits-move', group: 'History', description: 'Edit commits: move the commit up / down', keys: ['Alt+Up', 'Alt+Down'] },
   { id: 'search-suggestion-tip', group: 'History', description: 'Search suggestions: go to the tip of the branch', keys: ['Alt+Enter'] },
   { id: 'search-clear', group: 'History', description: 'Search box: close the suggestions, then clear the search', keys: ['Esc'] },
 

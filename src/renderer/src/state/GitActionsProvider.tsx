@@ -40,7 +40,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
   const { openDialog, closeDialog, openBranchDialog } = useDialogActions()
   const confirm = useConfirm()
   const choose = useChoose()
-  const { renameBranchInSearch } = useHistoryActions()
+  const { renameBranchInSearch, revealCommit } = useHistoryActions()
   const { openLink } = useExternalTools()
 
   const {
@@ -68,9 +68,12 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
     openDialog,
     confirm
   })
-  const { runMergeOrRebase, sequencerStep, rebaseStep, abortOperation } = useMergeActions({
+  const { runMergeOrRebase, editCommits, sequencerStep, rebaseStep, abortOperation } = useMergeActions({
     setBusy,
     setError,
+    notify,
+    setViewMode,
+    revealCommit,
     getActiveRepo,
     afterGitMutation,
     openDialog,
@@ -133,6 +136,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       deleteTag,
       pushTag,
       sequencerStep,
+      editCommits,
       rebaseContinue: () => rebaseStep('rebaseContinue'),
       rebaseSkip: () => rebaseStep('rebaseSkip'),
       rebaseAbort: () => abortOperation('rebaseAbort'),
@@ -165,6 +169,7 @@ export function GitActionsProvider({ children }: { children: React.ReactNode }):
       deleteTag,
       pushTag,
       sequencerStep,
+      editCommits,
       rebaseStep,
       abortOperation
     ]
