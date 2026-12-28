@@ -102,7 +102,7 @@ On Windows and Linux the app then updates itself from the same releases. macOS u
 
 ### Verify a download
 
-Releases after 1.3.0 have a `SHA256SUMS.txt` with the checksum of every installer. Download it to the same folder and run there:
+From 1.4.0 on, every release has a `SHA256SUMS.txt` with the checksum of every installer. Download it to the same folder and run there:
 
 - **Windows** (PowerShell; the file you downloaded must be listed with `True`):
 

@@ -16,6 +16,7 @@ Start at the root [README](../README.md).
 | [Troubleshooting](troubleshooting.md) | Git not found, blocked first launches, sign-in, logs, lost work |
 | [Privacy](privacy.md) | What goes over the network, what is stored where |
 | [Security policy](../SECURITY.md) | Reporting a vulnerability, what the app protects against |
+| [1.4.0 release notes](releases/1.4.0.md) | Interactive rebase, tags, sign-in dialogs, folder tree, Preferences, Intel Mac build and fixes |
 | [1.3.0 release notes](releases/1.3.0.md) | Worktrees, branch filter, resizable commit messages, speed and fixes |
 | [1.2.4 release notes](releases/1.2.4.md) | Smaller downloads and installs |
 | [1.2.3 release notes](releases/1.2.3.md) | Speed and memory on large repositories |
