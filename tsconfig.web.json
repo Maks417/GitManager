@@ -13,14 +13,13 @@
     "target": "ESNext",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
-    "baseUrl": ".",
     "paths": {
-      "@renderer/*": ["src/renderer/*"],
-      "@shared/*": ["src/shared/*"],
-      "@history-core/*": ["src/history-core/*"],
-      "@merge-core/*": ["src/merge-core/*"],
+      "@renderer/*": ["./src/renderer/*"],
+      "@shared/*": ["./src/shared/*"],
+      "@history-core/*": ["./src/history-core/*"],
+      "@merge-core/*": ["./src/merge-core/*"],
       // @monaco-editor/react's types import this path, which monaco-editor no longer exports.
-      "monaco-editor/esm/vs/editor/editor.api": ["node_modules/monaco-editor/esm/vs/editor/editor.api.d.ts"]
+      "monaco-editor/esm/vs/editor/editor.api": ["./node_modules/monaco-editor/esm/vs/editor/editor.api.d.ts"]
     }
   },
   "include": [
