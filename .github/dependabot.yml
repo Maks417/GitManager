@@ -7,6 +7,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # The types of the oldest Node the code runs on: 22 for the tests, 24 inside Electron. Types of a newer Node
+      # would let code compile that fails there. Raise the major by hand, together with the Node in the workflows.
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
     # A package joins the first group that names it; what no group takes gets its own pull request.
     groups:
       # On its own: a new Electron brings a new Chromium and Node, and is worth a look at the running app.
