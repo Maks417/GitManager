@@ -23,10 +23,14 @@ export const CONFIRM_ABORT_MERGE: ConfirmRequest = {
 export const NESTED_REPO_EXPLANATION =
   'This folder is a Git repository of its own. Staging it would record a commit id without the files or where to get them, so it cannot be staged here. Add it with “git submodule add”, or list it in .gitignore.'
 
-/** `nested` are the paths that are whole repositories. */
-export const confirmDiscard = (paths: readonly string[], nested: readonly string[] = []): ConfirmRequest => ({
+/** `nested` are the paths that are whole repositories, `inTheWay` what replaced a folder or file to restore. */
+export const confirmDiscard = (
+  paths: readonly string[],
+  nested: readonly string[] = [],
+  inTheWay: readonly string[] = []
+): ConfirmRequest => ({
   title: 'Discard changes',
-  message: `Discard changes in ${paths.length === 1 ? paths[0] : `${paths.length} files`}?\n\nModified files go back to their staged or committed version. A tracked-file backup is saved in Repository → Recovery. Untracked files are moved to the Trash.${nested.length > 0 ? `\n\n${nested.join(', ')}: this is a whole Git repository. It goes to the Trash with its history and any commits that were not pushed.` : ''}`,
+  message: `Discard changes in ${paths.length === 1 ? paths[0] : `${paths.length} files`}?\n\nModified files go back to their staged or committed version. A tracked-file backup is saved in Repository → Recovery. Untracked files are moved to the Trash.${inTheWay.length > 0 ? `\n\n${inTheWay.join(', ')}: this is in the way of what comes back. It goes to the Trash with everything in it, ignored files too.` : ''}${nested.length > 0 ? `\n\n${nested.join(', ')}: this is a whole Git repository. It goes to the Trash with its history and any commits that were not pushed.` : ''}`,
   confirmLabel: 'Discard',
   danger: true
 })
@@ -90,9 +94,11 @@ export const chooseMergeOrRebase = (branch: string, upstream: string): ConfirmRe
   alternative: { label: 'Rebase' }
 })
 
-/** After the question about a remote branch: merging or rebasing does not fetch it first. */
-const asLastFetched = (ref: string, onRemote: boolean): string =>
-  onRemote ? `\n\nThis uses ${ref} as of the last fetch. Newer commits on the remote are not included.` : ''
+/** For a question about a remote branch: merging or rebasing does not fetch it first. */
+export const lastFetchedNote = (ref: string): string =>
+  `This uses ${ref} as of the last fetch. Newer commits on the remote are not included.`
+
+const asLastFetched = (ref: string, onRemote: boolean): string => (onRemote ? `\n\n${lastFetchedNote(ref)}` : '')
 
 export const confirmMerge = (ref: string, onRemote = false): ConfirmRequest => ({
   title: 'Merge',

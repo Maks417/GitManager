@@ -53,7 +53,9 @@ const api = {
     fileHistory: (repoPath: string, path: string, skip?: number) =>
       ipcRenderer.invoke(IpcChannels.history.fileHistory, repoPath, path, skip),
     blame: (repoPath: string, path: string, rev?: string) =>
-      ipcRenderer.invoke(IpcChannels.history.blame, repoPath, path, rev)
+      ipcRenderer.invoke(IpcChannels.history.blame, repoPath, path, rev),
+    workTreeFile: (repoPath: string, path: string) =>
+      ipcRenderer.invoke(IpcChannels.history.workTreeFile, repoPath, path)
   },
   git: {
     remotes: (repoPath: string) => ipcRenderer.invoke(IpcChannels.git.remotes, repoPath),

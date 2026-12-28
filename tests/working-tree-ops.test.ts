@@ -31,7 +31,7 @@ describe('discard planning', () => {
     writeFileSync(join(dir, 'scratch', 'notes.txt'), 'untracked folder\n')
 
     const plan = await planDiscard(dir, ['tracked.txt', 'new.txt', 'scratch/', 'clash.txt'])
-    expect(plan).toEqual({ restore: ['tracked.txt'], remove: ['new.txt', 'scratch/'], conflicted: ['clash.txt'] })
+    expect(plan).toEqual({ restore: ['tracked.txt'], inTheWay: [], remove: ['new.txt', 'scratch/'], conflicted: ['clash.txt'] })
 
     await restoreWorktree(dir, plan.restore)
     expect(readFileSync(join(dir, 'tracked.txt'), 'utf8')).toBe('v1\n')

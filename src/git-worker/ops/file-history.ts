@@ -1,9 +1,11 @@
 /** The history of one file across renames, and blame. */
-import type { BlameCommit, BlameResult, FileHistoryEntry, FileHistoryPage } from '@shared/ipc'
+import { lstat } from 'fs/promises'
+import type { BlameCommit, BlameResult, FileHistoryEntry, FileHistoryPage, WorkTreeFile } from '@shared/ipc'
 import { parseLfsPointer } from '@shared/lfs-pointer'
 import { runGit } from '../git-runner'
 import { assertSha, readRepoFile, resolveRepoPath } from './guards'
 import { parseNameStatusZ, readRevisionFile } from './history'
+import { gitOk } from './shared'
 
 export const FILE_HISTORY_PAGE_SIZE = 100
 /** Blame only files the editor can show comfortably (same budget as diffs). */
@@ -69,6 +71,16 @@ export async function getFileHistory(repoPath: string, path: string, skip = 0): 
   if (result.code !== 0) return { entries: [], hasMore: false }
   const entries = parseFileHistory(result.stdout)
   return { entries: entries.slice(0, FILE_HISTORY_PAGE_SIZE), hasMore: entries.length > FILE_HISTORY_PAGE_SIZE }
+}
+
+/** What is at `path` in the work tree now, for the menu of a file listed in some commit. */
+export async function getWorkTreeFile(repoPath: string, path: string): Promise<WorkTreeFile> {
+  const found = await lstat(resolveRepoPath(repoPath, path)).catch(() => null)
+  if (!found) return { exists: false, blameable: false }
+  if (found.isDirectory()) return { exists: true, blameable: false }
+  // Files of a tracked folder that this file replaced are listed too.
+  const listed = await gitOk(repoPath, ['--literal-pathspecs', 'ls-files', '-z', '--', path])
+  return { exists: true, blameable: listed.split('\0').includes(path) }
 }
 
 /** Parse `git blame --porcelain` into the file text and runs of consecutive lines from the same commit. */

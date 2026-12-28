@@ -1,12 +1,14 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { FileHistoryEntry, ProviderAccount } from '@shared/ipc'
+import { Banner, ErrorText } from '@renderer/src/components/ui'
 import { FileHistoryModal } from '@renderer/src/features/file-history/FileHistoryModal'
 import { AppDialogs } from '@renderer/src/shell/AppDialogs'
+import { ErrorQueue } from '@renderer/src/shell/ErrorQueue'
 import { useSuccess } from '@renderer/src/state/AppStatusProvider'
 import { useLayoutPrefsState } from '@renderer/src/state/LayoutProvider'
-import { commit, diffOf } from './helpers/fixtures'
-import { renderApp, settle } from './helpers/render-app'
+import { branch, commit, diffOf, sha, snapshot } from './helpers/fixtures'
+import { renderApp, settle, type RenderedApp } from './helpers/render-app'
 
 async function click(element: HTMLElement): Promise<void> {
   act(() => void fireEvent.click(element))
@@ -133,5 +135,75 @@ describe('opening a repository', () => {
       }
     })
     expect(app.now.app.errors).toMatchObject([{ message: 'index file corrupt' }])
+  })
+})
+
+describe('Merge… and Rebase… of the Repository menu', () => {
+  const open = async (dialog: 'mergePick' | 'rebasePick', local: string[]): Promise<RenderedApp> => {
+    const app = await renderApp({
+      overrides: {
+        repo: {
+          refresh: async () =>
+            snapshot({
+              branches: [branch('main', { current: true }), ...local.map((name) => branch(name))],
+              remoteBranches: [{ name: 'origin/tea', remote: 'origin', shortName: 'tea', sha: sha(5) }]
+            })
+        }
+      }
+    }, <AppDialogs />)
+    await app.run(({ dialogs }) => dialogs.openDialog(dialog))
+    return app
+  }
+  const pick = async (value: string): Promise<void> => {
+    act(() => void fireEvent.change(screen.getByRole('combobox', { name: 'Branch' }), { target: { value } }))
+    await settle()
+  }
+  const LAST_FETCH = 'This uses origin/tea as of the last fetch. Newer commits on the remote are not included.'
+
+  it('offer remote branches, and say how fresh they are', async () => {
+    const app = await open('mergePick', ['coffee'])
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['coffee', 'origin/tea'])
+    expect(screen.queryByText(LAST_FETCH)).toBeNull()
+    await pick('origin/tea')
+    expect(screen.getByText(LAST_FETCH)).toBeTruthy()
+    await click(button('Merge'))
+    expect(app.api.git.merge.mock.calls).toEqual([['/repos/alpha', 'origin/tea']])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('name the remote branch in full where a local one has its name', async () => {
+    const app = await open('rebasePick', ['origin/tea'])
+    expect(screen.getByRole('dialog').textContent).toContain('Repository → Recovery')
+    await pick('refs/remotes/origin/tea')
+    await click(button('Rebase'))
+    expect(app.api.git.rebase.mock.calls).toEqual([['/repos/alpha', 'refs/remotes/origin/tea']])
+  })
+
+  it('work with remote branches only', async () => {
+    const app = await open('mergePick', [])
+    expect(screen.getByText(LAST_FETCH)).toBeTruthy()
+    await click(button('Merge'))
+    expect(app.api.git.merge).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('errors are read out once', () => {
+  it('in a dialog', () => {
+    render(<Banner>disk full</Banner>)
+    expect(screen.getAllByRole('alert').map((el) => el.textContent)).toEqual(['disk full'])
+  })
+
+  it('in a dialog that explains Git errors, and in the error queue', async () => {
+    render(<Banner><ErrorText message="disk full" /></Banner>)
+    expect(screen.getAllByRole('alert').map((el) => el.textContent)).toEqual(['disk full'])
+    cleanup()
+    const app = await renderApp({}, <ErrorQueue />)
+    await app.run(({ app: status }) => status.setError('index.lock exists', 'test'))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+
+  it('but notes are not alerts', () => {
+    render(<Banner tone="info">Cloned</Banner>)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

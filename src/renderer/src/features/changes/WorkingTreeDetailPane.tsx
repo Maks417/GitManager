@@ -44,6 +44,7 @@ import {
   isChanged,
   isStaged,
   shownCount,
+  untrackedInTheWay,
   type FileAction
 } from '../../logic/changes-scope'
 import { buildFileTree, type FileTreeFolder } from '../../logic/file-tree'
@@ -256,7 +257,7 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
     if (busy || paths.length === 0) return
     if (action === 'discard') {
       const nested = status.filter((s) => s.nestedRepo && paths.includes(s.path)).map((s) => s.path)
-      if (!(await confirm(confirmDiscard(paths, nested)))) return
+      if (!(await confirm(confirmDiscard(paths, nested, untrackedInTheWay(paths, status))))) return
     }
     const side = actionSide(action)
     const onShow = tree && new Set(tree[side].rows.flatMap((row) => (row.kind === 'file' ? [row.key] : [])))
@@ -476,7 +477,6 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       icon={<Play size={14} strokeWidth={1.75} />}
                       disabled={busy}
                       hint="Apply stash (keep entry)"
-                      title="Apply stash (keep entry)"
                       onClick={() => void run(() => window.gitManager.git.stashApply(repoPath, s.reflogSelector, s.sha), 'stash-apply')}
                     >
                       Apply
@@ -485,7 +485,6 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       icon={<ArrowUpFromLine size={14} strokeWidth={1.75} />}
                       disabled={busy}
                       hint="Pop stash (apply and drop)"
-                      title="Pop stash (apply and drop)"
                       onClick={() => void run(() => window.gitManager.git.stashPop(repoPath, s.reflogSelector, s.sha), 'stash-pop')}
                     >
                       Pop
@@ -494,7 +493,6 @@ export const WorkingTreeDetailPane = memo(function WorkingTreeDetailPane(): Reac
                       icon={<Trash2 size={14} strokeWidth={1.75} />}
                       disabled={busy}
                       hint={`Drop ${s.reflogSelector}`}
-                      title={`Drop ${s.reflogSelector}`}
                       onClick={() =>
                         void confirm(confirmDropStash(s.reflogSelector)).then((ok) => {
                           if (ok) void run(() => window.gitManager.git.stashDrop(repoPath, s.reflogSelector, s.sha))

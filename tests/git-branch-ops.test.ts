@@ -55,6 +55,21 @@ describe('branch merge rebase stash ops', () => {
     expect(branches.some((b) => b.name === 'feature-x')).toBe(false)
   }, 30000)
 
+  it('refuses a new name that Git would mix up with a branch or folder in another case', async () => {
+    const dir = await initRepo()
+    await createBranch(dir, 'fix/b', false)
+    // As on Windows and macOS, whatever this test runs on.
+    await git(dir, 'config', 'core.ignorecase', 'true')
+    for (const checkout of [true, false]) {
+      await expect(createBranch(dir, 'Fix/a', checkout)).rejects.toThrow(/folder "fix" already exists\. Write it the same way/)
+      await expect(createBranch(dir, 'FIX/b', checkout)).rejects.toThrow(/"fix\/b" already exists.*upper and lower case/)
+      await expect(createBranch(dir, 'fix/b', checkout)).rejects.toThrow('A branch named "fix/b" already exists.')
+      await expect(createBranch(dir, 'fix', checkout)).rejects.toThrow(/already a folder/)
+    }
+    await createBranch(dir, 'fix/a', true)
+    expect((await getBranches(dir)).map((b) => b.name)).toEqual(['fix/a', 'fix/b', 'main'])
+  }, 60000)
+
   it('merges a feature branch cleanly', async () => {
     const dir = await initRepo()
     await createBranch(dir, 'feature', true)

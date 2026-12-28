@@ -24,7 +24,7 @@ Recover previous commits, tracked edits and dropped stashes after Git operations
 | Discard tracked files, hunks or lines | Index and working-tree changes of those files, when present |
 | Drop stash | The stash itself, untracked files included, labelled with its message and date |
 
-A backup made before a discard holds only the files being discarded, with both their staged and unstaged changes (for hunks or lines, the whole file they are in). Other changed files are neither read nor kept. A hard reset saves every tracked change in the repository. Untracked files discarded from Changes go to the OS Trash. They are not part of tracked-file snapshots.
+A backup made before a discard holds only the files being discarded, with both their staged and unstaged changes (for hunks or lines, the whole file they are in). Other changed files are neither read nor kept. A hard reset saves every tracked change in the repository. Untracked files discarded from Changes go to the OS Trash. They are not part of tracked-file snapshots. The same goes for an untracked folder or file that took the place of a discarded tracked file.
 
 ## How long backups are kept
 

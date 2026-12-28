@@ -176,7 +176,7 @@ Primitives in [`src/renderer/src/components/ui/`](../src/renderer/src/components
 | `Modal` | Backdrop + chrome |
 | `Banner` | Error / warning / info |
 | `ErrorText` | Error message in a `Banner`: a plain sentence for known Git errors, with Git's text behind **Details** |
-| `ErrorBoundary` | Message with Try again and Copy details in place of a pane, dialog or window that failed to render |
+| `ErrorBoundary` | Message with Try again and Copy details in place of a pane, dialog or window that failed to render; Reload window instead of Try again where only that helps (the window itself, or the editors' code did not load) |
 | `Badge` / `RefPill` | Status and refs |
 | `FileStatusDot` | Git status of a file in a list ([File status](#file-status)) |
 | `SegmentedControl` | History/Changes, theme, Unstaged/Staged, diff view (Inline / Side by side) |

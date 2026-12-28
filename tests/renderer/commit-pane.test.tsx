@@ -1,9 +1,19 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AppPreferences, FileChange, RepoSessionSnapshot } from '@shared/ipc'
 import { CommitDetailPane } from '@renderer/src/features/commit-detail/CommitDetailPane'
 import { commit, commits, historyPage, sha, snapshot } from './helpers/fixtures'
+import { deferred } from './helpers/fake-api'
 import { renderApp, settle, type RenderedApp } from './helpers/render-app'
+
+const { blamed } = vi.hoisted(() => ({ blamed: [] as unknown[] }))
+vi.mock('@renderer/src/features/lazy-monaco-views', () => ({
+  FileDiffViewer: () => null,
+  BlameModal: (props: unknown) => {
+    blamed.push(props)
+    return null
+  }
+}))
 
 async function showCommit(
   n: number,
@@ -67,13 +77,46 @@ describe('the menu of a file in a commit', () => {
   const item = (name: RegExp | string): HTMLButtonElement => screen.getByRole('menuitem', { name })
   const NEEDS_FILE = ['Blame', 'Open in editor', /^(Show in folder|Reveal in Finder)$/]
 
-  it('offers nothing that needs the file when the commit deleted it', async () => {
-    await showCommit(2, { files })
-    await openMenu(/gone\.txt/)
-    expect(NEEDS_FILE.map((name) => item(name).disabled)).toEqual([true, true, true])
+  const NOT_THERE = 'This file is not in the working tree now.'
+
+  it('offers nothing that needs the file while it is not there, and says why', async () => {
+    const app = await showCommit(2, { files })
+    app.api.history.workTreeFile.mockResolvedValue({ exists: false, blameable: false })
+    // Deleted by this commit, or by a later one.
+    for (const name of [/gone\.txt/, /kept\.txt/]) {
+      await openMenu(name)
+      expect(NEEDS_FILE.map((label) => item(label).disabled)).toEqual([true, true, true])
+      expect(NEEDS_FILE.map((label) => item(label).title)).toEqual([NOT_THERE, NOT_THERE, NOT_THERE])
+      expect(item('File history').disabled).toBe(false)
+    }
   })
 
-  it('says so when a file deleted since cannot be shown', async () => {
+  it('offers all of it for a file that is back since the commit deleted it, and blame before that commit', async () => {
+    const app = await showCommit(2, { files })
+    const answer = deferred<{ exists: boolean; blameable: boolean }>()
+    app.api.history.workTreeFile.mockReturnValueOnce(answer.promise)
+    await openMenu(/gone\.txt/)
+    expect(app.api.history.workTreeFile).toHaveBeenLastCalledWith('/repos/alpha', 'gone.txt')
+    expect(NEEDS_FILE.map((name) => item(name).disabled)).toEqual([true, true, true])
+    answer.resolve({ exists: true, blameable: true })
+    await settle()
+    expect(NEEDS_FILE.map((name) => item(name).disabled)).toEqual([false, false, false])
+    expect(screen.queryByRole('menuitem', { name: 'Blame at this commit' })).toBeNull()
+    act(() => void fireEvent.click(item('Blame before this commit')))
+    await settle()
+    expect(blamed.at(-1)).toMatchObject({ path: 'gone.txt', rev: sha(1) })
+  })
+
+  it('does not offer to blame a file that Git no longer tracks', async () => {
+    const app = await showCommit(2, { files })
+    app.api.history.workTreeFile.mockResolvedValueOnce({ exists: true, blameable: false })
+    await openMenu(/kept\.txt/)
+    expect(NEEDS_FILE.map((name) => item(name).disabled)).toEqual([true, false, false])
+    expect(item('Blame').title).toBe('Git does not track a file at this path now.')
+    expect(item('Blame at this commit').disabled).toBe(false)
+  })
+
+  it('says so when a file deleted while the menu is open cannot be shown', async () => {
     const app = await showCommit(2, { files })
     app.api.shell.showInFolder.mockRejectedValueOnce(new Error('kept.txt is not in the working tree any more.'))
     await openMenu(/kept\.txt/)

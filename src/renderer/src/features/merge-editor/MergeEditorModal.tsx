@@ -73,9 +73,13 @@ export function MergeEditorModal(): React.JSX.Element {
   // Kept with the load they belong to, as the sides are.
   const [edited, setEdited] = useState<ForFile<string> | null>(null)
   const [chosenRegion, setChosenRegion] = useState<ForFile<number> | null>(null)
+  /** The load whose save was refused for its conflict markers. */
+  const [refusedKey, setRefusedKey] = useState<string | null>(null)
 
   const result = edited?.key === fileKey ? edited.value : (sides?.result ?? '')
   const dirty = Boolean(sides && edited?.key === fileKey && edited.value !== sides.result)
+  // Gone once it no longer applies: the markers are resolved, or another file is open.
+  const markersLeft = refusedKey !== null && refusedKey === fileKey && hasUnresolvedMarkers(result)
   const setResult = (text: string): void => {
     if (fileKey !== null) setEdited({ key: fileKey, value: text })
   }
@@ -131,6 +135,7 @@ export function MergeEditorModal(): React.JSX.Element {
     if (!sides || !activePath) return
     if (!(await confirm(confirmResetMergeResult(activePath)))) return
     setResult(sides.result)
+    setRefusedKey(null)
     setActiveIndex(0)
     revealAfterNextEdit()
   }
@@ -138,6 +143,10 @@ export function MergeEditorModal(): React.JSX.Element {
   const openFile = async (path: string): Promise<void> => {
     if (path === activePath) return
     if (dirty && activePath && !(await confirm(confirmLeaveMergeEdits(activePath)))) return
+    // Dropped, not only hidden: coming back shows the file as Git has it. Messages were about the file left, too.
+    setEdited(null)
+    setRefusedKey(null)
+    setError(null)
     setActivePath(path)
   }
 
@@ -170,7 +179,8 @@ export function MergeEditorModal(): React.JSX.Element {
   const save = (): void => {
     if (!canSave || !activePath) return
     if (hasUnresolvedMarkers(result)) {
-      setError('Resolve all conflict markers before saving.')
+      setError(null)
+      setRefusedKey(fileKey)
       return
     }
     const path = activePath
@@ -240,6 +250,7 @@ export function MergeEditorModal(): React.JSX.Element {
       }
     >
       {error && <Banner>{error}</Banner>}
+      {markersLeft && <Banner>Resolve all conflict markers before saving.</Banner>}
       {oneSideDeleted && textEditable && (
         <Banner tone="info">
           One side deleted this file. Save &amp; stage keeps the version below; taking the deleting

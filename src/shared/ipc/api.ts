@@ -64,6 +64,7 @@ import type {
   UpdateStatus,
   WorkingTreeDiffRequest,
   WorktreeInfo,
+  WorkTreeFile,
   WorktreeItem,
   AddWorktreeRequest
 } from './schemas'
@@ -131,6 +132,8 @@ export interface GitManagerApi {
     fileHistory: (repoPath: string, path: string, skip?: number) => Promise<FileHistoryPage>
     /** At a commit, or in the work tree when `rev` is omitted. */
     blame: (repoPath: string, path: string, rev?: string) => Promise<BlameResult>
+    /** What is at a path in the work tree now, whatever a commit says about it. */
+    workTreeFile: (repoPath: string, path: string) => Promise<WorkTreeFile>
   }
   git: {
     remotes: (repoPath: string) => Promise<RemoteConfig[]>

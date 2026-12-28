@@ -1,3 +1,5 @@
+import type { Stats } from 'fs'
+import { lstat } from 'fs/promises'
 import { normalize } from 'path'
 import type { StatusEntry } from '@shared/ipc'
 import { NOTHING_STAGED_COMMIT } from '@shared/git-messages'
@@ -221,14 +223,33 @@ export async function restoreWorktree(repoPath: string, paths: string[]): Promis
 }
 
 /**
+ * What Git does not track and would delete to put these tracked files back: a folder in the place of a file, with all
+ * that is in it, or a file in the place of one of its folders. No backup holds those, so they go to the Trash first.
+ */
+async function inTheWayOf(repoPath: string, files: string[]): Promise<string[]> {
+  const found = new Set<string>()
+  const at = (path: string): Promise<Stats | null> => lstat(resolveRepoPath(repoPath, path)).catch(() => null)
+  const folders = new Set<string>()
+  for (const file of files) {
+    const there = await at(file)
+    if (there?.isDirectory()) found.add(file)
+    if (there) continue
+    for (let end = file.indexOf('/'); end >= 0; end = file.indexOf('/', end + 1)) folders.add(file.slice(0, end))
+  }
+  for (const folder of folders) if ((await at(folder))?.isFile()) found.add(folder)
+  return [...found]
+}
+
+/**
  * Decide what Discard does per selected path: tracked paths are restored from the index, untracked
  * files and folders (e.g. `dir/`) are removed, and conflicted paths are left for the merge editor.
+ * `inTheWay` must be gone before the restore, which would delete it.
  * Refuses submodules: Git restores no files in them, and what is changed in there belongs to another repository.
  */
 export async function planDiscard(
   repoPath: string,
   paths: string[]
-): Promise<{ restore: string[]; remove: string[]; conflicted: string[] }> {
+): Promise<{ restore: string[]; inTheWay: string[]; remove: string[]; conflicted: string[] }> {
   // Checked before anything is planned: a path Git does not track, such as `.git`, would go to the Trash.
   for (const path of paths) resolveRepoPath(repoPath, path)
   const tracked = new Set<string>()
@@ -259,7 +280,10 @@ export async function planDiscard(
   if (submodules.length > 0) {
     throw new Error(`Nothing was discarded. ${submodules.join(', ')}: discard changes to a submodule in the submodule itself.`)
   }
-  return plan
+  const inTheWay = await inTheWayOf(repoPath, plan.restore.filter((path) => tracked.has(path)))
+  // Selected on its own as well, or inside a folder that goes as a whole.
+  const goesAlready = (path: string): boolean => inTheWay.some((way) => path === way || path.startsWith(`${way}/`))
+  return { ...plan, inTheWay, remove: plan.remove.filter((path) => !goesAlready(path)) }
 }
 
 /** Maps raw `git commit` stderr into actionable UI copy. */

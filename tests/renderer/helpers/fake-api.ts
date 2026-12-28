@@ -139,7 +139,8 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       fileDiff: async ({ path }) => diffOf(path),
       workingTreeDiff: async ({ path }) => diffOf(path),
       fileHistory: async () => ({ entries: [], hasMore: false }),
-      blame: notFaked('history.blame')
+      blame: notFaked('history.blame'),
+      workTreeFile: async () => ({ exists: true, blameable: true })
     },
     git: {
       remotes: async () => [],

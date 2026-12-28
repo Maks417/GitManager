@@ -9,7 +9,8 @@ import {
   focusAfterAction,
   folderAction,
   rowAction,
-  shownCount
+  shownCount,
+  untrackedInTheWay
 } from '../src/renderer/src/logic/changes-scope'
 
 const entry = (path: string, over: Partial<StatusEntry> = {}): StatusEntry => ({
@@ -64,6 +65,18 @@ describe('submodules and nested repositories', () => {
     expect(blockedReason('discard', replaced)).toMatch(/would delete the repository/)
     expect(blockedReason('stage', nested)).toMatch(/not a submodule/)
     expect(blockedReason('stage', changed)).toBeNull()
+  })
+})
+
+describe('untrackedInTheWay', () => {
+  const fresh = (path: string): StatusEntry => entry(path, { indexStatus: '?', workTreeStatus: '?', untracked: true })
+  const status = [entry('a'), fresh('a/x'), fresh('a/y/z'), entry('dir/b'), entry('dir/c'), fresh('dir'), entry('list'), fresh('list/'), fresh('ab/x')]
+
+  it('names the folder in the place of a file, and the file in the place of a folder', () => {
+    expect(untrackedInTheWay(['a'], status)).toEqual(['a'])
+    expect(untrackedInTheWay(['dir/b', 'dir/c'], status)).toEqual(['dir'])
+    expect(untrackedInTheWay(['list'], status)).toEqual(['list'])
+    expect(untrackedInTheWay(['a/x', 'ab/x'], status)).toEqual([])
   })
 })
 

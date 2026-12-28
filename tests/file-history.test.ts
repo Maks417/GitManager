@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runGit } from '../src/git-worker/git-runner'
-import { getBlame, getFileHistory } from '../src/git-worker/operations'
+import { getBlame, getFileHistory, getWorkTreeFile } from '../src/git-worker/operations'
 import { FILE_HISTORY_PAGE_SIZE } from '../src/git-worker/ops/file-history'
 
 const dirs: string[] = []
@@ -131,4 +131,36 @@ describe('getBlame', () => {
     await expect(getBlame(dir, 'untracked.txt')).rejects.toThrow(/not committed yet/)
     await expect(getBlame(dir, 'gone.txt')).rejects.toThrow(/does not exist/)
   }, 30000)
+})
+
+describe('getWorkTreeFile', () => {
+  it('tells what is there now, whatever a commit says about the file', async () => {
+    const { dir } = await initRepo()
+    const missing = { exists: false, blameable: false }
+    expect(await getWorkTreeFile(dir, 'new.txt')).toEqual({ exists: true, blameable: true })
+    await git(dir, 'rm', '-q', 'new.txt')
+    await git(dir, 'commit', '-m', 'delete')
+    expect(await getWorkTreeFile(dir, 'new.txt')).toEqual(missing)
+    // Blame of a deleted file works at the parent of the commit that deleted it, and its history stays.
+    expect((await getBlame(dir, 'new.txt', await git(dir, 'rev-parse', 'HEAD^'))).text).toBe('a\nB\nc\nd')
+    expect((await getFileHistory(dir, 'new.txt')).entries[0]).toMatchObject({ subject: 'delete', status: 'deleted' })
+
+    writeFileSync(join(dir, 'new.txt'), 'back\n')
+    expect(await getWorkTreeFile(dir, 'new.txt')).toEqual({ exists: true, blameable: false })
+    await git(dir, 'add', 'new.txt')
+    expect(await getWorkTreeFile(dir, 'new.txt')).toEqual({ exists: true, blameable: true })
+    expect((await getBlame(dir, 'new.txt')).text).toBe('back')
+
+    await git(dir, 'rm', '-q', '--cached', 'new.txt')
+    rmSync(join(dir, 'new.txt'))
+    mkdirSync(join(dir, 'new.txt'))
+    writeFileSync(join(dir, 'new.txt', 'inner'), 'x')
+    await git(dir, 'add', '-A')
+    expect(await getWorkTreeFile(dir, 'new.txt')).toEqual({ exists: true, blameable: false })
+    // A file in the place of a tracked folder.
+    rmSync(join(dir, 'new.txt'), { recursive: true })
+    writeFileSync(join(dir, 'new.txt'), 'x')
+    expect(await getWorkTreeFile(dir, 'new.txt')).toEqual({ exists: true, blameable: false })
+    await expect(getWorkTreeFile(dir, '../outside')).rejects.toThrow(/outside/)
+  }, 60000)
 })

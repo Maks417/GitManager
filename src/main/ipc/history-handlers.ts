@@ -78,4 +78,9 @@ export function registerHistoryHandlers(): void {
       rev === undefined || rev === null ? undefined : parseRef(rev)
     )
   })
+
+  ipcMain.handle(IpcChannels.history.workTreeFile, async (event, repoPath: unknown, path: unknown) => {
+    assertSender(event)
+    return git.getWorkTreeFile(parseRepoPath(repoPath), NonEmptyStringSchema.parse(path))
+  })
 }

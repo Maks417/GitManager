@@ -233,6 +233,14 @@ export const BlameResultSchema = z.object({
 })
 export type BlameResult = z.infer<typeof BlameResultSchema>
 
+export const WorkTreeFileSchema = z.object({
+  /** Something is at the path in the work tree. */
+  exists: z.boolean(),
+  /** It is a file that Git tracks, so the work tree can be blamed. */
+  blameable: z.boolean()
+})
+export type WorkTreeFile = z.infer<typeof WorkTreeFileSchema>
+
 export const CommitDetailSchema = z.object({
   commit: CommitSchema,
   files: z.array(FileChangeSchema),

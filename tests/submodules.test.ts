@@ -221,7 +221,7 @@ describe('discarding', () => {
     writeFileSync(join(sub, 'lib.txt'), 'edited\n')
     writeFileSync(join(dir, 'README.md'), 'edited\n')
     await expect(planDiscard(dir, ['README.md', SUB])).rejects.toThrow(/Nothing was discarded\. vendor\/lib: discard/)
-    expect(await planDiscard(dir, ['README.md'])).toEqual({ restore: ['README.md'], remove: [], conflicted: [] })
+    expect(await planDiscard(dir, ['README.md'])).toEqual({ restore: ['README.md'], inTheWay: [], remove: [], conflicted: [] })
   }, LIMIT)
 
   it('saves a backup that holds the submodule commit, and one can be restored beside a dirty submodule', async () => {

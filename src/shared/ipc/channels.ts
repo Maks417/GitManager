@@ -66,6 +66,7 @@ export const IpcChannels = {
     workingTreeDiff: 'history:working-tree-diff',
     fileHistory: 'history:file-history',
     blame: 'history:blame',
+    workTreeFile: 'history:work-tree-file',
     compare: 'history:compare',
     compareDiff: 'history:compare-diff'
   },

@@ -482,6 +482,63 @@ describe('Git Manager', () => {
     await expect.poll(() => subjects(page)).toEqual(['Serve cortado', 'Add the menu', 'Initial commit'])
   })
 
+  it('drops the edits of a conflicted file that is left, and messages that no longer apply', async () => {
+    const repo = await initRepo(tempFolder('repo'))
+    await git(repo, 'config', 'core.autocrlf', 'false')
+    // The conflict of the first file is far enough down that the toolbar has room above it.
+    const sizes = 'small\nmedium\nlarge\nhuge\n'
+    await mergeWithConflicts(repo, {
+      base: { 'a.txt': `${sizes}espresso\n`, 'b.txt': 'milk\n' },
+      theirs: { 'a.txt': `${sizes}matcha\n`, 'b.txt': 'oat\n' },
+      ours: { 'a.txt': `${sizes}cortado\n`, 'b.txt': 'soy\n' }
+    })
+    const { page } = await launchApp({ repos: [repo] })
+    const editor = page.getByRole('dialog', { name: 'editor' })
+    const marker = editor.locator('.merge-marker-line').first()
+    const actions = editor.getByRole('toolbar', { name: 'Conflict actions' })
+    await marker.waitFor()
+    await actions.waitFor()
+    // Right above the conflict from the start, not only once something moves it.
+    const gap = async (): Promise<number> => {
+      const [bar, line] = [await actions.boundingBox(), await marker.boundingBox()]
+      return bar && line ? Math.round(line.y - bar.y - bar.height) : NaN
+    }
+    await expect.poll(gap).toBe(2)
+
+    const refused = editor.getByText('Resolve all conflict markers before saving.')
+    const left = editor.getByText('1 conflict left')
+    const edited = editor.getByText('· edited')
+    const save = button(editor, 'Save & stage')
+    await save.click()
+    await refused.waitFor()
+    await button(actions, 'Accept theirs').click()
+    await refused.waitFor({ state: 'detached' })
+    await edited.waitFor()
+
+    await editor.getByRole('button', { name: 'b.txt' }).click()
+    await button(page.getByRole('dialog', { name: 'Unsaved resolution' }), 'Leave changes').click()
+    await editor.locator('.view-line', { hasText: 'soy' }).first().waitFor()
+    await save.click()
+    await refused.waitFor()
+    await editor.getByRole('button', { name: 'a.txt' }).click()
+    await refused.waitFor({ state: 'detached' })
+    await editor.locator('.view-line', { hasText: 'cortado' }).first().waitFor()
+    await left.waitFor()
+    expect(await edited.count()).toBe(0)
+    expect(read(repo, 'a.txt')).toContain('<<<<<<<')
+
+    // Start over brings the markers back, but nobody tried to save those.
+    await editor.locator('.merge-pane', { hasText: 'Result' }).locator('.view-line', { hasText: 'medium' }).click()
+    await page.keyboard.type('x')
+    await edited.waitFor()
+    await save.click()
+    await refused.waitFor()
+    await button(editor, 'Start over').click()
+    await button(page.getByRole('dialog', { name: 'Start over' }), 'Start over').click()
+    await edited.waitFor({ state: 'detached' })
+    await refused.waitFor({ state: 'detached' })
+  })
+
   // Some systems package http-backend apart from Git; without it there is no server to sign in to.
   it.skipIf(!findHttpBackend())('asks for the sign-in a remote wants, fetches with it, and takes Cancel for an answer', async () => {
     const root = tempFolder('served')

@@ -312,11 +312,13 @@ export function registerGitHandlers(): void {
     if (plan.conflicted.length > 0) {
       throw new Error(`Resolve conflicts before discarding: ${plan.conflicted.join(', ')}`)
     }
-    await git.restoreWorktree(root, plan.restore)
-    for (const path of plan.remove) {
-      // Untracked files have no other copy anywhere: move them to the Trash, never delete them.
-      await shell.trashItem(resolveRepoPath(root, path))
+    // Untracked files have no other copy anywhere: move them to the Trash, never delete them.
+    const toTrash = async (untracked: string[]): Promise<void> => {
+      for (const path of untracked) await shell.trashItem(resolveRepoPath(root, path))
     }
+    await toTrash(plan.inTheWay)
+    await git.restoreWorktree(root, plan.restore)
+    await toTrash(plan.remove)
   })
   ipcMain.handle(IpcChannels.git.getIdentity, async (event, repoPath: unknown) => {
     assertSender(event)

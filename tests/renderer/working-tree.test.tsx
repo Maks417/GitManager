@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AppPreferences, DiffResult, RemoteOpResult, RepoSessionSnapshot, StatusEntry } from '@shared/ipc'
+import type { AppPreferences, DiffResult, RemoteOpResult, RepoSessionSnapshot, StashEntry, StatusEntry } from '@shared/ipc'
 import { WorkingTreeDetailPane } from '@renderer/src/features/changes/WorkingTreeDetailPane'
 import { WholeFileSummary } from '@renderer/src/features/diff/WholeFileSummary'
 import { useSession } from '@renderer/src/state/RepoSessionProvider'
@@ -250,7 +250,38 @@ describe('as a tree', () => {
   })
 })
 
+describe('discarding a file that a folder replaced', () => {
+  it('says that the folder goes to the Trash', async () => {
+    await openChanges([changed('a.txt'), changed('a.txt/new.txt', 'untracked')])
+    await click(button('Discard'))
+    expect(screen.getByRole('dialog').textContent).toMatch(/a\.txt: this is in the way .* goes to the Trash with everything in it/)
+  })
+})
+
+describe('stashes', () => {
+  it("explain each button with the app's hint only", async () => {
+    const { app } = await openChanges([changed('a.txt')])
+    app.api.git.stashList.mockResolvedValue([{ reflogSelector: 'stash@{0}', sha: sha(9), message: 'WIP' } as StashEntry])
+    await click(button('Stash including untracked'))
+    await click(button(/^Stashes/))
+    for (const name of ['Stash including untracked', 'Stash with options…', 'View', 'Apply', 'Pop', 'Drop']) {
+      expect(button(name).title, name).toBe('')
+      expect(button(name).dataset.hint, name).toBeTruthy()
+    }
+  })
+})
+
 describe('committing', () => {
+  it('says that amending can be undone', async () => {
+    const { app } = await openChanges([changed('a.txt', 'staged')])
+    expect(screen.queryByText(/Repository → Recovery/)).toBeNull()
+    await click(screen.getByRole('checkbox', { name: 'Amend last commit' }))
+    expect(screen.getByText(/^Replaces HEAD .*Repository → Recovery\.$/)).toBeTruthy()
+    // The form remembers it for the next test.
+    await click(screen.getByRole('checkbox', { name: 'Amend last commit' }))
+    expect(app.api.git.commit).not.toHaveBeenCalled()
+  })
+
   it('sends the message and clears it; a failed commit keeps it', async () => {
     const { app, setStatus } = await openChanges([changed('a.txt', 'staged'), changed('b.txt')])
     const box = (): HTMLTextAreaElement => screen.getByRole('textbox', { name: 'Commit message' })

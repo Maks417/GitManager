@@ -3,6 +3,7 @@ import type React from 'react'
 import { reportError } from '../../lib/error-reporting'
 import { toErrorMessage } from '../../lib/errors'
 import { buildErrorDetails } from '../../logic/error-details'
+import { ReloadNeededError } from '../../logic/reload-needed'
 import { Button } from './Button'
 import { Modal } from './Modal'
 
@@ -57,6 +58,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!failure) return this.props.children
     const { area, variant = 'pane', className = '' } = this.props
     const message = toErrorMessage(failure.error)
+    const reload = (
+      <Button variant={variant === 'dialog' ? 'default' : 'primary'} onClick={() => void window.gitManager.app.reloadWindow()}>
+        Reload window
+      </Button>
+    )
+    const reloadOnly = variant === 'app' || failure.error instanceof ReloadNeededError
     const copy = <CopyDetailsButton area={area} error={failure.error} componentStack={componentStack} />
 
     if (variant === 'dialog') {
@@ -67,7 +74,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           footer={
             <div className="modal-actions">
               {copy}
-              <Button onClick={this.reset}>Try again</Button>
+              {reloadOnly ? reload : <Button onClick={this.reset}>Try again</Button>}
               <Button variant="primary" onClick={this.close}>
                 Close
               </Button>
@@ -84,13 +91,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <p>{variant === 'app' ? 'Something went wrong' : 'This part of the window could not be shown.'}</p>
         <p className="error-detail">{message}</p>
         <div className="error-actions">
-          {variant === 'app' ? (
-            <Button variant="primary" onClick={() => void window.gitManager.app.reloadWindow()}>
-              Reload window
-            </Button>
-          ) : (
-            <Button onClick={this.reset}>Try again</Button>
-          )}
+          {reloadOnly ? reload : <Button onClick={this.reset}>Try again</Button>}
           {copy}
         </div>
       </div>

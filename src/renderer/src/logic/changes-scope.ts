@@ -39,6 +39,23 @@ export function canApply(action: FileAction, entry: StatusEntry): boolean {
 }
 
 /**
+ * Untracked folders and files that took the place of these files, or of a folder they are in. Discarding brings the
+ * files back, so what is there now has to go. A folder that holds only ignored files is not in the status.
+ */
+export function untrackedInTheWay(paths: readonly string[], status: readonly StatusEntry[]): string[] {
+  const parents = (path: string): string[] => {
+    const parts = path.split('/')
+    return parts.slice(1).map((_, i) => parts.slice(0, i + 1).join('/'))
+  }
+  const untracked = new Set(status.filter((entry) => entry.untracked).map((entry) => entry.path))
+  const wanted = new Set(paths.filter((path) => !untracked.has(path)))
+  const found = new Set<string>()
+  for (const path of untracked) for (const parent of parents(path)) if (wanted.has(parent)) found.add(parent)
+  for (const path of wanted) for (const parent of parents(path)) if (untracked.has(parent)) found.add(parent)
+  return [...found]
+}
+
+/**
  * What Enter and the button on a row do: unstage a staged file, stage another one. Null for a conflicted
  * file, since staging marks it as resolved; that takes the menu or the Stage button. Null too when it cannot be staged.
  */

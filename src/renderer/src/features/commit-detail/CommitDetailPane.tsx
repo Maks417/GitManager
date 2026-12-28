@@ -79,8 +79,9 @@ export const CommitDetailPane = memo(function CommitDetailPane(): React.JSX.Elem
   const fileTarget = (f: (typeof files)[number]): FileTarget => ({
     path: f.path,
     sha: commit.sha,
+    parentSha: commit.parents[0],
     deletedInCommit: f.status === 'deleted',
-    // Not known for the others: one deleted later gets an error that says so.
+    // A first guess: the menu asks what is there now.
     inWorkTree: f.status !== 'deleted',
     isRepository: f.submodule
   })

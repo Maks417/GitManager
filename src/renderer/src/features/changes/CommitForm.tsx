@@ -5,6 +5,7 @@ import type { RemoteOpResult } from '@shared/ipc'
 import { NOTHING_STAGED_COMMIT } from '@shared/git-messages'
 import { Splitter } from '../../components/Splitter'
 import { Button } from '../../components/ui'
+import { RECOVERY_NOTE } from '../../lib/copy'
 import { toErrorMessage } from '../../lib/errors'
 import { COMMIT_BOX_MIN, commitBoxHeight, commitBoxMax } from '../../logic/commit-box-height'
 import { loadCommitForm, saveCommitForm } from '../../logic/commit-drafts'
@@ -223,7 +224,7 @@ export function CommitForm({
         </label>
         {amend && (
           <p className="muted text-xs" style={{ margin: 0 }}>
-            Replaces HEAD with this message and any staged changes.
+            Replaces HEAD with this message and any staged changes. {RECOVERY_NOTE}
           </p>
         )}
         {amend && wantedHead !== null && failedHead === wantedHead && (

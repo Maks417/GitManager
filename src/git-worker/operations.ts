@@ -21,7 +21,7 @@ export {
 
 export { applyPartial } from './ops/patch'
 
-export { getFileHistory, getBlame } from './ops/file-history'
+export { getFileHistory, getBlame, getWorkTreeFile } from './ops/file-history'
 
 export {
   getStatus,

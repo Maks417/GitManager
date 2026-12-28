@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,8 @@ const electron = vi.hoisted(() => ({
   picked: '',
   handlers: new Map<string, unknown>(),
   trashed: [] as string[],
+  /** Stands in for the Trash: takes the file away. */
+  trash: async (_path: string): Promise<void> => undefined,
   shown: [] as string[]
 }))
 vi.mock('electron', () => ({
@@ -25,7 +27,7 @@ vi.mock('electron', () => ({
     handle: (channel: string, handler: unknown) => electron.handlers.set(channel, handler),
     on: () => undefined
   },
-  shell: { trashItem: async (path: string) => void electron.trashed.push(path), showItemInFolder: (path: string) => void electron.shown.push(path) }
+  shell: { trashItem: async (path: string) => { electron.trashed.push(path); await electron.trash(path) }, showItemInFolder: (path: string) => void electron.shown.push(path) }
 }))
 vi.mock('../src/main/updater', () => ({ subscribeUpdateStatus: () => undefined, setPeriodicChecks: () => undefined }))
 vi.mock('../src/main/theme', () => ({ applyThemePreference: () => undefined }))
@@ -95,7 +97,7 @@ describe('IPC handlers', () => {
     const sha = (await git(dir, 'rev-parse', 'HEAD')).trim()
     const first: [string, ...unknown[]][] = [
       [r.watch], [r.status], [r.branches], [r.remoteBranches], [r.tags],
-      [h.commitDetail, sha], [h.fileHistory, 'README.md'], [h.blame, 'README.md'],
+      [h.commitDetail, sha], [h.fileHistory, 'README.md'], [h.blame, 'README.md'], [h.workTreeFile, 'README.md'],
       [g.remotes], [g.removeRemote, 'origin'], [g.recovery], [g.restoreRecovery, 'x'], [g.deleteRecovery, 'x'],
       [g.stage, ['secret.txt']], [g.unstage, ['secret.txt']], [g.commit, 'message'], [g.stopLong], [g.backgroundFetch],
       [g.checkout, 'main'], [g.checkoutRemoteBranch, 'origin/main'], [g.createBranch, 'x'], [g.renameBranch, 'main', 'x'], [g.deleteBranch, 'x'],
@@ -236,6 +238,37 @@ describe('IPC handlers', () => {
     expect(await set({ inspectorHeight: 444, theme: undefined })).toStrictEqual({ ...before, historyFilter: 'all', theme: 'system' })
     for (const junk of [undefined, null, [], 3]) await expect(set(junk)).rejects.toThrow()
   })
+
+  it('trash what took the place of a discarded file, before Git deletes it', async () => {
+    const dir = await initRepo(tempDir('gm-swapped-'))
+    mkdirSync(join(dir, 'docs'))
+    writeFileSync(join(dir, 'docs', 'a.md'), 'a\n')
+    writeFileSync(join(dir, '.gitignore'), '*.log\n')
+    await git(dir, 'add', '-A')
+    await git(dir, 'commit', '-m', 'docs')
+    await pick(dir)
+    rmSync(join(dir, 'README.md'))
+    mkdirSync(join(dir, 'README.md'))
+    writeFileSync(join(dir, 'README.md', 'notes.txt'), 'only copy\n')
+    writeFileSync(join(dir, 'README.md', 'build.log'), 'ignored\n')
+    rmSync(join(dir, 'docs'), { recursive: true })
+    writeFileSync(join(dir, 'docs'), 'only copy too\n')
+    writeFileSync(join(dir, 'other.txt'), 'untracked\n')
+
+    const seen: string[][] = []
+    electron.trash = async (path) => {
+      seen.push(statSync(path).isDirectory() ? readdirSync(path).sort() : [])
+      rmSync(path, { recursive: true })
+    }
+    try {
+      await call(IpcChannels.git.discard, dir, ['README.md', 'README.md/notes.txt', 'docs/a.md', 'docs', 'other.txt'])
+    } finally {
+      electron.trash = async () => undefined
+    }
+    expect(electron.trashed).toEqual(['README.md', 'docs', 'other.txt'].map((name) => join(dir, name)))
+    expect(seen).toEqual([['build.log', 'notes.txt'], [], []])
+    expect(await git(dir, 'status', '--porcelain')).toBe('')
+  }, 60000)
 
   it('never discard, or save over, what is in .git', async () => {
     const dir = await initRepo(tempDir('gm-gitdir-'))

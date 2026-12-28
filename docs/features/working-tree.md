@@ -122,6 +122,7 @@ When the operating system refuses to watch more files — Linux's inotify limit 
 - Each file has a status letter for its section, coloured as in the [Brandbook](../brandbook.md#file-status): Staged shows the index change and Changes the work-tree change, so a file added and then edited again is a green `A` under Staged and an amber `M` under Changes. Hover a letter for the status; a rename or copy also names the path it came from.
 - A file moved outside Git is listed as a deleted file plus a new one until both are staged; only then does Git report a rename.
 - Discard restores tracked files from the index and moves untracked files and folders to the Trash; conflicted paths are refused. Discarding and dropping a stash ask first, in an in-app dialog.
+  When a folder took the place of a tracked file, or a file the place of its folder, Git would delete it to bring the file back. It goes to the Trash first, ignored files included, and the confirmation names it (`planDiscard` in [`status.ts`](../../src/git-worker/ops/status.ts)).
   Tracked discard, including hunks or lines, first saves an index/work-tree snapshot in [Recovery](recovery.md). If a snapshot cannot be saved, discard stops. A dropped stash is kept in Recovery the same way.
   View, apply, pop and drop check that the entry is still the stash that was listed. If another tool changed the stash list, nothing is touched and the list is reloaded.
   Before the first commit, unstage new files to discard them to the Trash.

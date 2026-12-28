@@ -1,9 +1,11 @@
 import { createContext, useCallback, useMemo, useState } from 'react'
 import type React from 'react'
+import type { WorkTreeFile } from '@shared/ipc'
 import { ContextMenu, type MenuItem } from '../components/ui'
 import { BlameModal } from '../features/lazy-monaco-views'
 import { FileHistoryModal } from '../features/file-history/FileHistoryModal'
 import { useExternalTools } from '../hooks/useExternalTools'
+import { fileMenuReasons, type FileMenuReasons } from '../logic/file-menu-rules'
 import { useAppStatusActions } from './AppStatusProvider'
 import { useRequiredContext } from './context'
 import { useGitActions } from './GitActionsProvider'
@@ -15,9 +17,11 @@ export interface FileTarget {
   path: string
   /** The commit the file is listed in (commit pane): offers blame at that commit. */
   sha?: string
-  /** That commit deleted the file, so there is nothing to blame there. */
+  /** The first parent of that commit. */
+  parentSha?: string
+  /** That commit deleted the file: blame is offered at its parent instead. */
   deletedInCommit?: boolean
-  /** The file exists in the work tree, as far as the list knows: offers blame of it, Open in editor and Show in folder. */
+  /** The file exists in the work tree, as far as the list knows. For a file of a commit, the menu asks again. */
   inWorkTree: boolean
   /** Not committed yet: no history and no blame. */
   untracked?: boolean
@@ -46,12 +50,23 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
   const { copyText } = useAppStatusActions()
   const { openInEditor, openInTerminal, showInFolder } = useExternalTools()
   const { addNestedRepo } = useGitActions()
-  const [menu, setMenu] = useState<{ target: FileTarget; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ target: FileTarget; x: number; y: number; now: WorkTreeFile | null } | null>(null)
   const [dialog, setDialog] = useState<FileDialog>(null)
 
-  const openFileMenu = useCallback((target: FileTarget, point: { x: number; y: number }): void => {
-    setMenu({ target, ...point })
-  }, [])
+  const repoPath = activeRepo?.path
+  const openFileMenu = useCallback(
+    (target: FileTarget, point: { x: number; y: number }): void => {
+      setMenu({ target, ...point, now: null })
+      if (!target.sha || !repoPath) return
+      // A commit does not tell what became of the file since: deleted later, or back again.
+      window.gitManager.history.workTreeFile(repoPath, target.path).then(
+        (now) => setMenu((menu) => (menu?.target === target ? { ...menu, now } : menu)),
+        // The list's guess stays; an item that cannot work then says why.
+        () => undefined
+      )
+    },
+    [repoPath]
+  )
   const closeMenu = useCallback(() => setMenu(null), [])
   const closeDialog = useCallback(() => setDialog(null), [])
 
@@ -60,18 +75,20 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
     void revealCommit(sha)
   }
 
-  const itemsFor = (target: FileTarget): MenuItem[] => {
+  const itemsFor = (target: FileTarget, now: WorkTreeFile | null): MenuItem[] => {
+    const reasons = fileMenuReasons(target, now)
+    const noFile = { disabled: !activeRepo || reasons.open !== undefined, reason: reasons.open }
     const items: MenuItem[] = [...(target.actions ?? [])]
     if (target.isRepository) {
       items.push({
         label: 'Add as repository',
         separatorBefore: true,
-        disabled: !target.inWorkTree || !activeRepo,
+        ...noFile,
         onSelect: () => {
           if (activeRepo) void addNestedRepo(activeRepo.path, target.path)
         }
       })
-    } else if (!target.isFolder) items.push(...historyItems(target))
+    } else if (!target.isFolder) items.push(...historyItems(target, reasons))
     items.push(
       ...(target.isFolder
         ? []
@@ -79,7 +96,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
             {
               label: 'Open in editor',
               separatorBefore: true,
-              disabled: !target.inWorkTree || !activeRepo,
+              ...noFile,
               onSelect: () => {
                 if (activeRepo) openInEditor(activeRepo.path, target.path)
               }
@@ -89,7 +106,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
         ? [
             {
               label: 'Open in terminal',
-              disabled: !target.inWorkTree || !activeRepo,
+              ...noFile,
               onSelect: () => {
                 if (activeRepo) openInTerminal(activeRepo.path, target.path)
               }
@@ -103,7 +120,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
       },
       {
         label: IS_MAC ? 'Reveal in Finder' : 'Show in folder',
-        disabled: !target.inWorkTree || !activeRepo,
+        ...noFile,
         onSelect: () => {
           if (activeRepo) showInFolder(activeRepo.path, target.path)
         }
@@ -112,26 +129,29 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
     return items
   }
 
-  const historyItems = (target: FileTarget): MenuItem[] => {
+  const historyItems = (target: FileTarget, reasons: FileMenuReasons): MenuItem[] => {
     const items: MenuItem[] = [
       {
         label: 'File history',
         separatorBefore: true,
-        disabled: target.untracked,
+        disabled: reasons.history !== undefined,
+        reason: reasons.history,
         onSelect: () => setDialog({ kind: 'history', path: target.path })
       },
       {
         label: 'Blame',
-        disabled: target.untracked || !target.inWorkTree,
+        disabled: reasons.blame !== undefined,
+        reason: reasons.blame,
         onSelect: () => setDialog({ kind: 'blame', path: target.path, rev: null })
       }
     ]
     if (target.sha) {
-      const sha = target.sha
+      const rev = target.deletedInCommit ? (target.parentSha ?? null) : target.sha
       items.push({
-        label: 'Blame at this commit',
-        disabled: target.deletedInCommit,
-        onSelect: () => setDialog({ kind: 'blame', path: target.path, rev: sha })
+        label: target.deletedInCommit ? 'Blame before this commit' : 'Blame at this commit',
+        disabled: reasons.blameAtCommit !== undefined,
+        reason: reasons.blameAtCommit,
+        onSelect: () => setDialog({ kind: 'blame', path: target.path, rev })
       })
     }
     return items
@@ -147,7 +167,7 @@ export function FileMenuProvider({ children }: { children: React.ReactNode }): R
           x={menu.x}
           y={menu.y}
           ariaLabel={`Actions for ${menu.target.path}`}
-          items={itemsFor(menu.target)}
+          items={itemsFor(menu.target, menu.now)}
           onClose={closeMenu}
         />
       )}

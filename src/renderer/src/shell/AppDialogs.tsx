@@ -18,7 +18,7 @@ import { RemotesModal } from '../features/remotes/RemotesModal'
 import { PublishBranchModal } from '../features/remotes/PublishBranchModal'
 import { CompareModal } from '../features/comparison/CompareModal'
 import { RecoveryModal } from '../features/recovery/RecoveryModal'
-import { CLONE_URL_SESSION_KEY } from '../lib/copy'
+import { CLONE_URL_SESSION_KEY, RECOVERY_NOTE } from '../lib/copy'
 import { sameRepoPath } from '../lib/paths'
 import { runWithBusy } from '../lib/useAsyncAction'
 import { appErrorSource } from '../logic/error-queue'
@@ -187,18 +187,20 @@ export function AppDialogs(): React.JSX.Element {
           confirmVerb="Merge"
           description={`Merge the selected branch into ${branchLabel}.`}
           branches={branches}
+          remoteBranches={remoteBranches}
           onClose={() => closeDialog('mergePick')}
-          onPick={(name) => runMergeOrRebase('merge', name)}
+          onPick={(ref) => runMergeOrRebase('merge', ref)}
         />
       )}
       {open.rebasePick && activeRepo && (
         <BranchPickModal
           title="Rebase onto"
           confirmVerb="Rebase"
-          description={`Rebase ${branchLabel} onto the selected branch.`}
+          description={`Rebase ${branchLabel} onto the selected branch. ${RECOVERY_NOTE}`}
           branches={branches}
+          remoteBranches={remoteBranches}
           onClose={() => closeDialog('rebasePick')}
-          onPick={(name) => runMergeOrRebase('rebase', name)}
+          onPick={(ref) => runMergeOrRebase('rebase', ref)}
         />
       )}
       {open.mergeEditor && activeRepo && <MergeEditorModal />}

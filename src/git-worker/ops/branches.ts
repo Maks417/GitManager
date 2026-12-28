@@ -410,6 +410,12 @@ export async function checkoutRemoteBranch(repoPath: string, remoteRef: string):
   await gitOk(repoPath, ['checkout', '--track', remoteRef])
 }
 
+/** Whether names that differ only in case are the same file here, as Git found when it made the repository. */
+async function ignoresCase(repoPath: string): Promise<boolean> {
+  const config = await runGit({ cwd: repoPath, args: ['config', '--type=bool', '--get', 'core.ignorecase'] })
+  return config.stdout.trim() === 'true'
+}
+
 /** A branch at HEAD, or at `startPoint` (a commit picked in History). */
 export async function createBranch(
   repoPath: string,
@@ -419,6 +425,9 @@ export async function createBranch(
 ): Promise<void> {
   assertRevision(name, 'branch name')
   const at = startPoint ? [assertRevision(startPoint, 'start point')] : []
+  const names = (await getBranches(repoPath)).map((branch) => branch.name)
+  const conflict = branchNameConflict(name, names, await ignoresCase(repoPath))
+  if (conflict) throw new Error(conflict)
   if (doCheckout) await gitOk(repoPath, ['checkout', '-b', name, ...at])
   else await gitOk(repoPath, ['branch', name, ...at])
 }
@@ -439,8 +448,7 @@ export async function renameBranch(repoPath: string, name: string, newName: stri
   const names = (await getBranches(repoPath)).map((branch) => branch.name)
   if (!names.includes(name)) throw new Error(`There is no branch "${name}" any more.`)
   if (newName === name) return
-  const config = await runGit({ cwd: repoPath, args: ['config', '--type=bool', '--get', 'core.ignorecase'] })
-  const ignoreCase = config.stdout.trim() === 'true'
+  const ignoreCase = await ignoresCase(repoPath)
   const conflict = branchNameConflict(newName, names.filter((other) => other !== name), ignoreCase)
   if (conflict) throw new Error(conflict)
   // Where case is ignored, Git finds the new name taken: by this very branch, so forcing overwrites nothing.

@@ -96,6 +96,7 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   getWorkingTreeDiff: READ,
   getFileHistory: READ,
   getBlame: READ,
+  getWorkTreeFile: READ,
   getStatus: READ_BG,
   filterIgnoredPaths: READ_BG,
   filterIgnoredFolders: READ_BG,
