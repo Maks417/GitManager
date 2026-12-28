@@ -13,6 +13,11 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
+      # typescript-eslint takes TypeScript below 6.1 only, and tests/ipc-contract.test.ts reads the sources with the
+      # compiler API that TypeScript 7 no longer ships. Take this out when typescript-eslint supports 7.
+      - dependency-name: typescript
+        versions:
+          - '>=6.1'
     # A package joins the first group that names it; what no group takes gets its own pull request.
     groups:
       # On its own: a new Electron brings a new Chromium and Node, and is worth a look at the running app.
