@@ -645,6 +645,9 @@ export const AppPreferencesSchema = z.object({
   historyAuthorColWidth: sizePref(100, 360, LAYOUT_DEFAULTS.historyAuthorColWidth),
   /** Watch the working tree and refresh status when files change. */
   liveStatusWatch: z.boolean().default(true).catch(true),
+  /** Fetch the open repository now and then without being asked. Off unless the user turns it on. */
+  backgroundFetch: z.boolean().default(false).catch(false),
+  backgroundFetchMinutes: z.union([z.literal(5), z.literal(15), z.literal(30), z.literal(60)]).default(15).catch(15),
   /** Full path of the program for Open in editor / Open in terminal; null for the system's default. */
   externalEditor: z.string().nullable().default(null).catch(null),
   externalTerminal: z.string().nullable().default(null).catch(null),
@@ -685,6 +688,24 @@ export const RepoWatchStateSchema = z.object({
   reason: z.string().nullable()
 })
 export type RepoWatchState = z.infer<typeof RepoWatchStateSchema>
+
+/** The background fetch of the open repository, as the window shows it. */
+export const BackgroundFetchStateSchema = z.object({
+  repoPath: z.string(),
+  running: z.boolean(),
+  /** When a fetch or pull, started by the user or not, last succeeded since the app started. */
+  lastFetchedAt: z.number().nullable(),
+  /**
+   * Why the latest one failed. After `sign-in` there are no more until the user fetches, pulls or pushes with
+   * success; after `failed` it is tried again, less and less often.
+   */
+  problem: z
+    .object({ kind: z.enum(['sign-in', 'failed']), message: z.string(), at: z.number() })
+    .nullable(),
+  /** Grows with every background fetch that may have brought something: time to read the refs again. */
+  updates: z.number()
+})
+export type BackgroundFetchState = z.infer<typeof BackgroundFetchStateSchema>
 
 export const HistoryQuerySchema = z.object({
   repoPath: z.string(),

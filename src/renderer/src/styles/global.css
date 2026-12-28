@@ -613,6 +613,11 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   position: relative;
 }
 
+/* Fetching in the background did not work; the hint and the menu say why. */
+.sync-problem {
+  opacity: 0.75;
+}
+
 /* A running fetch, pull or push: takes the Sync button's place until the operation ends. */
 .sync-progress {
   display: inline-flex;
@@ -750,6 +755,13 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
 
 .dropdown-menu button:hover:not(:disabled) {
   background: var(--row-hover);
+}
+
+.dropdown-note {
+  max-width: 240px;
+  margin: 4px 0 0;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--border);
 }
 
 .dropdown-sep {
@@ -1522,6 +1534,8 @@ mark.branch-match {
 
 .history-table {
   overflow: auto;
+  /* HistoryGraph keeps the rows in place itself when commits come in above them. */
+  overflow-anchor: none;
   position: relative;
   flex: 1;
   min-height: 0;

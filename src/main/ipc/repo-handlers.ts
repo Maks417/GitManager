@@ -26,6 +26,7 @@ import { getRepoWatchState, getWatchedRepoPath, noteRepoRefreshed, startRepoWatc
 import { assertDeletableRepoDir } from '../repo-removal'
 import { repoNameFromUrl } from '../clone-target'
 import { describeNewRepoTarget } from '../new-repo'
+import { backgroundFetch } from '../background-fetch'
 import { runCloneOperation } from '../remote-ops'
 import { assertSender } from './assert-sender'
 import { upsertRepository } from './repo-store'
@@ -160,6 +161,7 @@ export function registerRepoHandlers(): void {
     const repos = loadRepositories()
     const repo = repos.find((r) => r.id === id)
     if (!repo) return { warning: null }
+    backgroundFetch.holdBack(repo.path)
 
     // Asked before the folder goes: afterwards Git can no longer tell which repository it belonged to.
     // A failure (logged by the worker) only means that no worktree record is pruned.

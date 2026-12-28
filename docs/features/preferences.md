@@ -19,6 +19,7 @@ One dialog for the choices the app remembers, and commands that open a file or a
 | Appearance | Theme, inspector position, lists of changed files as a list or a tree ([Folder tree](working-tree.md#folder-tree)) | `theme`, `detailDock`, `fileListView` |
 | Diffs | Default view, syntax colors, wrap long lines, ignore whitespace at the start and end of lines | `diffView`, `syntaxHighlighting`, `diffWordWrap`, `diffIgnoreWhitespace` |
 | Repositories | Watch files for changes ([live status](working-tree.md#live-status)) | `liveStatusWatch` |
+| Repositories | Fetch in the background, and how often ([background fetch](branches-and-sync.md#background-fetch)) | `backgroundFetch`, `backgroundFetchMinutes` |
 | Updates | Check for updates automatically (at start and every few hours) | `checkUpdatesOnStart` |
 | Tools | External editor, external terminal | `externalEditor`, `externalTerminal` |
 
@@ -36,6 +37,7 @@ One dialog for the choices the app remembers, and commands that open a file or a
 ## Edge cases & rules
 
 - Turning on **Watch files for changes** watches the open repository again and refreshes it, to catch up. Turning it off stops watching at once. **Check for updates automatically** starts or stops the periodic check at once.
+- **Fetch in the background** is off by default, also in profiles from older versions. Turning it off stops a running background fetch.
 - Without a chosen terminal, the first one found is used: Windows Terminal, then PowerShell; Terminal on macOS; `x-terminal-emulator`, then known terminals, on Linux.
 - Without a chosen editor, a file opens with the system's default program. Files the system might run instead of show (programs, scripts on Windows, anything with the execute permission on macOS and Linux) are refused with a hint to choose an editor. So are folders and whole repositories, which have no default editor.
 - The preference is the full path of a program, without arguments. On Windows it must be an `.exe`: `.cmd` and `.bat` launchers (such as `code.cmd`) run through the command prompt, which would read parts of a path as commands. A program that was moved or removed gives an error with its name and path.

@@ -78,6 +78,12 @@ const api = {
       ipcRenderer.on(IpcChannels.git.onProgress, listener)
       return () => ipcRenderer.removeListener(IpcChannels.git.onProgress, listener)
     },
+    backgroundFetch: (repoPath: string | null) => ipcRenderer.invoke(IpcChannels.git.backgroundFetch, repoPath),
+    onBackgroundFetch: (callback: (state: unknown) => void) => {
+      const listener = (_: Electron.IpcRendererEvent, state: unknown): void => callback(state)
+      ipcRenderer.on(IpcChannels.git.onBackgroundFetch, listener)
+      return () => ipcRenderer.removeListener(IpcChannels.git.onBackgroundFetch, listener)
+    },
     onCredentialPrompt: (callback: (prompt: unknown) => void) => {
       const listener = (_: Electron.IpcRendererEvent, prompt: unknown): void => callback(prompt)
       ipcRenderer.on(IpcChannels.git.onCredentialPrompt, listener)

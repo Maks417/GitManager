@@ -24,16 +24,30 @@ export interface RemoteOpBehaviour {
    * credential helpers still answer; a sign-in that needs more fails with SIGN_IN_NEEDED (`@shared/credentials`).
    */
   interactive?: boolean
+  /** True for work that must never hold up the user's: it is cancelled as soon as something has to wait for it. */
+  yields?: boolean
 }
 
+type UserOperationListener = (operation: { repoPath: string; kind: CredentialSubject['kind'] }) => void
+const userOperationListeners = new Set<UserOperationListener>()
+
+/** Told of every operation the user started that reached its remote and was let in. */
+export function onUserOperation(listener: UserOperationListener): () => void {
+  userOperationListeners.add(listener)
+  return () => userOperationListeners.delete(listener)
+}
+
+/** Whether a fetch, pull, push or clone is running, in any repository. */
+export const isRemoteOperationRunning = (): boolean => running.size > 0
+
 /** Runs a cancellable operation, sending its progress and sign-in questions only to the window that started it. */
-async function runTracked<T>(
+async function runTracked<T extends { outcome: string }>(
   sender: WebContents,
   opId: string,
   method: CancellableGitMethod,
   args: unknown[],
   { remotes, ...subject }: CredentialSubject,
-  { interactive = true }: RemoteOpBehaviour = {}
+  { interactive = true, yields = false }: RemoteOpBehaviour = {}
 ): Promise<T> {
   if (running.has(opId)) throw new Error('This operation id is already in use')
   const onProgress = (progress: RemoteProgress): void => {
@@ -42,10 +56,14 @@ async function runTracked<T>(
     sender.send(IpcChannels.git.onProgress, event)
   }
   const credentials = credentialPrompts.forOperation(sender, { ...subject, remotes }, interactive)
-  const operation = runCancellableOp<T>(method, args, onProgress, credentials)
+  const operation = runCancellableOp<T>(method, args, onProgress, credentials, { yields })
   running.set(opId, operation.cancel)
   try {
-    return await operation.promise
+    const result = await operation.promise
+    if (interactive && result.outcome !== 'cancelled') {
+      for (const listener of userOperationListeners) listener({ repoPath: subject.repoPath, kind: subject.kind })
+    }
+    return result
   } finally {
     running.delete(opId)
   }
@@ -69,8 +87,8 @@ export function runRemoteOperation(
   const result = runTracked<RemoteOpResult>(sender, request.opId, method, [request.repoPath], subject, behaviour)
   if (kind !== 'push') {
     // Fetched commits join the commit-graph, so history stays fast after large fetches.
-    // A failure is reported to the caller, which awaits `result` itself.
-    void result.then(() => ensureCommitGraph(request.repoPath, { afterFetch: true }), () => undefined)
+    // A failure is reported to the caller, which awaits `result` itself; the commit-graph can wait for the next one.
+    result.then(() => ensureCommitGraph(request.repoPath, { afterFetch: true })).catch(() => undefined)
   }
   return result
 }

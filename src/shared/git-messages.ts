@@ -1,4 +1,5 @@
 /** User-facing git messages shared by worker + UI. */
+import { SIGN_IN_NEEDED } from './credentials'
 
 /**
  * The worktree folder from Git's refusal to check out or delete a branch another worktree holds: "already used
@@ -26,6 +27,25 @@ export function isGitTooOld(version: string | null): boolean {
 
 export const gitTooOldMessage = (version: string): string =>
   `Git ${version} is older than ${MIN_GIT_VERSION}, which Git Manager needs. Some features, such as marking branches checked out in other worktrees, will not work. Update Git from https://git-scm.com/downloads, then restart Git Manager.`
+
+/** What Git, SSH and servers print when they do not let the user in, or need a yes to trust the server first. */
+const SIGN_IN_FAILED_RE = new RegExp(
+  [
+    ': Permission denied \\(',
+    '^Host key verification failed',
+    '^No \\S+ host key is known for ',
+    'REMOTE HOST IDENTIFICATION HAS CHANGED',
+    '^(?:fatal|remote): .*Authentication failed',
+    'requested URL returned error: 40[13]\\b',
+    'could not read (?:Username|Password) for ',
+    'terminal prompts disabled',
+    '^(?:remote: |ERROR: )+Permission to \\S+ denied to '
+  ].join('|'),
+  'm'
+)
+
+/** Whether a fetch failed because of who asks, not of the network: trying again gives the same answer. */
+export const isSignInFailure = (message: string): boolean => message === SIGN_IN_NEEDED || SIGN_IN_FAILED_RE.test(message)
 
 /** Start of the error `removeWorktree` gives for a worktree with changes: removing it anyway needs force. */
 export const WORKTREE_HAS_CHANGES = 'The worktree has changes'

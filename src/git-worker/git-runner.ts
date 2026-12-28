@@ -31,6 +31,8 @@ export interface GitRunOptions {
   idleTimeoutMs?: number
   /** Holds the idle timeout while the user is asked something. */
   idlePause?: IdlePause
+  /** Talks to a remote and is stopped through its own Cancel: Stop for a long local action leaves it alone. */
+  transfer?: boolean
   /** Git `--progress` updates. Progress lines are then left out of `stderr`, which keeps its last 64 KB. */
   onProgress?: (progress: GitProgressLine) => void
 }
@@ -96,6 +98,8 @@ interface ActiveGit {
   startedAt: number
   /** Part of an operation that changes the repository: quitting waits for it instead of stopping it. */
   writing: boolean
+  /** See `GitRunOptions.transfer`. */
+  transfer?: boolean
   /** Stops the run so that it rejects with GitCancelledError, where the run supports that. */
   stop?: () => void
 }
@@ -252,7 +256,10 @@ export async function runGit(opts: GitRunOptions): Promise<GitRunResult> {
 
     const key = track(opts.cwd, child, tree)
     const tracked = active.get(key)
-    if (tracked) tracked.stop = () => stop(new GitCancelledError())
+    if (tracked) {
+      tracked.stop = () => stop(new GitCancelledError())
+      tracked.transfer = opts.transfer
+    }
     // Decode across chunk boundaries so multi-byte UTF-8 characters are never split.
     const outDecoder = new StringDecoder('utf8')
     const errDecoder = new StringDecoder('utf8')
@@ -582,7 +589,8 @@ function killEntry(id: number, entry: ActiveGit): void {
 
 /**
  * Stop the Git commands in `root` that have run for at least `minAgeMs` (a commit waiting on a signing prompt
- * or a hook, a checkout stuck in an LFS download), leaving quick ones such as refreshes alone. Returns when
+ * or a hook, a checkout stuck in an LFS download), leaving quick ones such as refreshes alone, and transfers: a
+ * fetch may run beside the commit and is none of its business. Returns when
  * the oldest stopped one started, and a promise that settles once every stopped Git process has exited (its
  * helpers may still hold the output pipes), or null when none was stopped.
  */
@@ -591,7 +599,7 @@ export function stopLongGitIn(root: string, minAgeMs: number): { since: number; 
   let oldest: number | null = null
   const exits: Promise<void>[] = []
   for (const [id, entry] of active) {
-    if (!isPathInside(root, entry.cwd) || now - entry.startedAt < minAgeMs) continue
+    if (entry.transfer || !isPathInside(root, entry.cwd) || now - entry.startedAt < minAgeMs) continue
     oldest = oldest === null ? entry.startedAt : Math.min(oldest, entry.startedAt)
     const { child } = entry
     if (child.exitCode === null && child.signalCode === null) {

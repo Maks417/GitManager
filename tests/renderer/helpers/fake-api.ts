@@ -2,6 +2,7 @@ import { vi, type Mock } from 'vitest'
 import {
   AppPreferencesSchema,
   type AppPreferences,
+  type BackgroundFetchState,
   type CredentialPrompt,
   type GitManagerApi,
   type GitProgress,
@@ -37,6 +38,7 @@ export interface FakeEvents {
   watchState: (state: RepoWatchState | null) => void
   listRefreshed: (repos: Repository[]) => void
   progress: (progress: GitProgress) => void
+  backgroundFetch: (state: BackgroundFetchState | null) => void
   credentialPrompt: (prompt: CredentialPrompt) => void
   credentialDone: (id: string) => void
   updateStatus: (status: UpdateStatus) => void
@@ -80,6 +82,7 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
   const watchState = eventSource<[RepoWatchState | null]>()
   const listRefreshed = eventSource<[Repository[]]>()
   const progress = eventSource<[GitProgress]>()
+  const backgroundFetch = eventSource<[BackgroundFetchState | null]>()
   const credentialPrompt = eventSource<[CredentialPrompt]>()
   const credentialDone = eventSource<[string]>()
   const updateStatus = eventSource<[UpdateStatus]>()
@@ -156,6 +159,8 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       cancelOperation: done,
       stopLong: async () => ({ stopped: false, removedLock: false }),
       onProgress: progress.subscribe,
+      backgroundFetch: async () => null,
+      onBackgroundFetch: backgroundFetch.subscribe,
       onCredentialPrompt: credentialPrompt.subscribe,
       onCredentialDone: credentialDone.subscribe,
       answerCredential: done,
@@ -265,6 +270,7 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       watchState: watchState.emit,
       listRefreshed: listRefreshed.emit,
       progress: progress.emit,
+      backgroundFetch: backgroundFetch.emit,
       credentialPrompt: credentialPrompt.emit,
       credentialDone: credentialDone.emit,
       updateStatus: updateStatus.emit,

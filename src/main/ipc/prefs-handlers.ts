@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/ipc'
+import { backgroundFetch } from '../background-fetch'
 import { assertToolsAllowed } from '../open-external'
 import { loadPreferences, savePreferences } from '../storage'
 import { applyThemePreference } from '../theme'
@@ -19,6 +20,7 @@ export function registerPrefsHandlers(): void {
     const next = savePreferences(partial)
     applyThemePreference(next.theme)
     setPeriodicChecks(next.checkUpdatesOnStart)
+    backgroundFetch.setPreferences(next)
     return next
   })
 }

@@ -22,7 +22,16 @@ type ChoiceRow = {
   }
 }['theme' | 'detailDock' | 'fileListView' | 'diffView']
 
-export type PreferenceRow = ToggleRow | ChoiceRow
+/** A number of minutes, shown as a menu; only of use while the toggle `enabledBy` is on. */
+interface MinutesRow {
+  kind: 'minutes'
+  key: 'backgroundFetchMinutes'
+  enabledBy: KeysOf<boolean>
+  label: string
+  options: AppPreferences['backgroundFetchMinutes'][]
+}
+
+export type PreferenceRow = ToggleRow | ChoiceRow | MinutesRow
 
 export interface PreferenceSection {
   title: string
@@ -94,6 +103,19 @@ export const PREFERENCE_SECTIONS: PreferenceSection[] = [
         key: 'liveStatusWatch',
         label: 'Watch files for changes',
         note: 'When off, changes made outside the app show only after your next Git action here or when you switch repositories.'
+      },
+      {
+        kind: 'toggle',
+        key: 'backgroundFetch',
+        label: 'Fetch in the background',
+        note: 'Contacts the remotes of the open repository to keep incoming commits and remote branches up to date. It only fetches: it never pulls, merges or changes your files.'
+      },
+      {
+        kind: 'minutes',
+        key: 'backgroundFetchMinutes',
+        enabledBy: 'backgroundFetch',
+        label: 'Fetch every',
+        options: [5, 15, 30, 60]
       }
     ]
   },

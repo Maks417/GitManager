@@ -25,6 +25,28 @@ function PreferenceRowView({ row, prefs, save }: { row: PreferenceRow; prefs: Ap
       </div>
     )
   }
+  if (row.kind === 'minutes') {
+    return (
+      <div className="preference-row">
+        <label htmlFor={noteId}>{row.label}</label>
+        <Select
+          id={noteId}
+          disabled={!prefs[row.enabledBy]}
+          value={prefs[row.key]}
+          onChange={(e) => {
+            const minutes = row.options.find((option) => String(option) === e.target.value)
+            if (minutes !== undefined) save({ [row.key]: minutes })
+          }}
+        >
+          {row.options.map((minutes) => (
+            <option key={minutes} value={minutes}>
+              {minutes} minutes
+            </option>
+          ))}
+        </Select>
+      </div>
+    )
+  }
   return (
     <div>
       <label className="row-inline">

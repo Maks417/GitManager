@@ -29,6 +29,7 @@ Operate on branches and remotes: checkout (local and remote-tracking), create/re
 | Branch pick (merge/rebase) | [`src/renderer/src/features/branches/BranchPickModal.tsx`](../../src/renderer/src/features/branches/BranchPickModal.tsx) |
 | Branch / sync ops | [`src/git-worker/ops/branches.ts`](../../src/git-worker/ops/branches.ts) |
 | Git IPC | [`src/main/ipc/git-handlers.ts`](../../src/main/ipc/git-handlers.ts) |
+| Background fetch | When (pure): [`background-fetch-schedule.ts`](../../src/main/background-fetch-schedule.ts); running it: [`background-fetch.ts`](../../src/main/background-fetch.ts); giving way: [`yielding.ts`](../../src/git-worker/yielding.ts); in the window: [`BackgroundFetchProvider.tsx`](../../src/renderer/src/state/BackgroundFetchProvider.tsx) |
 
 ## Data touched
 
@@ -58,6 +59,18 @@ Operate on branches and remotes: checkout (local and remote-tracking), create/re
 - After Git reports a successful push, the app checks that the upstream now has the branch's commits (`git rev-list --count @{upstream}..HEAD`). When some are missing, the push is reported as failed, and the message points to `push.default` and `remote.<name>.push`. A remote with its own `push` refspec (Gerrit's `refs/for/*`, say) sends commits elsewhere on purpose, so it is not checked.
 - Checkout runs `git checkout <ref> --`, so a name that is not a ref fails instead of restoring same-named files.
 - Refs and branch names that look like options (`--exec=…`) are rejected before reaching Git.
+
+## Background fetch
+
+**Preferences → Repositories → Fetch in the background** keeps the ahead/behind counts and remote branches fresh. It is off until you turn it on. The interval is 5, 15, 30 or 60 minutes, 15 at first.
+
+- **What it runs.** The same fetch as **Sync → Fetch**, of the same remotes, without questions (`interactive: false`). It never pulls, merges or changes files.
+- **Which repository.** The open one only, as its counts and branches are the ones on screen. The first fetch comes 30 seconds after the repository was opened or the preference turned on, unless one ended less than an interval ago. Your own Fetch and Pull count too. Worktrees of one repository share the schedule.
+- **What you see.** The icon of the Sync button turns while it runs. The button's hint and the Sync menu say when the last fetch was, or that one failed. There is no message, dialog or focus change. New commits appear in the history; the selection and the rows in view stay where they are, unless the list is scrolled to its top.
+- **It gives way.** An action that cannot run beside a fetch (fetch, pull, push, checkout, merge, rebase and every other change of branches) stops the background fetch and goes on. A fetch whose download is complete gets up to 2 seconds to write its refs first, as Git stopped at that point can leave lock files behind. The scheduler does this, so it holds for every button, menu and shortcut, and for other worktrees of the repository. A fetch that gave way is tried again after a minute. Staging, committing and stashing run beside it.
+- **It is put off** while a Git action or transfer runs, during an unfinished merge, rebase, cherry-pick or revert, while the computer is offline, and once the window has been hidden or the computer unused for 30 minutes. It comes soon after the reason is gone. After sleep there is one fetch, however many intervals passed, and the network gets 15 seconds to return.
+- **When it fails** it is tried again after one interval, then two, four and so on, up to 2 hours. When the remote wants a sign-in, refuses it, or its SSH host key is not trusted, it stops for this repository and a notice says so once. A fetch, pull or push of yours that works starts it again, and so does turning the preference off and on, or restarting the app.
+- **It ends** when you turn it off, open another repository, remove this one, or quit; quitting does not wait for it. **Stop** on a long commit or checkout does not touch it.
 
 ## Diagram
 

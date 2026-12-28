@@ -31,6 +31,8 @@ const DEFAULTS = {
   worktreesExpanded: false,
   ...LAYOUT_DEFAULTS,
   liveStatusWatch: true,
+  backgroundFetch: false,
+  backgroundFetchMinutes: 15,
   externalEditor: null,
   externalTerminal: null,
   checkUpdatesOnStart: true

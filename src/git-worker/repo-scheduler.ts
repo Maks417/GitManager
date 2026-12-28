@@ -182,6 +182,8 @@ interface QueuedJob {
   priority: GitPriority
   /** `starting`: has its slot and waits for the object readers to close; can still be cancelled. */
   state: 'queued' | 'starting' | 'cancelled'
+  /** Set for background work (see `ScheduleOptions`). */
+  onYield?: () => void
   run: () => Promise<unknown>
   resolve: (value: unknown) => void
   reject: (err: unknown) => void
@@ -190,6 +192,17 @@ interface QueuedJob {
 interface Bucket {
   running: Record<GitLane, number>
   queue: QueuedJob[]
+  /** The running job that gives way to the user's. */
+  yielding: QueuedJob | null
+}
+
+export interface ScheduleOptions {
+  /**
+   * Marks work nobody started by hand, such as a background fetch: it must not hold up the user. It runs only when
+   * nothing but reads and maintenance is running or waiting in the repository, and is cancelled otherwise. Once a
+   * job arrives that may not run beside it, this is called to stop it.
+   */
+  onYield?: () => void
 }
 
 const READ_CONCURRENCY = 2
@@ -243,7 +256,8 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
     method: string,
     args: unknown[],
     run: () => Promise<T> | T,
-    requestId?: number
+    requestId?: number,
+    options?: ScheduleOptions
   ) => Promise<T>
   cancelRequest: (requestId: number) => boolean
   cancelIn: (root: string) => void
@@ -263,7 +277,7 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
   const bucketFor = (key: string): Bucket => {
     let bucket = buckets.get(key)
     if (!bucket) {
-      bucket = { running: { read: 0, local: 0, mutate: 0, fetch: 0, network: 0, maintenance: 0 }, queue: [] }
+      bucket = { running: { read: 0, local: 0, mutate: 0, fetch: 0, network: 0, maintenance: 0 }, queue: [], yielding: null }
       buckets.set(key, bucket)
     }
     return bucket
@@ -336,11 +350,13 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
     bucket.queue.splice(bucket.queue.indexOf(job), 1)
     bucket.running[job.lane]++
     job.state = 'starting'
+    if (job.onYield) bucket.yielding = job
     const readers = job.lane === 'read' ? undefined : options.objectReaders
     // Before the caller hears of it, so that what it asks for next finds the queue without this job.
     const end = (): void => {
       readers?.resume(key)
       bucket.running[job.lane]--
+      if (bucket.yielding === job) bucket.yielding = null
       leaveRoot(job.root)
       pump(key)
     }
@@ -365,6 +381,21 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
   const blockers = (bucket: Bucket, lane: GitLane): GitLane[] =>
     LANES.filter((other) => bucket.running[other] > 0 && !MAY_RUN_BESIDE[lane][other])
 
+  /** Whether nothing the user started is running or waiting. */
+  const isQuiet = (bucket: Bucket): boolean =>
+    LANES.every((lane) => lane === 'read' || lane === 'maintenance' || bucket.running[lane] === 0) &&
+    bucket.queue.every((job) => job.lane === 'read' || job.lane === 'maintenance' || job.onYield)
+
+  /** Stop the background job of this bucket: one of the user's waits for it. */
+  const giveWay = (bucket: Bucket): void => {
+    const job = bucket.yielding
+    if (!job) return
+    bucket.yielding = null
+    // Still waiting for the object readers: it must not begin.
+    if (byRequestId.has(job.id)) dropJob(job)
+    job.onYield?.()
+  }
+
   const pump = (key: string): void => {
     const bucket = bucketFor(key)
     bucket.queue.sort((a, b) => a.priority - b.priority || a.order - b.order)
@@ -379,11 +410,15 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
         if (blocked.length === 0 && !readsHeld && bucket.running.read < readLimit) start(key, bucket, job)
       } else if (job.lane === 'maintenance') {
         if (blocked.length === 0 && bucket.queue.every((queued) => queued.lane === 'maintenance')) start(key, bucket, job)
+      } else if (job.onYield) {
+        if (isQuiet(bucket)) start(key, bucket, job)
+        else dropJob(job)
       } else if (!exclusiveWaiting) {
         if (blocked.length === 0) {
           start(key, bucket, job)
           continue
         }
+        if (bucket.yielding && blocked.includes(bucket.yielding.lane)) giveWay(bucket)
         exclusiveWaiting = true
         readsHeld = blocked.every((lane) => lane === 'read')
       }
@@ -417,7 +452,8 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
       method: string,
       args: unknown[],
       run: () => Promise<T> | T,
-      requestId = nextSyntheticId--
+      requestId = nextSyntheticId--,
+      { onYield }: ScheduleOptions = {}
     ): Promise<T> {
       const meta = GIT_METHOD_META[method as GitMethodName] ?? READ
       const repoPath = extractRepoPath(method, args)
@@ -431,6 +467,7 @@ export function createRepoScheduler(options: RepoSchedulerOptions = {}): {
           lane: meta.lane,
           priority: meta.priority,
           state: 'queued',
+          onYield,
           run: async () => (writesRepository(method) ? whileWriting(method, run) : run()),
           resolve: (value) => resolve(value as T),
           reject

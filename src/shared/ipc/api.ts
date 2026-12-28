@@ -6,6 +6,7 @@ import type {
   FileHistoryPage,
   ApplyPartialRequest,
   AppPreferences,
+  BackgroundFetchState,
   BranchInfo,
   CloneRequest,
   CloneResult,
@@ -148,6 +149,12 @@ export interface GitManagerApi {
      */
     stopLong: (repoPath: string) => Promise<{ stopped: boolean; removedLock: boolean }>
     onProgress: (callback: (progress: GitProgress) => void) => () => void
+    /**
+     * Names the open repository, the one fetched in the background when the preference is on, or none. Resolves how
+     * that stands; null while it is off.
+     */
+    backgroundFetch: (repoPath: string | null) => Promise<BackgroundFetchState | null>
+    onBackgroundFetch: (callback: (state: BackgroundFetchState | null) => void) => () => void
     /** Git or SSH needs a sign-in for a running operation; answer each prompt with `answerCredential`. */
     onCredentialPrompt: (callback: (prompt: CredentialPrompt) => void) => () => void
     /** The prompt with this id needs no answer any more: its operation ended or was cancelled. */

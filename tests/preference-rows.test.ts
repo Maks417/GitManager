@@ -11,7 +11,7 @@ describe('PREFERENCE_SECTIONS', () => {
   })
 
   it.each(rows)('$label saves values the schema keeps', (row) => {
-    const values = row.kind === 'choice' ? row.options.map((option) => option.value) : [true, false]
+    const values = row.kind === 'choice' ? row.options.map((option) => option.value) : row.kind === 'minutes' ? row.options : [true, false]
     expect(values).toContain(AppPreferencesSchema.parse({})[row.key])
     for (const value of values) expect(AppPreferencesSchema.parse({ [row.key]: value })[row.key]).toBe(value)
   })

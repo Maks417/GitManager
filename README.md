@@ -63,7 +63,7 @@
 |---|---|
 | **History-first graph** | Large commit topology with search, branch filter, and inline or side-by-side diffs |
 | **Working tree** | Stage whole files, folders, hunks or lines; see changed files as a list or a folder tree; commit with a message draft saved per repository; stash with a message and look inside a stash |
-| **Branches & sync** | Create/switch/rename branches, merge/rebase with local and remote branches, fetch, pull and push; open the page for a new pull request on GitHub, GitLab or Bitbucket; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
+| **Branches & sync** | Create/switch/rename branches, merge/rebase with local and remote branches, fetch, pull and push, or fetch in the background (off by default); open the page for a new pull request on GitHub, GitLab or Bitbucket; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
 | **Worktrees** | Check out branches in folders of their own: create, open, lock and remove worktrees, and see which branches other worktrees hold |
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
 | **Recovery** | Restore tracked-change backups and dropped stashes, and create branches from saved commits or recent HEAD history |
@@ -250,7 +250,7 @@ Git Manager sends no telemetry and has no server of its own. It goes online only
 
 - **Update checks** ask GitHub Releases at start and about every 6 hours. Turn them off in Preferences → Updates.
 - **Host accounts** ask GitHub, GitLab or Bitbucket when you connect an account or select it to list its repositories.
-- **Git** talks to your remotes when you fetch, pull, push or clone.
+- **Git** talks to your remotes when you fetch, pull, push or clone, and every few minutes if you turn on **Fetch in the background**.
 
 [Privacy](docs/privacy.md) has the details, and says where tokens, settings and logs are stored.
 

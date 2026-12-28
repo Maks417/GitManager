@@ -22,7 +22,8 @@ import {
   probeGit
 } from './git-runner'
 import type { QuitControl } from './quit-control'
-import { assertMayStart, writesRepository } from './repo-scheduler'
+import { assertMayStart, GIT_METHOD_META, writesRepository } from './repo-scheduler'
+import { createYield } from './yielding'
 import { closeWrites, reopenWrites, runningWrites, writesClosed } from './write-tracker'
 
 type Pending = {
@@ -332,6 +333,15 @@ export function mayBeWriting(): boolean {
   return [...pending.values()].some(({ method }) => method === 'pullRemote' || writesRepository(method))
 }
 
+/** Whether a change or transfer waits for its reply, or the app is closing: no time for work nobody asked for. */
+export function isGitOccupied(): boolean {
+  if (writesClosed() || runningWrites().length > 0) return true
+  return [...pending.values()].some(({ method }) => {
+    const lane = GIT_METHOD_META[method as GitMethodName]?.lane
+    return lane !== undefined && lane !== 'read' && lane !== 'maintenance'
+  })
+}
+
 /**
  * Prepare for quitting: stop everything that can be stopped and accept no more changes. Resolves with the
  * methods still writing; rejects when the worker exits meanwhile.
@@ -378,12 +388,15 @@ export function cancelGitIn(root: string): void {
  * Start an operation that reports progress and can be cancelled (fetch, pull, push, clone), in the git
  * worker when it is available and in this process otherwise. `cancel` may be called at any time, even
  * before it starts. `credentials` answers when Git or SSH needs a sign-in; leave it out and such an operation fails.
+ * With `yields` the operation never holds up another one: it is cancelled when the repository is in use, and as soon
+ * as something has to wait for it (`ScheduleOptions` in repo-scheduler).
  */
 export function runCancellableOp<T>(
   method: CancellableGitMethod,
   args: unknown[],
   onProgress: (progress: RemoteProgress) => void,
-  credentials?: OperationCredentials
+  credentials?: OperationCredentials,
+  { yields = false }: { yields?: boolean } = {}
 ): { promise: Promise<T>; cancel: () => void } {
   let cancelRequested = false
   let cancel = (): void => {
@@ -401,7 +414,8 @@ export function runCancellableOp<T>(
       })
     }
     const fn = getGitMethod(method) as unknown as (...a: unknown[]) => Promise<T>
-    const context: RemoteOpContext = { signal: controller.signal, onProgress, credentials }
+    const background = yields ? createYield(controller) : null
+    const context: RemoteOpContext = { signal: controller.signal, onProgress: background?.watch(onProgress) ?? onProgress, credentials }
     return import('./scheduler-instance').then(async ({ gitRepoScheduler }) => {
       if (cancelRequested) return { outcome: 'cancelled' } as T
       try {
@@ -409,7 +423,8 @@ export function runCancellableOp<T>(
           method,
           args,
           () => fn(...args, context),
-          scheduleId
+          scheduleId,
+          { onYield: background?.onYield }
         )
       } catch (err) {
         if (err instanceof GitCancelledError) return { outcome: 'cancelled' } as T
@@ -433,7 +448,7 @@ export function runCancellableOp<T>(
     return new Promise<T>((resolve, reject) => {
       pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject, onProgress, credentials })
       try {
-        worker.postMessage({ id, method, args, cancellable: true, interactive: credentials?.interactive })
+        worker.postMessage({ id, method, args, cancellable: true, interactive: credentials?.interactive, yields })
       } catch (err) {
         pending.delete(id)
         switchToInline('The worker could not be reached', err)

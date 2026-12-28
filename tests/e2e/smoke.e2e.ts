@@ -150,6 +150,64 @@ describe('Git Manager', () => {
     expect(await page.locator('.error-queue').count()).toBe(0)
   })
 
+  it('fetches in the background when that is on, and leaves the place in the history alone', async () => {
+    const repo = await coffeeRepo()
+    const base = (await git(repo, 'rev-parse', 'HEAD')).trim()
+    // Enough commits to scroll.
+    const stream = Array.from({ length: 60 }, (_, i) =>
+      [`commit refs/heads/main`, `committer Test <test@example.com> ${1_700_000_000 + i} +0000`, 'data <<END', `Order ${i}`, 'END', ...(i === 0 ? [`from ${base}`] : []), ''].join('\n')
+    ).join('\n')
+    const feed = join(tempFolder('feed'), 'stream')
+    writeFileSync(feed, stream)
+    await git(repo, '-c', `alias.feed=!git fast-import --quiet --force < "${feed.replaceAll('\\', '/')}"`, 'feed')
+    await git(repo, 'reset', '--hard')
+    const remote = await gatedRemote(repo, tempFolder)
+    const { page } = await launchApp({
+      repos: [repo], prefs: { backgroundFetch: true }, env: { GIT_MANAGER_TEST_BACKGROUND_FETCH_MS: '3000' }
+    })
+    const list = page.locator('.history-table')
+    await list.evaluate((el) => (el.scrollTop = 34 * 20))
+    const picked = rowOf(page, 'Order 35')
+    await picked.click()
+    const place = (): Promise<number> => picked.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    const before = await place()
+
+    const sync = page.locator('.toolbar-menu > button', { hasText: 'Sync' })
+    await sync.locator('.spin').waitFor()
+    await expect.poll(remote.waiting, { timeout: 15_000 }).toBe(true)
+    // Nothing is in the way meanwhile.
+    expect(await sync.isEnabled()).toBe(true)
+    expect(await button(page, 'Cancel fetch').count()).toBe(0)
+    await page.evaluate(() => {
+      const seen: string[] = ((window as unknown as { seen: string[] }).seen = [])
+      new MutationObserver(() => {
+        if (document.body.innerText.includes('Loading…')) seen.push('Loading…')
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
+
+    remote.open()
+    await expect.poll(() => list.evaluate((el) => el.scrollTop), { timeout: 15_000 }).toBe(34 * 21)
+    expect(await place()).toBe(before)
+    expect(await picked.getAttribute('aria-selected')).toBe('true')
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
+    expect(await page.locator('.error-queue').count()).toBe(0)
+    await list.evaluate((el) => (el.scrollTop = 0))
+    await rowOf(page, 'From a colleague').filter({ hasText: 'origin/main' }).waitFor()
+  })
+
+  it('checks out a branch at once while a background fetch waits for its remote', async () => {
+    const repo = await coffeeRepo()
+    await git(repo, 'branch', 'tea')
+    const remote = await gatedRemote(repo, tempFolder)
+    const { page } = await launchApp({
+      repos: [repo], prefs: { backgroundFetch: true }, env: { GIT_MANAGER_TEST_BACKGROUND_FETCH_MS: '1000' }
+    })
+    await expect.poll(remote.waiting, { timeout: 15_000 }).toBe(true)
+    await checkOut(page, 'tea')
+    await expect.poll(() => headBranch(repo)).toBe('tea')
+    expect(await page.locator('.error-queue').count()).toBe(0)
+  })
+
   it('shows a changed submodule and an LFS file in words, and stages the submodule', async () => {
     const { dir, sub, commits } = await repoWithSubmodule(tempFolder)
     writeFileSync(join(dir, 'film.mp4'), lfsPointer(1, 12_900_000))

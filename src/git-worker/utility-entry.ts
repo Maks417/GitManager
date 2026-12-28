@@ -7,6 +7,7 @@
  * `{ type: 'answer', askId, reply }` and withdrawn with `{ type: 'ask-over', id, askId }`. Neither is ever logged.
  */
 import type { CredentialQuestion, CredentialReply } from '@shared/credentials'
+import type { RemoteProgress } from '@shared/ipc'
 import { describeThrown, log, logThreshold, setLogSink } from '@shared/log'
 import { logFailedRequest } from './git-log'
 import { setAskpassFolder } from './credentials/sign-in'
@@ -18,8 +19,9 @@ import { stopLongGit } from './ops/stop-long'
 import { QUIT_CONTROLS } from './quit-control'
 import { failCurrentRequest, guardRequest } from './request-guard'
 import { gitRepoScheduler } from './scheduler-instance'
+import { createYield } from './yielding'
 
-type RpcRequest = { id: number; method: string; args?: unknown[]; cancellable?: boolean; interactive?: boolean }
+type RpcRequest = { id: number; method: string; args?: unknown[]; cancellable?: boolean; interactive?: boolean; yields?: boolean }
 type RpcCancel = { type: 'cancel'; id: number }
 type RpcAnswer = { type: 'answer'; askId: number; reply: CredentialReply }
 
@@ -111,12 +113,16 @@ if (!port) {
           return
         }
         const args = [...(request.args ?? [])]
+        let onYield: (() => void) | undefined
         if (request.cancellable && CANCELLABLE_METHODS.has(request.method)) {
           const controller = new AbortController()
           running.set(request.id, controller)
+          const background = request.yields ? createYield(controller) : null
+          onYield = background?.onYield
+          const onProgress = (progress: RemoteProgress): void => port.postMessage({ type: 'progress', id: request.id, progress })
           const context: RemoteOpContext = {
             signal: controller.signal,
-            onProgress: (progress) => port.postMessage({ type: 'progress', id: request.id, progress }),
+            onProgress: background?.watch(onProgress) ?? onProgress,
             // Absent when the caller has nobody to answer.
             ...(request.interactive === undefined
               ? {}
@@ -133,7 +139,8 @@ if (!port) {
           request.method,
           args,
           () => guardRequest(() => (fn as (...a: unknown[]) => unknown)(...args)),
-          request.id
+          request.id,
+          { onYield }
         )
         port.postMessage({ id: request.id, ok: true, result })
       } catch (err) {

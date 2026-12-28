@@ -1,6 +1,7 @@
 import type React from 'react'
 import { CredentialPrompts } from '../features/credentials/CredentialPrompts'
 import { AppStatusProvider } from './AppStatusProvider'
+import { BackgroundFetchProvider } from './BackgroundFetchProvider'
 import { CommitMenuProvider } from './CommitMenuProvider'
 import { FileMenuProvider } from './FileMenuProvider'
 import { ConfirmProvider } from './ConfirmProvider'
@@ -25,7 +26,9 @@ export function AppProviders({ children }: { children: React.ReactNode }): React
                   <WorkingTreeProvider>
                     <GitActionsProvider>
                       <CommitMenuProvider>
-                        <FileMenuProvider>{children}</FileMenuProvider>
+                        <FileMenuProvider>
+                          <BackgroundFetchProvider>{children}</BackgroundFetchProvider>
+                        </FileMenuProvider>
                       </CommitMenuProvider>
                     </GitActionsProvider>
                   </WorkingTreeProvider>

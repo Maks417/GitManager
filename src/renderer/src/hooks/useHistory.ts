@@ -71,6 +71,8 @@ export interface LoadHistoryOptions {
   revealSha?: string
   /** Not asked for by the user (a refresh): an error shown from another action stays. */
   background?: boolean
+  /** Part of a refresh that shows no sign of its own: the app does not count as busy. */
+  quiet?: boolean
 }
 
 interface HistoryList {
@@ -275,7 +277,7 @@ export function useHistory({
             return page
           },
           {
-            setBusy,
+            setBusy: options.quiet ? undefined : setBusy,
             setError,
             clearError: !options.background,
             source: errorSource(options.background ? 'history-refresh' : 'history', repo.path)
@@ -333,10 +335,10 @@ export function useHistory({
    * is gone (its branch was deleted, say) or a newer load replaced the list meanwhile.
    */
   const revealDepth = useCallback(
-    async (repo: Repository, loaded: Commit[]): Promise<boolean> => {
+    async (repo: Repository, loaded: Commit[], quiet = false): Promise<boolean> => {
       const deepest = loaded[loaded.length - 1]?.sha
-      if (!deepest || loaded.length <= HISTORY_PAGE_SIZE) return false
-      const page = await loadHistory(repo, appliedSearchRef.current, { revealSha: deepest, background: true })
+      if (!deepest) return false
+      const page = await loadHistory(repo, appliedSearchRef.current, { revealSha: deepest, background: true, quiet })
       return Boolean(page?.revealed)
     },
     [loadHistory]
@@ -346,7 +348,7 @@ export function useHistory({
     async (repo: Repository): Promise<void> => {
       const current = listRef.current
       const loaded = current && current.key === historyListKey(repo, historyFilter) ? current.commits : []
-      if (await revealDepth(repo, loaded)) return
+      if (loaded.length > HISTORY_PAGE_SIZE && (await revealDepth(repo, loaded))) return
       await loadHistory(repo, appliedSearchRef.current, { background: true })
     },
     [historyFilter, loadHistory, revealDepth]
@@ -378,8 +380,11 @@ export function useHistory({
         const loaded = current?.key === key ? current.commits : []
         // null when history was rewritten (amend, rebase, reset, pruned branches): replace, don't splice.
         const spliced = mergeTipPage(loaded, page.commits, page.nextCursor !== null)
-        // Rewritten below a deeper list: reload as deep as before rather than dropping back to one page.
-        if (spliced === null && loaded.length > page.commits.length && (await revealDepth(repo, loaded))) return
+        // Rewritten below a deeper list, or more new commits than a page holds: reload as deep as before rather
+        // than dropping back to one page, which may not have the selected commit any more.
+        const deepest = loaded[loaded.length - 1]?.sha
+        const cutShort = page.nextCursor !== null && !page.commits.some((c) => c.sha === deepest)
+        if (spliced === null && cutShort && (await revealDepth(repo, loaded, true))) return
         // Unchanged commits keep their objects, so their rows do not render again.
         const commits = reuseLoadedCommits(spliced ?? page.commits, loaded)
         // Splicing keeps the loaded depth; a replaced list pages on from the fresh first page.

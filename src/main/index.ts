@@ -2,6 +2,7 @@ import { BrowserWindow, app, nativeTheme, screen, session } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { getDevServerUrl, getRendererEntryFile, isTrustedAppUrl } from './app-url'
+import { backgroundFetch } from './background-fetch'
 import { startDiagnostics } from './diagnostics'
 import { registerIpcHandlers } from './ipc'
 import { setGitAskpassFolder, startGitWorker } from '../git-worker/client'
@@ -154,6 +155,7 @@ void app.whenReady().then(() => {
 
   const prefs = loadPreferences()
   maybeCheckOnStartup(prefs.checkUpdatesOnStart)
+  backgroundFetch.setPreferences(prefs)
 
   nativeTheme.on('updated', () => {
     if (loadPreferences().theme === 'system') applyWindowThemeBackground('system')

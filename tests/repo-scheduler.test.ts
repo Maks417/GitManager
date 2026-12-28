@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createRepoScheduler,
   extractRepoPath,
@@ -460,5 +460,68 @@ describe('closing the object readers before a job', () => {
     closed()
     await next
     expect(events.slice(-3)).toEqual(['suspend', 'checkout', 'resume'])
+  })
+})
+
+describe('background work', () => {
+  const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+  /** Starts a fetch that ends when told to stop, as a real one does. */
+  const background = (scheduler: ReturnType<typeof createRepoScheduler>, path = 'C:/repo') => {
+    const stopped = deferred<string>()
+    const onYield = vi.fn(() => stopped.resolve('stopped'))
+    const job = scheduler.schedule('fetchRemote', [path], () => stopped.promise, undefined, { onYield })
+    const outcome = job.catch((err: unknown) => (err instanceof GitCancelledError ? 'cancelled' : 'failed'))
+    return { onYield, outcome, finish: () => stopped.resolve('done') }
+  }
+  const lanes = Object.fromEntries(
+    Object.entries(GIT_METHOD_META).filter(([, meta]) => meta.repoArgIndex === 0).map(([method, meta]) => [meta.lane, method])
+  ) as Record<GitLane, string>
+
+  it.each(['mutate', 'network', 'fetch'] as const)('is stopped by a %s job of the user, which then runs', async (lane) => {
+    const scheduler = createRepoScheduler()
+    const fetch = background(scheduler)
+    await tick()
+    expect(await scheduler.schedule(lanes[lane], ['C:/repo'], () => 'ran')).toBe('ran')
+    expect(fetch.onYield).toHaveBeenCalledTimes(1)
+    expect(await fetch.outcome).toBe('stopped')
+  })
+
+  it.each(['read', 'local'] as const)('goes on beside a %s job', async (lane) => {
+    const scheduler = createRepoScheduler()
+    const fetch = background(scheduler)
+    await tick()
+    expect(await scheduler.schedule(lanes[lane], ['C:/repo'], () => 'ran')).toBe('ran')
+    expect(fetch.onYield).not.toHaveBeenCalled()
+    fetch.finish()
+    expect(await fetch.outcome).toBe('done')
+  })
+
+  it.each(['mutate', 'network', 'fetch', 'local'] as const)('does not start while a %s job runs or waits', async (lane) => {
+    const scheduler = createRepoScheduler()
+    const gate = deferred<void>()
+    const mine = scheduler.schedule(lanes[lane], ['C:/repo'], () => gate.promise)
+    const fetch = background(scheduler)
+    expect(await fetch.outcome).toBe('cancelled')
+    gate.resolve()
+    await mine
+  })
+
+  it('is not stopped by housekeeping, which waits', async () => {
+    const scheduler = createRepoScheduler()
+    const fetch = background(scheduler)
+    await tick()
+    const housekeeping = scheduler.schedule(lanes.maintenance, ['C:/repo'], () => 'ran')
+    await tick()
+    expect(fetch.onYield).not.toHaveBeenCalled()
+    fetch.finish()
+    expect(await housekeeping).toBe('ran')
+  })
+
+  it('gives way to a job in another worktree, and to one sent before it could begin', async () => {
+    const scheduler = createRepoScheduler({ resolveCommonDir: async () => 'C:/main/.git' })
+    const fetch = background(scheduler, 'C:/main')
+    const checkout = scheduler.schedule('checkoutRef', ['C:/worktree'], () => 'ran')
+    expect(await checkout).toBe('ran')
+    expect(['cancelled', 'stopped']).toContain(await fetch.outcome)
   })
 })

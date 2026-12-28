@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type React from 'react'
 import {
   ArrowDown,
   ArrowDownToLine,
   ArrowUp,
   ArrowUpFromLine,
+  CloudOff,
   Download,
   FileDiff,
   GitMerge,
@@ -16,9 +17,11 @@ import {
   X
 } from 'lucide-react'
 import { Button, IconButton, SegmentedControl } from '../components/ui'
+import { backgroundFetchText } from '../logic/background-fetch-text'
 import { hintAttributes } from '../logic/hint-attributes'
 import { nextListIndex } from '../logic/list-nav'
 import { useAppStatus } from '../state/AppStatusProvider'
+import { useBackgroundFetch } from '../state/BackgroundFetchProvider'
 import { useDialogActions } from '../state/DialogsProvider'
 import { useGitActions, useRemoteOp, type RemoteOpState } from '../state/GitActionsProvider'
 import { useLayoutPrefsState } from '../state/LayoutProvider'
@@ -47,6 +50,9 @@ export function AppToolbar(): React.JSX.Element {
   const { openDialog, openBranchDialog } = useDialogActions()
   const { runSync, cancelRemote } = useGitActions()
   const remoteOp = useRemoteOp()
+  const backgroundFetch = useBackgroundFetch()
+  const backgroundText = backgroundFetchText(backgroundFetch)
+  const backgroundNoteId = useId()
   const hasRepo = Boolean(activeRepo)
 
   const [syncMenuOpen, setSyncMenuOpen] = useState(false)
@@ -169,14 +175,19 @@ export function AppToolbar(): React.JSX.Element {
             disabled={!hasRepo || busy}
             aria-haspopup="menu"
             aria-expanded={syncMenuOpen}
-            className={['btn-icon', 'has-hint', 'has-hint-above', syncMenuOpen ? 'primary' : '']
-              .filter(Boolean)
-              .join(' ')}
+            className={syncMenuOpen ? 'btn-icon has-hint primary' : 'btn-icon has-hint'}
             onClick={() => setSyncMenuOpen((o) => !o)}
-            {...hintAttributes('Fetch, pull, or push', !hasRepo || busy)}
+            // Not above the open menu, which says the same: the hint opens downwards, there is no room above.
+            {...hintAttributes(
+              syncMenuOpen ? undefined : `Fetch, pull, or push${backgroundText ? `. ${backgroundText}` : ''}`,
+              !hasRepo || busy
+            )}
           >
-            <RefreshCw size={16} strokeWidth={1.75} />
+            <RefreshCw className={backgroundFetch?.running ? 'spin' : undefined} size={16} strokeWidth={1.75} />
             Sync{syncBadge ? <> {syncBadge}</> : null}
+            {backgroundFetch?.problem && !backgroundFetch.running && (
+              <CloudOff className="sync-problem" size={14} strokeWidth={1.75} aria-hidden />
+            )}
           </button>
           {syncMenuOpen && (
             <div
@@ -184,6 +195,7 @@ export function AppToolbar(): React.JSX.Element {
               className="dropdown-menu dropdown-menu-end"
               role="menu"
               aria-label="Sync"
+              aria-describedby={backgroundText ? backgroundNoteId : undefined}
               onKeyDown={onSyncMenuKeyDown}
             >
               <button
@@ -236,6 +248,11 @@ export function AppToolbar(): React.JSX.Element {
                 syncTriggerRef.current?.focus()
                 if (activeRepo) openBranchDialog({ kind: 'publish', repoPath: activeRepo.path, branchName: currentBranch.name })
               }}>Push to</button>}
+              {backgroundText && (
+                <p id={backgroundNoteId} className="muted text-xs dropdown-note" role="presentation">
+                  {backgroundText}
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -177,6 +177,7 @@ async function runNetwork(repoPath: string, args: string[], ctx: RemoteOpContext
       args,
       signal: ctx.signal,
       idleTimeoutMs: ctx.idleTimeoutMs ?? NETWORK_IDLE_TIMEOUT_MS,
+      transfer: true,
       onProgress: (line) => report?.({ phase: line.phase, percent: line.percent, cancellable: true }),
       ...extra
     })

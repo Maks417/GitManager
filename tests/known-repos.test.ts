@@ -97,7 +97,7 @@ describe('IPC handlers', () => {
       [r.watch], [r.status], [r.branches], [r.remoteBranches],
       [h.commitDetail, sha], [h.fileHistory, 'README.md'], [h.blame, 'README.md'],
       [g.remotes], [g.removeRemote, 'origin'], [g.recovery], [g.restoreRecovery, 'x'], [g.deleteRecovery, 'x'],
-      [g.stage, ['secret.txt']], [g.unstage, ['secret.txt']], [g.commit, 'message'], [g.stopLong],
+      [g.stage, ['secret.txt']], [g.unstage, ['secret.txt']], [g.commit, 'message'], [g.stopLong], [g.backgroundFetch],
       [g.checkout, 'main'], [g.checkoutRemoteBranch, 'origin/main'], [g.createBranch, 'x'], [g.renameBranch, 'main', 'x'], [g.deleteBranch, 'x'],
       [g.worktreeList], [g.worktreeRemove, 'x'], [g.worktreeLock, 'x'], [g.worktreeUnlock, 'x'], [g.worktreePrune],
       [g.merge, 'main'], [g.rebase, 'main'], [g.rebaseContinue], [g.rebaseAbort], [g.rebaseInProgress], [g.rebaseSkip],
@@ -135,7 +135,7 @@ describe('IPC handlers', () => {
     const others = [
       r.list, r.add, r.remove, r.openDialog, r.addDropped, r.create, r.inspectNewRepo, r.clone, r.get, r.pickDirectory, r.unwatch,
       r.onChanged, r.onWatchState, r.onListRefreshed, r.removalInfo, r.worktreeInfo,
-      g.probe, g.cancelOperation, g.onProgress, g.onCredentialPrompt, g.onCredentialDone, g.answerCredential, s.openExternal, s.listTools, s.pickProgram
+      g.probe, g.cancelOperation, g.onProgress, g.onBackgroundFetch, g.onCredentialPrompt, g.onCredentialDone, g.answerCredential, s.openExternal, s.listTools, s.pickProgram
     ]
     const covered = new Set<string>([...first.map(([c]) => c), ...objects.map(([c]) => c), ...others])
     const all = [r, h, g, m, s].flatMap((group) => Object.values(group))

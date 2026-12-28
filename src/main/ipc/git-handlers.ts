@@ -18,6 +18,7 @@ import {
 import { z } from 'zod'
 import * as git from '../../git-worker/client'
 import { probeGit } from '../../git-worker/client'
+import { backgroundFetch } from '../background-fetch'
 import { credentialPrompts } from '../credential-prompts'
 import { recordGitProbe } from '../diagnostics'
 import { resolveRepoPath } from '../../git-worker/ops/guards'
@@ -112,6 +113,10 @@ export function registerGitHandlers(): void {
   ipcMain.handle(IpcChannels.git.cancelOperation, async (event, opId: unknown) => {
     assertSender(event)
     cancelRemoteOperation(RemoteOpRequestSchema.shape.opId.parse(opId))
+  })
+  ipcMain.handle(IpcChannels.git.backgroundFetch, async (event, repoPath: unknown) => {
+    assertSender(event)
+    return backgroundFetch.setRepository(event.sender, repoPath === null ? null : parseRepoPath(repoPath))
   })
   ipcMain.handle(IpcChannels.git.answerCredential, async (event, raw: unknown) => {
     assertSender(event)

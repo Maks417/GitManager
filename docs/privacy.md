@@ -9,6 +9,7 @@ Git Manager sends no telemetry, usage statistics or crash reports, and has no se
 | Update check, and the update itself | GitHub Releases of this project | 2.5 seconds after the app starts and about every 6 hours while it is open; also on **Help → Check for Updates** and **Check now** | Turn off **Check for updates automatically** in Preferences → Updates |
 | Host accounts: your profile and repository list, asked for with your token | `api.github.com`, `gitlab.com` or your GitLab address, `api.bitbucket.org` | When you connect an account, and when you click a connected account | Do not connect one, or disconnect it |
 | Git | The remotes of your repositories | When you fetch, pull, push, publish or clone, or push or delete a tag on a remote | Do not use those actions |
+| Git, in the background; off by default | The remotes of the open repository | Every 5 to 60 minutes while the app is open, when you have turned it on ([Background fetch](features/branches-and-sync.md#background-fetch)) | Turn off **Fetch in the background** in Preferences → Repositories |
 
 - Only installed builds check for updates; a build started from source does not. On Windows and Linux a new version downloads by itself. macOS builds without a Developer ID only report it.
 - Host requests identify the app as `GitManager`, carry no cookies, and send the token only to the account's own host ([Host accounts](features/host-accounts.md)).

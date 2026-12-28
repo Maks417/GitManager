@@ -125,6 +125,8 @@ export const IpcChannels = {
     cancelOperation: 'git:cancel-operation',
     stopLong: 'git:stop-long',
     onProgress: 'git:on-progress',
+    backgroundFetch: 'git:background-fetch',
+    onBackgroundFetch: 'git:on-background-fetch',
     onCredentialPrompt: 'git:on-credential-prompt',
     onCredentialDone: 'git:on-credential-done',
     answerCredential: 'git:answer-credential'

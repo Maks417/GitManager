@@ -104,6 +104,29 @@ export const HistoryGraph = memo(function HistoryGraph(): React.JSX.Element {
     syncWindow(scrollTopRef.current, viewportH, commits.length)
   }, [commits.length, viewportH, syncWindow])
 
+  // Commits that come in above the rows in view push them down: scroll along, so that a fetch or refresh leaves the
+  // user's place alone. At the very top the new commits show.
+  const listId = `${activeRepo?.path ?? ''}\n${filter}\n${appliedSearch}`
+  const placeRef = useRef({ listId, commits })
+  useLayoutEffect(() => {
+    const before = placeRef.current
+    placeRef.current = { listId, commits }
+    const el = listRef.current
+    if (!el || before.listId !== listId || before.commits === commits || scrollTopRef.current <= 0) return
+    const first = Math.floor(scrollTopRef.current / ROW_HEIGHT)
+    // The first row in view that is still there.
+    for (const [offset, { sha }] of before.commits.slice(first, first + Math.ceil(viewportH / ROW_HEIGHT)).entries()) {
+      const index = commits.findIndex((c) => c.sha === sha)
+      if (index < 0) continue
+      const moved = index - (first + offset)
+      if (moved === 0) return
+      el.scrollTop = scrollTopRef.current + moved * ROW_HEIGHT
+      scrollTopRef.current = el.scrollTop
+      syncWindow(el.scrollTop, viewportH, commits.length)
+      return
+    }
+  }, [listId, commits, viewportH, syncWindow])
+
   useEffect(() => {
     return () => {
       if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current)

@@ -2,8 +2,10 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GitCancelledError, runGit } from '../src/git-worker/git-runner'
+import { fetchRemote } from '../src/git-worker/ops/branches'
 import { limitFileList, loadHistory } from '../src/git-worker/ops/history'
 import { stopLongGit } from '../src/git-worker/ops/stop-long'
+import { gatedRemote } from './helpers/gated-remote'
 import { git, initRepo, trackTempDirs } from './helpers/git-fixture'
 
 const tempDir = trackTempDirs()
@@ -33,6 +35,16 @@ describe('stopLongGit', () => {
     expect((await stopLongGit(dir)).stopped).toBe(true)
     expect(await outcome).toBeInstanceOf(GitCancelledError)
   })
+
+  it('leaves a fetch alone, which has its own Cancel', async () => {
+    const dir = await initRepo(tempDir('gm-stop-fetch-'))
+    const remote = await gatedRemote(dir, tempDir)
+    const fetch = fetchRemote(dir)
+    await vi.waitFor(() => expect(remote.waiting()).toBe(true), { timeout: 25_000 })
+    expect((await stopLongGit(dir, 0)).stopped).toBe(false)
+    remote.open()
+    expect(await fetch).toEqual({ outcome: 'done' })
+  }, 60_000)
 
   it('stops a commit stuck in a hook and leaves no index lock', async () => {
     const dir = await initRepo(tempDir('gm-stop-'))

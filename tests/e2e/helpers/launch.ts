@@ -52,6 +52,10 @@ export interface LaunchOptions {
   repos: string[]
   /** The profile of an earlier launch, to start the app again with what it saved. */
   profile?: string
+  /** Preferences on top of the seeded ones. */
+  prefs?: Partial<AppPreferences>
+  /** More variables for the app; its test-only settings start with GIT_MANAGER_TEST_. */
+  env?: Record<string, string>
 }
 
 export interface RunningApp {
@@ -64,7 +68,7 @@ export interface RunningApp {
   close: () => Promise<void>
 }
 
-function seedProfile(repos: string[]): string {
+function seedProfile(repos: string[], extra: Partial<AppPreferences> = {}): string {
   const profile = tempFolder('profile')
   const state = join(profile, 'state')
   mkdirSync(state)
@@ -72,7 +76,8 @@ function seedProfile(repos: string[]): string {
     theme: 'dark',
     // The tests change files themselves: a watcher would refresh at moments of its own.
     liveStatusWatch: false,
-    checkUpdatesOnStart: false
+    checkUpdatesOnStart: false,
+    ...extra
   }
   const list: Repository[] = repos.map((path) => ({
     id: path,
@@ -97,12 +102,13 @@ export async function idle(page: Page): Promise<void> {
 }
 
 /** Starts the built app on a throwaway profile. It is closed, and the profile removed, after the test. */
-export async function launchApp({ repos, profile = seedProfile(repos) }: LaunchOptions): Promise<RunningApp> {
+export async function launchApp({ repos, prefs, env: extraEnv, profile = seedProfile(repos, prefs) }: LaunchOptions): Promise<RunningApp> {
   const env: Record<string, string> = { GM_E2E_PROFILE: profile }
   for (const [name, value] of Object.entries(process.env)) {
     // These turn Electron into plain Node, point it at a dev server, or pick another Git.
     if (value !== undefined && !/^(ELECTRON_|GIT_MANAGER_|NODE_OPTIONS$|VITEST)/i.test(name)) env[name] = value
   }
+  Object.assign(env, extraEnv)
   const app = await _electron.launch({
     executablePath: electronPath,
     args: [

@@ -45,6 +45,7 @@
 | RepoWatchState | How the watched repository is kept up to date | `repoPath`, `mode` (`live` \| `polling` \| `stopped`, when polling fails too), `reason` (null while live) |
 | RemoteOpRequest | Start a fetch, pull or push | `repoPath`, `opId`, optional `force`; for explicit publication `remote` with `targetBranch`, and optional `setUpstream` and `expectedBranch` |
 | GitProgress | Progress of a running fetch, pull, push or clone | `opId`, `repoPath` (the new folder, for a clone), `kind`, `phase`, `percent`, `cancellable` |
+| BackgroundFetchState | Background fetch of the open repository | `repoPath`, `running`, `lastFetchedAt`, `problem` (`sign-in` \| `failed`, with message and time), `updates` |
 | RemoteOpResult | How a fetch, pull or push ended | `outcome` (`done` \| `cancelled` \| `rejected` \| `diverged`), optional `branch` / `upstream` |
 | UpdateStatus | Auto-update progress | checking / available / downloaded / version / error / progress / release page (when the build cannot install it) |
 
@@ -98,6 +99,7 @@ Commit drafts use Chromium local storage under `git-manager:commit-draft:<reposi
 | Pref | Behavior |
 |---|---|
 | `liveStatusWatch` | Default on; drives [`repo-watcher.ts`](../src/main/repo-watcher.ts) |
+| `backgroundFetch`, `backgroundFetchMinutes` | Default off, 15 (5, 15, 30 or 60); drive [`background-fetch.ts`](../src/main/background-fetch.ts) |
 | `historyFilter` | `all` or `current` branch |
 | `fileListView` | `list` (default) or `tree`: every list of changed files — Changes, a commit, Compare, a stash ([Folder tree](features/working-tree.md#folder-tree)) |
 | `diffView`, `diffWordWrap`, `diffIgnoreWhitespace`, `syntaxHighlighting` | Apply to every diff; defaults `inline`, off, off, on ([Diff view](features/working-tree.md#diff-view)) |
