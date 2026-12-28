@@ -101,6 +101,7 @@ export const GIT_METHOD_META: Record<GitMethodName, GitMethodMeta> = {
   filterIgnoredFolders: READ_BG,
   getBranches: READ_BG,
   getRemoteBranches: READ_BG,
+  getTags: READ_BG,
   stagePaths: LOCAL,
   unstagePaths: LOCAL,
   applyPartial: LOCAL,

@@ -49,6 +49,7 @@ export const IpcChannels = {
     status: 'repo:status',
     branches: 'repo:branches',
     remoteBranches: 'repo:remote-branches',
+    tags: 'repo:tags',
     pickDirectory: 'repo:pick-directory',
     watch: 'repo:watch',
     unwatch: 'repo:unwatch',

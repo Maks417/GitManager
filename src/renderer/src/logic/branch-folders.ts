@@ -1,4 +1,4 @@
-/** Branch folders opened or closed by hand, per repository: `local:feature` or `remote:origin/feature` → open. */
+/** Branch folders opened or closed by hand, per repository: `local:feature`, `remote:origin/feature` or `tag:app` → open. */
 export type BranchFolderState = Readonly<Record<string, boolean>>
 
 const PREFIX = 'git-manager:branch-folders:'

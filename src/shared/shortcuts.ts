@@ -49,9 +49,9 @@ export const SHORTCUTS = [
   { id: 'full-screen', group: 'General', description: 'Turn full screen on or off', keys: ['F11'], macKeys: ['Ctrl+Cmd+F', 'F11'] },
   { id: 'zoom', group: 'General', description: 'Zoom in / zoom out / actual size', keys: ['CmdOrCtrl+Plus', 'CmdOrCtrl+-', 'CmdOrCtrl+0'] },
 
-  { id: 'find-branch', group: 'Sidebar', description: 'Filter branches', keys: ['CmdOrCtrl+Shift+B'], menu: MenuChannels.findBranch },
-  { id: 'sidebar-open', group: 'Sidebar', description: 'Open the repository, check out the branch, or open or close the folder', keys: ['Enter'] },
-  { id: 'sidebar-folder', group: 'Sidebar', description: 'Open / close a branch folder', keys: ['Right', 'Left'] },
+  { id: 'find-branch', group: 'Sidebar', description: 'Filter branches and tags', keys: ['CmdOrCtrl+Shift+B'], menu: MenuChannels.findBranch },
+  { id: 'sidebar-open', group: 'Sidebar', description: 'Open the repository, check out the branch, show the tag in History, or open or close the folder', keys: ['Enter'] },
+  { id: 'sidebar-folder', group: 'Sidebar', description: 'Open / close a folder of branches or tags', keys: ['Right', 'Left'] },
   { id: 'rename-branch', group: 'Sidebar', description: 'Rename the branch', keys: ['F2'] },
   { id: 'branch-filter-clear', group: 'Sidebar', description: 'Clear the branch filter', keys: ['Esc'] },
 

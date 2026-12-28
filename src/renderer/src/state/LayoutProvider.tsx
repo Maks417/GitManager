@@ -14,6 +14,7 @@ export type LayoutPrefs = Pick<
   | 'sidebarCollapsed'
   | 'branchesExpanded'
   | 'remoteBranchesExpanded'
+  | 'tagsExpanded'
   | 'worktreesExpanded'
   | 'detailDock'
   | 'fileListView'
@@ -27,6 +28,7 @@ export type LayoutPrefs = Pick<
   | 'toggleSidebar'
   | 'toggleBranches'
   | 'toggleRemoteBranches'
+  | 'toggleTags'
   | 'toggleWorktrees'
   | 'setThemePref'
   | 'setHistoryFilter'
@@ -126,6 +128,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       sidebarCollapsed: layout.sidebarCollapsed,
       branchesExpanded: layout.branchesExpanded,
       remoteBranchesExpanded: layout.remoteBranchesExpanded,
+      tagsExpanded: layout.tagsExpanded,
       worktreesExpanded: layout.worktreesExpanded,
       detailDock: layout.detailDock,
       fileListView: layout.fileListView,
@@ -139,6 +142,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       toggleSidebar: layout.toggleSidebar,
       toggleBranches: layout.toggleBranches,
       toggleRemoteBranches: layout.toggleRemoteBranches,
+      toggleTags: layout.toggleTags,
       toggleWorktrees: layout.toggleWorktrees,
       setThemePref: layout.setThemePref,
       setHistoryFilter: layout.setHistoryFilter,
@@ -155,6 +159,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       layout.sidebarCollapsed,
       layout.branchesExpanded,
       layout.remoteBranchesExpanded,
+      layout.tagsExpanded,
       layout.worktreesExpanded,
       layout.detailDock,
       layout.fileListView,
@@ -168,6 +173,7 @@ export function LayoutProvider({ children }: { children: React.ReactNode }): Rea
       layout.toggleSidebar,
       layout.toggleBranches,
       layout.toggleRemoteBranches,
+      layout.toggleTags,
       layout.toggleWorktrees,
       layout.setThemePref,
       layout.setHistoryFilter,

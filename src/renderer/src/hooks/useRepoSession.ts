@@ -12,6 +12,7 @@ import type {
   RepoWatchState,
   SequencerOp,
   StatusEntry,
+  TagSummary,
   UpdateStatus
 } from '@shared/ipc'
 import { gitTooOldMessage, isGitTooOld } from '@shared/git-messages'
@@ -96,6 +97,8 @@ export function useRepoSession({
   branches: BranchInfo[]
   remoteBranches: RemoteBranchInfo[]
   setRemoteBranches: React.Dispatch<React.SetStateAction<RemoteBranchInfo[]>>
+  /** Null until the repository just opened has answered. */
+  tagSummary: TagSummary | null
   status: StatusEntry[]
   /** False from opening a repository until its first status is there: an empty `status` says nothing yet. */
   statusLoaded: boolean
@@ -134,6 +137,7 @@ export function useRepoSession({
   const [activeRepo, setActiveRepo] = useState<Repository | null>(null)
   const [branches, setBranches] = useState<BranchInfo[]>([])
   const [remoteBranches, setRemoteBranches] = useState<RemoteBranchInfo[]>([])
+  const [tagSummary, setTagSummary] = useState<TagSummary | null>(null)
   const [status, setStatus] = useState<StatusEntry[]>([])
   const [statusLoaded, setStatusLoaded] = useState(false)
   const [statusChange, setStatusChange] = useState<StatusChange>({ revision: 0, paths: null })
@@ -147,12 +151,13 @@ export function useRepoSession({
   const [repoRemoveBusy, setRepoRemoveBusy] = useState(false)
   const [repoRemoveError, setRepoRemoveError] = useState<string | null>(null)
   const [repoRemoveWarning, setRepoRemoveWarning] = useState<string | null>(null)
-  // What the Changes view shows and acts on belongs to one repository. Dropped while rendering, so that nothing
+  // The tag count, and what the Changes view shows and acts on, belong to one repository. Dropped while rendering, so that nothing
   // ever sees it next to another repository's path.
   const activePath = activeRepo?.path ?? null
   const [statusPath, setStatusPath] = useState(activePath)
   if (statusPath !== activePath && !sameRepoPath(statusPath, activePath)) {
     setStatusPath(activePath)
+    setTagSummary(null)
     setStatus([])
     setStatusLoaded(false)
     setRebaseInProgress(false)
@@ -253,6 +258,7 @@ export function useRepoSession({
       // Refreshes that changed nothing keep the previous values, so nothing that reads them renders again.
       if (snapshot.branches) setBranches(keepIfSame(snapshot.branches))
       if (snapshot.remoteBranches) setRemoteBranches(keepIfSame(snapshot.remoteBranches))
+      if (snapshot.tags) setTagSummary(keepIfSame<TagSummary | null>(snapshot.tags))
       if (snapshot.identity) setIdentity(keepIfSame<GitIdentity | null>(snapshot.identity))
       if (snapshot.rebaseInProgress !== undefined) setRebaseInProgress(snapshot.rebaseInProgress)
       if (snapshot.mergeInProgress !== undefined) setMergeInProgress(snapshot.mergeInProgress)
@@ -548,6 +554,7 @@ export function useRepoSession({
     branches,
     remoteBranches,
     setRemoteBranches,
+    tagSummary,
     status,
     statusLoaded,
     statusChange,

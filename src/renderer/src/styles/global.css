@@ -1040,7 +1040,7 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
   gap: var(--space-1);
 }
 
-/* Filters both branch lists (BranchFilterBox). */
+/* Filters the branch and tag lists (BranchFilterBox). */
 .sidebar .branch-filter {
   width: auto;
   flex-shrink: 0;
@@ -1108,6 +1108,31 @@ input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="pa
 
 .branch-list li.branch-list-note {
   pointer-events: none;
+}
+
+.branch-list li.tag-list-more {
+  align-items: center;
+  cursor: default;
+}
+
+.branch-list li.tag-list-more:hover {
+  background: none;
+}
+
+/* Under a tag's name: its kind and date, then the buttons, whose hints may cover the whole line. */
+.tag-row-meta {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tag-row-meta .branch-row-actions {
+  position: static;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
 }
 
 /* A branch another worktree has checked out: its name, then the worktree mark. */

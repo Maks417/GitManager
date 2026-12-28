@@ -19,6 +19,7 @@ const api = {
     branches: (repoPath: string) => ipcRenderer.invoke(IpcChannels.repo.branches, repoPath),
     remoteBranches: (repoPath: string) =>
       ipcRenderer.invoke(IpcChannels.repo.remoteBranches, repoPath),
+    tags: (repoPath: string) => ipcRenderer.invoke(IpcChannels.repo.tags, repoPath),
     pickDirectory: () => ipcRenderer.invoke(IpcChannels.repo.pickDirectory),
     watch: (repoPath: string) => ipcRenderer.invoke(IpcChannels.repo.watch, repoPath),
     unwatch: () => ipcRenderer.invoke(IpcChannels.repo.unwatch),

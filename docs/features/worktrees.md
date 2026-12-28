@@ -8,7 +8,7 @@ Work on several branches at once, each in a folder of its own (`git worktree`). 
 
 1. The **Worktrees** section of the sidebar (collapsed by default, `AppPreferences.worktreesExpanded`) lists the repository's work trees. The main work tree comes first. Each row shows its folder name and its branch, or "detached at abc1234", plus marks for the main worktree, locked (with the reason on hover) and missing. The worktree that is open is highlighted.
 2. Double-click a row, or press Enter on it, to open that worktree. It joins the Repositories list, nested under its main repository, and becomes the active repository.
-3. **+**, Repository → **New Worktree…**, **Check out in new worktree…** on a local or remote branch, and **New worktree here…** on a commit in History all open **New worktree**:
+3. **+**, Repository → **New Worktree…**, **Check out in new worktree…** on a local or remote branch, and **New worktree here…** on a commit in History or a tag in the sidebar all open **New worktree**:
    - **Existing branch**: one not checked out anywhere. Branches checked out here or in another worktree are listed but disabled.
    - **New branch**, starting at HEAD, a branch or a remote branch. A new branch started from a remote branch tracks it. Opened from a remote branch, the dialog proposes a branch of the same name, or picks the existing local one.
    - **Commit**, when opened from History: the worktree checks it out detached.

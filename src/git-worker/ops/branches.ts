@@ -1,4 +1,4 @@
-import type { BranchInfo, RebaseStepResult, RemoteBranchInfo, RemoteOpResult, RemoteProgress } from '@shared/ipc'
+import type { BranchInfo, RebaseStepResult, RemoteBranchInfo, RemoteOpResult, RemoteProgress, TagSummary } from '@shared/ipc'
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
 import { isAbsolute, join, normalize } from 'path'
@@ -29,10 +29,11 @@ export interface RemoteOpContext {
   credentials?: OperationCredentials
 }
 
-/** The branches, remote branches and a fingerprint of every ref, from one listing of the refs. */
+/** The branches, remote branches, number of tags and a fingerprint of every ref, from one listing of the refs. */
 export interface RefsSnapshot {
   branches: BranchInfo[]
   remoteBranches: RemoteBranchInfo[]
+  tags: TagSummary
   /** Changes when any ref moves (tags, stashes and remote branches included; recovery backups not). */
   fingerprint: string
 }
@@ -155,10 +156,17 @@ export async function readRefs(repoPath: string): Promise<RefsSnapshot> {
     })
   }
 
+  // Only counted: what a tag says takes reading its object (`getTags`), which waits until the list is open.
+  const tagRows = rows.filter((row) => row.ref.startsWith('refs/tags/'))
+  const tags: TagSummary = {
+    count: tagRows.length,
+    fingerprint: createHash('sha1').update(tagRows.map((row) => `${row.sha} ${row.ref}`).join('\n')).digest('hex')
+  }
+
   const fingerprint = createHash('sha1')
     .update(rows.map((row) => `${row.sha} ${row.ref} ${row.worktree}`).join('\n'))
     .digest('hex')
-  return { branches, remoteBranches, fingerprint }
+  return { branches, remoteBranches, tags, fingerprint }
 }
 
 export async function getBranches(repoPath: string): Promise<BranchInfo[]> {

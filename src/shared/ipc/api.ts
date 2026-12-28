@@ -59,6 +59,7 @@ import type {
   StashFiles,
   StashOptions,
   StatusEntry,
+  TagInfo,
   ToolKind,
   UpdateStatus,
   WorkingTreeDiffRequest,
@@ -105,6 +106,8 @@ export interface GitManagerApi {
     status: (repoPath: string) => Promise<StatusEntry[]>
     branches: (repoPath: string) => Promise<BranchInfo[]>
     remoteBranches: (repoPath: string) => Promise<RemoteBranchInfo[]>
+    /** Every tag with its commit, date and message; `RepoSessionSnapshot.tags` says when they changed. */
+    tags: (repoPath: string) => Promise<TagInfo[]>
     pickDirectory: () => Promise<string | null>
     /** Watch the repository for changes; resolves how it is watched (null when live status is off). */
     watch: (repoPath: string) => Promise<RepoWatchState | null>

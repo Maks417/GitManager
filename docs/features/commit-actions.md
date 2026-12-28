@@ -21,7 +21,7 @@ Work with one commit picked in History: check it out, compare it, branch or tag 
 | **Revert** | Adds a commit that undoes this one, after asking |
 | **Edit commits from here…** | Reorders, combines, rewords and drops the commits from this one up to the newest ([Interactive rebase](interactive-rebase.md)) |
 | **Reset … to here** | Opens the [reset dialog](#reset) |
-| **Push tag**, **Delete tag**, **Delete tag … on remote** | One set for each tag on the commit. The two remote actions show only when the repository has a remote |
+| **Push tag**, **Delete tag**, **Delete tag … on remote** | One set for each tag on the commit. Tags can also be browsed in the [sidebar](branches-and-sync.md#tags). The two remote actions show only when the repository has a remote |
 | **Copy SHA**, **Copy message** | The full id, or the subject and body |
 
 ### Cherry-pick and revert
@@ -42,7 +42,7 @@ The dialog says how many commits leave the branch, and for a hard reset how many
 
 | Piece | File |
 |---|---|
-| Menu | [`CommitMenuProvider.tsx`](../../src/renderer/src/state/CommitMenuProvider.tsx) |
+| Menu | [`CommitMenuProvider.tsx`](../../src/renderer/src/state/CommitMenuProvider.tsx), tag items shared with the sidebar in [`useTagMenuItems.ts`](../../src/renderer/src/state/useTagMenuItems.ts) |
 | Inspector buttons | [`CommitDetailPane.tsx`](../../src/renderer/src/features/commit-detail/CommitDetailPane.tsx) |
 | Reset and tag dialogs | [`ResetModal.tsx`](../../src/renderer/src/features/commit-actions/ResetModal.tsx), [`TagModal.tsx`](../../src/renderer/src/features/commit-actions/TagModal.tsx) |
 | Continue / Skip / Abort bar | [`OperationBar.tsx`](../../src/renderer/src/components/OperationBar.tsx) |
@@ -54,7 +54,7 @@ The dialog says how many commits leave the branch, and for a hard reset how many
 - HEAD, the current branch, the index and the work tree
 - Tags, here and on the remote
 - `CHERRY_PICK_HEAD` / `REVERT_HEAD`, which say that a cherry-pick or revert is in progress
-- [Recovery](recovery.md) backups, before a reset, a rebase or editing commits
+- [Recovery](recovery.md) backups, before a reset, a rebase, editing commits or deleting a tag
 
 ## Edge cases & rules
 
@@ -64,7 +64,7 @@ The dialog says how many commits leave the branch, and for a hard reset how many
 - Every reset first saves the previous HEAD in Recovery; a hard reset also saves tracked changes. If that fails, nothing is reset. Untracked files are not in the backup.
 - A tag name must be valid for Git (`git check-ref-format`), and an existing tag is never moved.
 - Tags go to `origin`, or to the only remote. With several remotes and no `origin`, the push is refused.
-- Pushing a tag, or deleting it on the remote, shows progress and **Cancel** in the toolbar, like any push. Deleting a tag here leaves its copy on the remote, and the other way round.
+- Pushing a tag, or deleting it on the remote, shows progress and **Cancel** in the toolbar, like any push. Deleting a tag here leaves its copy on the remote, and the other way round. The commit of a tag deleted here is saved in Recovery, as the tag may be all that keeps it; the message of an annotated tag is not.
 
 ## Diagram
 

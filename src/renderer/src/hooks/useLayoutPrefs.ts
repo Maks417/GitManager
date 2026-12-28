@@ -33,6 +33,7 @@ export function useLayoutPrefs(): {
   sidebarCollapsed: boolean
   branchesExpanded: boolean
   remoteBranchesExpanded: boolean
+  tagsExpanded: boolean
   worktreesExpanded: boolean
   detailDock: 'right' | 'bottom'
   fileListView: AppPreferences['fileListView']
@@ -48,6 +49,7 @@ export function useLayoutPrefs(): {
   toggleSidebar: () => void
   toggleBranches: () => void
   toggleRemoteBranches: () => void
+  toggleTags: () => void
   toggleWorktrees: () => void
   setThemePref: (theme: ThemePreference) => void
   setHistoryFilter: (historyFilter: AppPreferences['historyFilter']) => void
@@ -86,6 +88,7 @@ export function useLayoutPrefs(): {
   const sidebarCollapsed = Boolean(prefs?.sidebarCollapsed)
   const branchesExpanded = prefs?.branchesExpanded !== false
   const remoteBranchesExpanded = Boolean(prefs?.remoteBranchesExpanded)
+  const tagsExpanded = Boolean(prefs?.tagsExpanded)
   const worktreesExpanded = Boolean(prefs?.worktreesExpanded)
   const detailDock = prefs?.detailDock === 'right' ? 'right' : 'bottom'
   const fileListView = prefs?.fileListView === 'tree' ? 'tree' : 'list'
@@ -164,6 +167,10 @@ export function useLayoutPrefs(): {
     save({ remoteBranchesExpanded: !remoteBranchesExpanded })
   }, [save, remoteBranchesExpanded])
 
+  const toggleTags = useCallback((): void => {
+    save({ tagsExpanded: !tagsExpanded })
+  }, [save, tagsExpanded])
+
   const toggleWorktrees = useCallback((): void => {
     save({ worktreesExpanded: !worktreesExpanded })
   }, [save, worktreesExpanded])
@@ -226,6 +233,7 @@ export function useLayoutPrefs(): {
     sidebarCollapsed,
     branchesExpanded,
     remoteBranchesExpanded,
+    tagsExpanded,
     worktreesExpanded,
     detailDock,
     fileListView,
@@ -241,6 +249,7 @@ export function useLayoutPrefs(): {
     toggleSidebar,
     toggleBranches,
     toggleRemoteBranches,
+    toggleTags,
     toggleWorktrees,
     setThemePref,
     setHistoryFilter,

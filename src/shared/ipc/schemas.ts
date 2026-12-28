@@ -484,6 +484,27 @@ export const RemoteBranchInfoSchema = z.object({
 })
 export type RemoteBranchInfo = z.infer<typeof RemoteBranchInfoSchema>
 
+export const TagInfoSchema = z.object({
+  name: z.string(),
+  /** The commit it leads to; null for a tag on something else (a file, a tree) or one that cannot be read. */
+  sha: z.string().nullable(),
+  /** Has a message, an author and a date of its own. */
+  annotated: z.boolean(),
+  /** When an annotated tag was made, or else when its commit was, in seconds since 1970. */
+  date: z.number().nullable(),
+  /** First line of an annotated tag's message. */
+  subject: z.string().nullable()
+})
+export type TagInfo = z.infer<typeof TagInfoSchema>
+
+/** How many tags there are; the tags themselves load once the sidebar shows them. */
+export const TagSummarySchema = z.object({
+  count: z.number(),
+  /** Changes when a tag is added, moved or deleted. */
+  fingerprint: z.string()
+})
+export type TagSummary = z.infer<typeof TagSummarySchema>
+
 export const ConflictFileSchema = z.object({
   path: z.string(),
   hasBase: z.boolean(),
@@ -631,6 +652,7 @@ export const AppPreferencesSchema = z.object({
   /** The sidebar's local branches; open until the user closes them. */
   branchesExpanded: z.boolean().default(true).catch(true),
   remoteBranchesExpanded: z.boolean().default(false).catch(false),
+  tagsExpanded: z.boolean().default(false).catch(false),
   worktreesExpanded: z.boolean().default(false).catch(false),
   sidebarWidth: sizePref(140, 480, LAYOUT_DEFAULTS.sidebarWidth),
   inspectorHeight: sizePref(180, 900, LAYOUT_DEFAULTS.inspectorHeight),
@@ -976,6 +998,7 @@ export const RepoSessionSnapshotSchema = z.object({
   repository: RepositorySchema.optional(),
   branches: z.array(BranchInfoSchema).optional(),
   remoteBranches: z.array(RemoteBranchInfoSchema).optional(),
+  tags: TagSummarySchema.optional(),
   identity: GitIdentitySchema.optional(),
   rebaseInProgress: z.boolean().optional(),
   mergeInProgress: z.boolean().optional(),

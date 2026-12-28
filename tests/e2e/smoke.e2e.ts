@@ -4,7 +4,7 @@ import type { Locator, Page } from 'playwright-core'
 import { describe, expect, it } from 'vitest'
 import { MenuChannels } from '@shared/ipc'
 import { findHttpBackend, gitHttpServer } from '../helpers/git-http-server'
-import { git, initRepo, lfsPointer, mergeWithConflicts, repoWithSubmodule } from '../helpers/git-fixture'
+import { git, importCommits, initRepo, lfsPointer, mergeWithConflicts, repoWithSubmodule } from '../helpers/git-fixture'
 import { gatedRemote } from '../helpers/gated-remote'
 import { idle, launchApp, tempFolder } from './helpers/launch'
 
@@ -273,6 +273,35 @@ describe('Git Manager', () => {
     await page.locator('[data-branch="drinks/hot"]').waitFor()
     expect(await git(repo, 'branch', '--format=%(refname:short)')).toBe('Decaf\ndrinks/hot\n')
     expect(await headBranch(repo)).toBe('drinks/hot')
+  })
+
+  it('shows a tag far down the history, and deletes it with its commit kept in Recovery', async () => {
+    const repo = await coffeeRepo()
+    // Tagged on a branch that is gone, so that only the tag keeps it, and older than a page of commits.
+    const old = await importCommits(repo, { ref: 'refs/heads/trial', count: 1, startEpoch: 1_500_000_000, subject: () => 'Serve chicory' })
+    await git(repo, 'tag', '-a', '-m', 'The trial menu', 'menu/trial', old)
+    await git(repo, 'branch', '-D', 'trial')
+    const tip = (await git(repo, 'rev-parse', 'main')).trim()
+    await importCommits(repo, { ref: 'refs/heads/main', count: 600, startEpoch: 2_000_000_000, from: tip })
+    await git(repo, 'reset', '--hard', 'main')
+
+    const { page } = await launchApp({ repos: [repo] })
+    expect(await rowOf(page, 'Serve chicory').count()).toBe(0)
+    await page.getByRole('button', { name: /^Tags/ }).click()
+    const tags = page.getByRole('tree', { name: 'Tags' })
+    await tags.getByRole('treeitem', { name: 'menu' }).click()
+    const tag = tags.locator('[data-branch="menu/trial"]')
+    await tag.getByText('annotated').waitFor()
+    await tag.dblclick()
+    await rowOf(page, 'Serve chicory').and(page.locator('.selected')).waitFor()
+
+    await idle(page)
+    await tag.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Delete tag menu/trial' }).click()
+    await button(page.getByRole('dialog', { name: 'Delete tag' }), 'Delete tag').click()
+    await tags.waitFor({ state: 'detached' })
+    expect(await git(repo, 'tag')).toBe('')
+    expect(await git(repo, 'for-each-ref', '--format=%(objectname)', 'refs/git-manager/recovery')).toBe(`${old}\n`)
   })
 
   it('merges a remote branch from the sidebar', async () => {

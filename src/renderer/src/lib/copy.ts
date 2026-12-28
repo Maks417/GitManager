@@ -69,7 +69,7 @@ export const confirmDeleteTag = (name: string, onRemote: boolean): ConfirmReques
   title: onRemote ? 'Delete tag on remote' : 'Delete tag',
   message: onRemote
     ? `Delete the tag ${name} on the remote? Others who fetched it keep their copy.`
-    : `Delete the tag ${name} in this repository? A copy pushed to a remote stays there.`,
+    : `Delete the tag ${name} in this repository? A copy pushed to a remote stays there. The commit it is on is saved in Repository → Recovery, but not the message of an annotated tag.`,
   confirmLabel: 'Delete tag',
   danger: true
 })
@@ -207,6 +207,15 @@ export const branchTipTooDeep = (branch: string): string =>
 export const branchNotOnCurrentBranch = (branch: string): string =>
   `The tip of ${branch} is not in the current branch's history, so only ${branch} is shown.`
 
+export const tagTooDeep = (tag: string): string =>
+  `${tag} is more than 10,000 commits down the history, so only its commit is shown.`
+
+export const tagNotOnCurrentBranch = (tag: string): string =>
+  `${tag} is not in the current branch's history, so only its commit is shown.`
+
+/** Why a tag cannot be shown, checked out or branched from. */
+export const TAG_WITHOUT_COMMIT = 'This tag does not lead to a commit.'
+
 export const GIT_MISSING_MESSAGE =
   'Git was not found on this computer. Install Git from https://git-scm.com/downloads, then try again.'
 
@@ -216,6 +225,9 @@ export const GIT_STILL_MISSING = 'Git is still not found. Finish installing it, 
 /** `failed` says what did not happen, such as "Could not check out main". */
 export const gitActionRunning = (failed: string): string =>
   `${failed}: another Git action is still running. Wait for it to finish, then try again.`
+
+/** Why a menu item is off meanwhile. */
+export const GIT_ACTION_RUNNING = 'Another Git action is still running.'
 
 export const diagnosticsNotCopied = (reason: string): string => `Could not copy the diagnostics: ${reason}`
 

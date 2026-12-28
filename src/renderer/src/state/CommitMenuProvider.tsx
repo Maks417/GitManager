@@ -10,7 +10,6 @@ import { CompareModal } from '../features/comparison/CompareModal'
 import {
   confirmCheckoutCommit,
   confirmCherryPick,
-  confirmDeleteTag,
   confirmMerge,
   confirmRebase,
   confirmRevert
@@ -24,6 +23,7 @@ import { useDialogActions } from './DialogsProvider'
 import { useGitActions } from './GitActionsProvider'
 import { useHistoryState } from './HistoryProvider'
 import { useSession, useStatus } from './RepoSessionProvider'
+import { useTagMenuItems } from './useTagMenuItems'
 
 export interface CommitMenu {
   /** Open the actions menu of `commit` at a viewport point. */
@@ -47,6 +47,7 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
   const actions = useGitActions()
   const { openWorktreeDialog } = useDialogActions()
   const confirm = useConfirm()
+  const tagItems = useTagMenuItems()
   const [menu, setMenu] = useState<{ commit: Commit; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<CommitDialog>(null)
 
@@ -66,7 +67,6 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
     const blocked = operationBlocked(activity)
     const stays = !canMoveTo(commit.sha, headSha, activity)
     const editProblem = editCommitsProblem(commit.sha, headSha, branch, commits)
-    const hasRemote = (activeRepo?.remotes.length ?? 0) > 0
     const tags = commit.refs.filter((r) => r.type === 'tag').map((r) => r.name)
     const afterConfirm = (request: Parameters<typeof confirm>[0], then: () => void) => (): void => {
       void confirm(request).then((ok) => {
@@ -130,29 +130,8 @@ export function CommitMenuProvider({ children }: { children: React.ReactNode }):
       }
     ]
     tags.forEach((tag, index) => {
-      if (hasRemote) {
-        items.push({
-          label: `Push tag ${tag}`,
-          separatorBefore: index === 0,
-          disabled: busy,
-          onSelect: () => void actions.pushTag(tag, false)
-        })
-      }
-      items.push({
-        label: `Delete tag ${tag}`,
-        danger: true,
-        separatorBefore: index === 0 && !hasRemote,
-        disabled: busy,
-        onSelect: afterConfirm(confirmDeleteTag(tag, false), () => void actions.deleteTag(tag))
-      })
-      if (hasRemote) {
-        items.push({
-          label: `Delete tag ${tag} on remote`,
-          danger: true,
-          disabled: busy,
-          onSelect: afterConfirm(confirmDeleteTag(tag, true), () => void actions.pushTag(tag, true))
-        })
-      }
+      const [first, ...rest] = tagItems(tag, { disabled: busy })
+      if (first) items.push({ ...first, separatorBefore: index === 0 }, ...rest)
     })
     items.push(
       {

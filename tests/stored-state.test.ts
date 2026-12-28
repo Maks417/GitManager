@@ -28,6 +28,7 @@ const DEFAULTS = {
   sidebarCollapsed: false,
   branchesExpanded: true,
   remoteBranchesExpanded: false,
+  tagsExpanded: false,
   worktreesExpanded: false,
   ...LAYOUT_DEFAULTS,
   liveStatusWatch: true,

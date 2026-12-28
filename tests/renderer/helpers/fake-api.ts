@@ -119,6 +119,7 @@ export function createFakeApi({ repos = [repository('alpha')], prefs = {}, overr
       status: async () => [],
       branches: async () => snapshot().branches ?? [],
       remoteBranches: async () => [],
+      tags: async () => [],
       pickDirectory: async () => null,
       watch: async (repoPath) => ({ repoPath, mode: 'live', reason: null }),
       unwatch: done,

@@ -18,6 +18,8 @@
 | StatusEntry | Working-tree / index status line | `path`, index/worktree letters, `staged`, `unstaged`, `untracked`, `conflicted`, optional `oldPath` (rename source), `submodule` (what differs in it) and `nestedRepo` |
 | BranchInfo | Local branch + upstream divergence | `name`, `current`, `upstream`, `ahead`, `behind`, `sha` (tip; null before the first commit), `worktreePath` (another worktree that has it checked out, else null) |
 | RemoteBranchInfo | Remote-tracking branch | `name`, `remote`, `shortName`, `sha`, `isDefault` (the remote's default branch, when known) |
+| TagInfo | Tag in the sidebar | `name`, `sha` (its commit; null for a tag on something else), `annotated`, `date` (seconds since 1970), `subject` (first line of an annotated tag's message) |
+| TagSummary | What a refresh says about the tags | `count`, `fingerprint` (changes when a tag is added, moved or deleted) |
 | RemoteConfig | Remote URLs in the configuration dialog | `name`, `fetchUrl`, `pushUrl` |
 | Comparison | File changes between resolved snapshots | `baseSha`, `targetSha`, `files`, `additions`, `deletions`, `binaryFiles` |
 | RecoveryEntry | Saved backup or recent HEAD reflog entry | `id`, `sha`, `kind` (`commit`, `worktree` or `stash`), `label`, `createdAt`, `saved` |
@@ -57,6 +59,7 @@ Schemas: [`src/shared/ipc/schemas.ts`](../src/shared/ipc/schemas.ts). Conflict r
 erDiagram
   Repository ||--o{ BranchInfo : has
   Repository ||--o{ RemoteBranchInfo : tracks
+  Repository ||--o{ TagInfo : has
   Repository ||--o{ RemoteConfig : configures
   Repository ||--o{ Comparison : compares
   Repository ||--o{ RecoveryEntry : recovers
@@ -92,7 +95,7 @@ erDiagram
 
 Git objects themselves live on disk under each repository’s `.git`; the app does not mirror the object database.
 
-Commit drafts use Chromium local storage under `git-manager:commit-draft:<repository path>`, with an in-memory fallback if storage fails. The open branch folders of the sidebar are there too, under `git-manager:branch-folders:<repository path>`. Saved recovery backups use Git refs under `refs/git-manager/recovery/` and the normal object database; they are shared across linked worktrees.
+Commit drafts use Chromium local storage under `git-manager:commit-draft:<repository path>`, with an in-memory fallback if storage fails. The open branch and tag folders of the sidebar are there too, under `git-manager:branch-folders:<repository path>`. Saved recovery backups use Git refs under `refs/git-manager/recovery/` and the normal object database; they are shared across linked worktrees.
 
 ## Preference notes
 
@@ -104,6 +107,7 @@ Commit drafts use Chromium local storage under `git-manager:commit-draft:<reposi
 | `fileListView` | `list` (default) or `tree`: every list of changed files — Changes, a commit, Compare, a stash ([Folder tree](features/working-tree.md#folder-tree)) |
 | `diffView`, `diffWordWrap`, `diffIgnoreWhitespace`, `syntaxHighlighting` | Apply to every diff; defaults `inline`, off, off, on ([Diff view](features/working-tree.md#diff-view)) |
 | `branchesExpanded` | Local branches in the sidebar; open by default |
+| `tagsExpanded` | Tags in the sidebar; closed by default |
 | `externalEditor` / `externalTerminal` | Full path of a program, or null for the system's default program and the first terminal found ([Preferences](features/preferences.md)) |
 | `checkUpdatesOnStart` | Packaged builds check for updates on launch and every few hours while open |
 

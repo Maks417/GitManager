@@ -72,6 +72,8 @@ export {
   deleteTag
 } from './ops/commits'
 
+export { getTags } from './ops/tags'
+
 export {
   stashSave,
   listStashes,

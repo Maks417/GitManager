@@ -18,6 +18,7 @@ export type SessionState = Pick<
   | 'activeRepo'
   | 'branches'
   | 'remoteBranches'
+  | 'tagSummary'
   | 'identity'
   | 'rebaseInProgress'
   | 'sequencerOp'
@@ -84,6 +85,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
     activeRepo,
     branches,
     remoteBranches,
+    tagSummary,
     identity,
     rebaseInProgress,
     mergeInProgress,
@@ -130,6 +132,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
       activeRepo,
       branches,
       remoteBranches,
+      tagSummary,
       identity,
       rebaseInProgress,
       mergeInProgress,
@@ -149,6 +152,7 @@ export function RepoSessionProvider({ children }: { children: React.ReactNode })
       activeRepo,
       branches,
       remoteBranches,
+      tagSummary,
       identity,
       rebaseInProgress,
       mergeInProgress,

@@ -64,6 +64,7 @@
 | **History-first graph** | Large commit topology with search, branch filter, and inline or side-by-side diffs |
 | **Working tree** | Stage whole files, folders, hunks or lines; see changed files as a list or a folder tree; commit with a message draft saved per repository; stash with a message and look inside a stash |
 | **Branches & sync** | Create/switch/rename branches, merge/rebase with local and remote branches, fetch, pull and push, or fetch in the background (off by default); open the page for a new pull request on GitHub, GitLab or Bitbucket; filter thousands of branches and browse them in folders; configure remotes and choose publication destinations |
+| **Tags** | Browse tags in the sidebar, newest first: show one in the history, check it out, branch from it, push or delete it |
 | **Worktrees** | Check out branches in folders of their own: create, open, lock and remove worktrees, and see which branches other worktrees hold |
 | **Reference comparison** | Compare branches, tags or commits as exact snapshots or changes since their common ancestor |
 | **Recovery** | Restore tracked-change backups and dropped stashes, and create branches from saved commits or recent HEAD history |
@@ -170,7 +171,7 @@ More detail: [`docs/features/history-graph.md`](docs/features/history-graph.md).
 
 Commit messages restore after switching views or repositories and after restarting. Successful commits clear their draft; failed commits keep it.
 
-**Repository → Recovery** (also above History) lists previous commits, tracked-change snapshots and dropped stashes, saved before amend, reset, rebase, branch deletion, tracked discard and stash drop. Create a branch to recover a commit. Restore a snapshot or stash onto a clean working tree/index to recover its edits. Backups are kept for 90 days, up to the newest 300. Untracked files discarded from Changes are in the Trash. See [Recovery](docs/features/recovery.md) for limits and retention.
+**Repository → Recovery** (also above History) lists previous commits, tracked-change snapshots and dropped stashes, saved before amend, reset, rebase, branch or tag deletion, tracked discard and stash drop. Create a branch to recover a commit. Restore a snapshot or stash onto a clean working tree/index to recover its edits. Backups are kept for 90 days, up to the newest 300. Untracked files discarded from Changes are in the Trash. See [Recovery](docs/features/recovery.md) for limits and retention.
 
 ## Keyboard
 
@@ -195,7 +196,7 @@ Shortcuts with <kbd>Ctrl</kbd> use <kbd>⌘</kbd> on macOS. Push has none on pur
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> | General | Show or hide the sidebar |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | General | Dock the inspector at the bottom or on the right |
 | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>−</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | General | Zoom in / zoom out / actual size |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Sidebar | Filter branches |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Sidebar | Filter branches and tags |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Changes | Commit, from the commit message box |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Merge editor | Save and stage the result |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Merge editor | Undo the last edit or resolution |
@@ -206,8 +207,8 @@ Most of the other keys act on the part of the window that has the focus (<kbd>Al
 |---|---|---|
 | <kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd> | General | Go to the next / previous part of the window: sidebar, history or changes, inspector, search |
 | <kbd>F11</kbd> | General | Turn full screen on or off |
-| <kbd>Enter</kbd> | Sidebar | Open the repository, check out the branch, or open or close the folder |
-| <kbd>→</kbd> / <kbd>←</kbd> | Sidebar | Open / close a branch folder |
+| <kbd>Enter</kbd> | Sidebar | Open the repository, check out the branch, show the tag in History, or open or close the folder |
+| <kbd>→</kbd> / <kbd>←</kbd> | Sidebar | Open / close a folder of branches or tags |
 | <kbd>F2</kbd> | Sidebar | Rename the branch |
 | <kbd>Esc</kbd> | Sidebar | Clear the branch filter |
 | <kbd>Enter</kbd> | History | Go from the commit list to the commit's files |

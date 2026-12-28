@@ -21,7 +21,8 @@ import { useHistoryActions } from '../state/HistoryProvider'
 import { useLayoutPrefsState } from '../state/LayoutProvider'
 import { useActiveRepo, useSession } from '../state/RepoSessionProvider'
 import { BranchFilterBox } from './BranchFilterBox'
-import { BranchLabel, BranchTreeList, type BranchRowView } from './BranchTreeList'
+import { BranchLabel, BranchTreeList, FilterCount, FilterNote, type BranchRowView } from './BranchTreeList'
+import { TagsSection } from './TagsSection'
 import { WorktreesSection } from './WorktreesSection'
 
 const stopRowEvents = {
@@ -111,7 +112,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
     ),
     [remoteByName, filter, folders, upstreamName]
   )
-  const toggleFolder = (section: 'local' | 'remote') => (key: string, open: boolean): void => {
+  const toggleFolder = (section: 'local' | 'remote' | 'tag') => (key: string, open: boolean): void => {
     const next = { ...folders, [`${section}:${key}`]: open }
     saveBranchFolders(activeRepo.path, next)
     setFolders(next)
@@ -136,13 +137,9 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
     setFolders(next)
   }
   const filterNote = (view: BranchListView): React.ReactNode =>
-    view.total === 0 ? (
-      <li className="muted text-xs branch-list-note">No matching branches</li>
-    ) : view.total > view.rows.length ? (
-      <li className="muted text-xs branch-list-note" role="none">{view.total - view.rows.length} more — refine the filter</li>
-    ) : null
+    <FilterNote shown={view.rows.length} total={view.total} what="branches" />
   const filterCount = (view: BranchListView, all: number): React.ReactNode =>
-    filtering ? <span className="branch-filter-count" title={`${view.total} of ${all} match the filter`}>{view.total}/{all}</span> : null
+    filtering ? <FilterCount total={view.total} all={all} /> : null
 
   /** A row cannot look disabled as a button does, so a double-click or Enter that has to wait says so. */
   const activateBranch = (name: string, checkOut: (name: string) => Promise<void>): void => {
@@ -371,6 +368,8 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
             renderBranch={renderRemote}
             footer={filtering ? filterNote(remoteView) : remoteBranches.length === 0 && <li className="muted text-xs branch-list-note">{activeRepo.remotes.length ? 'No remote branches — fetch to refresh' : 'No remotes configured'}</li>}
           />}
+          {/* Keyed by repository, like the lists above: the menu, the dialogs and how much is shown start anew. */}
+          <TagsSection key={`tags:${activeRepo.path}`} filter={filter} folders={folders} onToggleFolder={toggleFolder('tag')} />
           <WorktreesSection />
         </>
       )}

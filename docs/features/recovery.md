@@ -20,6 +20,7 @@ Recover previous commits, tracked edits and dropped stashes after Git operations
 | Hard reset | Tracked index and working-tree changes, when present |
 | Rebase, editing commits | Previous HEAD commit |
 | Delete branch | That branch's tip commit |
+| Delete tag (here, not on a remote) | The commit it leads to, without the tag's message |
 | Discard tracked files, hunks or lines | Index and working-tree changes of those files, when present |
 | Drop stash | The stash itself, untracked files included, labelled with its message and date |
 

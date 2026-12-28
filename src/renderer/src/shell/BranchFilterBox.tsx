@@ -23,8 +23,8 @@ interface BranchFilterBoxProps {
 }
 
 /**
- * Narrows the local and remote branch lists as you type. Escape clears the text, a second Escape leaves
- * the box, and ↓ moves to the first branch.
+ * Narrows the lists of branches, remote branches and tags as you type. Escape clears the text, a second Escape leaves
+ * the box, and ↓ moves to the first result.
  */
 export function BranchFilterBox({ value, onChange }: BranchFilterBoxProps): React.JSX.Element {
   const ref = useRef<HTMLInputElement>(null)
@@ -42,9 +42,9 @@ export function BranchFilterBox({ value, onChange }: BranchFilterBoxProps): Reac
         ref={ref}
         data-branch-filter
         className="search"
-        aria-label="Filter branches"
-        placeholder="Filter branches"
-        title="Filter branches: words in any order, or * and ? as wildcards"
+        aria-label="Filter branches and tags"
+        placeholder="Filter by name"
+        title="Filter branches and tags: words in any order, or * and ? as wildcards"
         value={value}
         autoComplete="off"
         spellCheck={false}
@@ -64,7 +64,7 @@ export function BranchFilterBox({ value, onChange }: BranchFilterBoxProps): Reac
         }}
       />
       {value && (
-        <IconButton label="Clear branch filter" className="branch-filter-clear" onClick={() => { onChange(''); ref.current?.focus() }}>
+        <IconButton label="Clear the filter" className="branch-filter-clear" onClick={() => { onChange(''); ref.current?.focus() }}>
           <X size={14} strokeWidth={1.75} />
         </IconButton>
       )}

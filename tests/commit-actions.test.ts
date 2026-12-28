@@ -9,6 +9,7 @@ import {
   createBranch,
   createTag,
   deleteTag,
+  getRecoveryEntries,
   getSequencerOp,
   pushTag,
   resetToCommit,
@@ -169,6 +170,15 @@ describe('branches and tags at a commit', () => {
 
     await deleteTag(dir, 'v1.0.0')
     expect((await runGit({ cwd: dir, args: ['rev-parse', '-q', '--verify', 'refs/tags/v1.0.0'] })).code).not.toBe(0)
+    // The commit of a deleted tag stays in Recovery: the tag may have been all that kept it.
+    const { saved } = await getRecoveryEntries(dir)
+    expect(saved).toMatchObject([{ kind: 'commit', sha: base, label: 'Before deleting tag v1.0.0' }])
+    await deleteTag(dir, 'v1.1.0')
+    expect((await getRecoveryEntries(dir)).saved.map((entry) => entry.sha)).toEqual(expect.arrayContaining([a, base]))
+    // A tag on something else has no commit to save.
+    await git(dir, 'tag', 'tree', 'HEAD^{tree}')
+    await deleteTag(dir, 'tree')
+    expect((await getRecoveryEntries(dir)).saved).toHaveLength(2)
   }, 30000)
 
   it('pushes a tag to the remote and deletes it there', async () => {

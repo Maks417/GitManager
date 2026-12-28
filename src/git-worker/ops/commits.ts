@@ -97,7 +97,11 @@ export async function createTag(repoPath: string, name: string, sha: string, mes
   await gitOk(repoPath, text ? ['tag', '-a', '-m', text, name, sha] : ['tag', name, sha])
 }
 
+/** Deletes a tag here. Its commit is saved first: the tag may be all that keeps it. */
 export async function deleteTag(repoPath: string, name: string): Promise<void> {
   await assertTagName(repoPath, name)
+  const commit = await runGit({ cwd: repoPath, args: ['rev-parse', '-q', '--verify', `refs/tags/${name}^{commit}`] })
+  // A tag on something else than a commit has none to save.
+  if (commit.code === 0) await saveCommitRecovery(repoPath, `Before deleting tag ${name}`, commit.stdout.trim())
   await gitOk(repoPath, ['tag', '-d', name])
 }

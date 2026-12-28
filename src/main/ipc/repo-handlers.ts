@@ -354,4 +354,9 @@ export function registerRepoHandlers(): void {
     assertSender(event)
     return git.getRemoteBranches(parseRepoPath(repoPath))
   })
+
+  ipcMain.handle(IpcChannels.repo.tags, async (event, repoPath: unknown) => {
+    assertSender(event)
+    return git.getTags(parseRepoPath(repoPath))
+  })
 }

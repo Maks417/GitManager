@@ -94,7 +94,7 @@ describe('IPC handlers', () => {
     const { repo: r, history: h, git: g, merge: m, shell: s } = IpcChannels
     const sha = (await git(dir, 'rev-parse', 'HEAD')).trim()
     const first: [string, ...unknown[]][] = [
-      [r.watch], [r.status], [r.branches], [r.remoteBranches],
+      [r.watch], [r.status], [r.branches], [r.remoteBranches], [r.tags],
       [h.commitDetail, sha], [h.fileHistory, 'README.md'], [h.blame, 'README.md'],
       [g.remotes], [g.removeRemote, 'origin'], [g.recovery], [g.restoreRecovery, 'x'], [g.deleteRecovery, 'x'],
       [g.stage, ['secret.txt']], [g.unstage, ['secret.txt']], [g.commit, 'message'], [g.stopLong], [g.backgroundFetch],

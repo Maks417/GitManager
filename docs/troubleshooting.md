@@ -57,7 +57,7 @@ Then switch to another repository and back, or restart the app.
 
 ## Getting lost work back
 
-- **Repository → Recovery** has backups from before a reset, rebase, amend, discard, branch deletion or stash drop made in the app. They are kept for 90 days, up to the newest 300 ([Recovery](features/recovery.md)).
+- **Repository → Recovery** has backups from before a reset, rebase, amend, discard, branch or tag deletion, or stash drop made in the app. They are kept for 90 days, up to the newest 300 ([Recovery](features/recovery.md)).
 - **Untracked files** you discarded are in the Recycle Bin or Trash.
 - Work changed by other programs is not backed up by the app. The same dialog lists recent HEAD history, which also covers commits made elsewhere.
 

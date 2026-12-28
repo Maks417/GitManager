@@ -4,7 +4,7 @@ import type { Commit, GraphNode, Repository } from '@shared/ipc'
 import { renameBranchToken } from '@shared/branch-search'
 import { useHistory } from '../hooks/useHistory'
 import { useLatestRef } from '../hooks/useLatestRef'
-import { branchNotOnCurrentBranch, branchTipTooDeep, COMMIT_TOO_DEEP } from '../lib/copy'
+import { branchNotOnCurrentBranch, branchTipTooDeep, COMMIT_TOO_DEEP, tagNotOnCurrentBranch, tagTooDeep } from '../lib/copy'
 import { useAppStatusActions } from './AppStatusProvider'
 import { useRequiredContext } from './context'
 import { useLayoutPrefsState } from './LayoutProvider'
@@ -53,8 +53,10 @@ export interface HistoryActions {
    * cannot reach it, the history of `branch` is shown instead, if given.
    */
   revealCommit: (sha: string, branch?: string) => Promise<void>
-  /** Open an immutable commit even when no branch reaches it, using a SHA search. */
-  inspectCommit: (sha: string) => Promise<void>
+  /** Like `revealCommit`, for a tag's commit: when the list cannot reach it, only that commit is shown. */
+  revealTag: (name: string, sha: string) => Promise<void>
+  /** Open an immutable commit even when no branch reaches it, using a SHA search. Whether it was found. */
+  inspectCommit: (sha: string) => Promise<boolean>
   /** Follow a renamed branch in the search box and in the search the next refresh runs. */
   renameBranchInSearch: (name: string, newName: string) => void
   /** The list calls this once it has scrolled to a reveal request. */
@@ -150,31 +152,48 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
     [selectionRef, setViewMode, setSelection, setFocusedStatusPath, setDiff]
   )
 
-  const inspectCommit = useCallback(async (sha: string): Promise<void> => {
+  const inspectCommit = useCallback(async (sha: string): Promise<boolean> => {
     const repo = getActiveRepo()
-    if (!repo) return
+    if (!repo) return false
     const page = await loadHistory(repo, sha)
-    if (!page?.commits.some((commit) => commit.sha === sha)) return
+    if (!page?.commits.some((commit) => commit.sha === sha)) return false
     setSearch(sha)
     showCommit(sha)
+    return true
   }, [getActiveRepo, loadHistory, showCommit])
+
+  /** Whether the list could reach the commit and shows it; null when its load failed or was overtaken. */
+  const revealInList = useCallback(
+    async (repo: Repository, sha: string): Promise<boolean | null> => {
+      if (hasCommit(sha)) {
+        showCommit(sha)
+        return true
+      }
+      // Not loaded, or hidden by the search: walk the unsearched list down to it.
+      const page = await loadHistory(repo, '', { revealSha: sha })
+      if (!page) return null
+      if (!page.revealed) return false
+      setSearch('')
+      showCommit(sha)
+      return true
+    },
+    [hasCommit, showCommit, loadHistory]
+  )
+
+  const revealTag = useCallback(
+    async (name: string, sha: string): Promise<void> => {
+      const repo = getActiveRepo()
+      if (!repo || (await revealInList(repo, sha)) !== false) return
+      if (!(await inspectCommit(sha))) return
+      setNotice(historyFilter === 'current' ? tagNotOnCurrentBranch(name) : tagTooDeep(name))
+    },
+    [getActiveRepo, revealInList, inspectCommit, setNotice, historyFilter]
+  )
 
   const revealCommit = useCallback(
     async (sha: string, branch?: string): Promise<void> => {
       const repo = getActiveRepo()
-      if (!repo) return
-      if (hasCommit(sha)) {
-        showCommit(sha)
-        return
-      }
-      // Not loaded, or hidden by the search: walk the unsearched list down to it.
-      const page = await loadHistory(repo, '', { revealSha: sha })
-      if (!page) return
-      if (page.revealed) {
-        setSearch('')
-        showCommit(sha)
-        return
-      }
+      if (!repo || (await revealInList(repo, sha)) !== false) return
       if (!branch) {
         setError(COMMIT_TOO_DEEP)
         return
@@ -186,7 +205,7 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
       if (filtered.commits.some((c) => c.sha === sha)) showCommit(sha)
       setNotice(historyFilter === 'current' ? branchNotOnCurrentBranch(branch) : branchTipTooDeep(branch))
     },
-    [getActiveRepo, hasCommit, showCommit, loadHistory, setError, setNotice, historyFilter]
+    [getActiveRepo, revealInList, showCommit, loadHistory, setError, setNotice, historyFilter]
   )
 
   const showBranchHistory = useCallback(
@@ -255,12 +274,13 @@ export function HistoryProvider({ children }: { children: React.ReactNode }): Re
       clearSearch,
       showBranchHistory,
       revealCommit,
+      revealTag,
       inspectCommit,
       renameBranchInSearch,
       finishReveal,
       searchInputRef
     }),
-    [loadHistory, loadMoreHistory, refreshHistoryTip, submitSearch, clearSearch, showBranchHistory, revealCommit, inspectCommit, renameBranchInSearch, finishReveal]
+    [loadHistory, loadMoreHistory, refreshHistoryTip, submitSearch, clearSearch, showBranchHistory, revealCommit, revealTag, inspectCommit, renameBranchInSearch, finishReveal]
   )
 
   return (

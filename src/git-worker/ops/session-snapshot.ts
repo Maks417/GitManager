@@ -64,7 +64,7 @@ export async function refreshRepoSession(request: RepoRefreshRequest): Promise<R
     getGitIdentity(repoPath),
     resolveHeadSha(repoPath)
   ])
-  const { branches, remoteBranches, fingerprint: refsHash } = refs
+  const { branches, remoteBranches, tags, fingerprint: refsHash } = refs
   const { rebaseInProgress, mergeInProgress, sequencerOp } = operationsInProgress(gitDir)
 
   // Also what main saves for `persistRepository`: the repository is known, so its id, name and worktree link
@@ -91,6 +91,7 @@ export async function refreshRepoSession(request: RepoRefreshRequest): Promise<R
     status,
     branches,
     remoteBranches,
+    tags,
     identity,
     rebaseInProgress,
     mergeInProgress,

@@ -19,6 +19,18 @@ export function BranchLabel({ row }: { row: BranchLeafRow }): React.JSX.Element 
   return <div className="cell-ellipsis">{parts}</div>
 }
 
+/** After a section's name while a filter is set: how many match. */
+export function FilterCount({ total, all }: { total: number; all: number }): React.JSX.Element {
+  return <span className="branch-filter-count" title={`${total} of ${all} match the filter`}>{total}/{all}</span>
+}
+
+/** Below a filter's results: that there are none, or how many were left out. */
+export function FilterNote({ shown, total, what }: { shown: number; total: number; what: string }): React.JSX.Element | null {
+  if (total === 0) return <li className="muted text-xs branch-list-note">No matching {what}</li>
+  if (total <= shown) return null
+  return <li className="muted text-xs branch-list-note" role="none">{total - shown} more — refine the filter</li>
+}
+
 export interface BranchRowView {
   /** Props of the branch's `<li>`: class, title, double-click, context menu. */
   props: React.LiHTMLAttributes<HTMLLIElement>
@@ -40,8 +52,8 @@ interface BranchTreeListProps {
 }
 
 /**
- * One list of branch rows and folder rows sharing a Tab stop. Enter checks a branch out or opens and closes
- * a folder; → opens a folder and ← closes it.
+ * One list of branch (or tag) rows and folder rows sharing a Tab stop. Enter checks a branch out or opens and
+ * closes a folder; → opens a folder and ← closes it.
  */
 export function BranchTreeList({
   label,
