@@ -19,6 +19,12 @@ async function conflictsOrThrow(
   return { conflicts: conflicts.map((c) => c.path) }
 }
 
+/**
+ * No editor opens for a commit message: nobody could see it. In the environment as well as with `core.editor`,
+ * because GIT_EDITOR goes over that setting and may be inherited from the shell that started the app.
+ */
+const NO_EDITOR = { GIT_EDITOR: 'true' }
+
 /** `-m 1` for a merge commit: its changes are taken against its first parent, the branch it was merged into. */
 async function mainlineArgs(repoPath: string, sha: string): Promise<string[]> {
   const parents = (await gitOk(repoPath, ['rev-list', '--parents', '-n', '1', sha])).trim().split(/\s+/).slice(1)
@@ -29,7 +35,8 @@ export async function cherryPickCommit(repoPath: string, sha: string): Promise<{
   assertSha(sha)
   const result = await runGit({
     cwd: repoPath,
-    args: ['-c', 'core.editor=true', 'cherry-pick', ...(await mainlineArgs(repoPath, sha)), sha]
+    args: ['-c', 'core.editor=true', 'cherry-pick', ...(await mainlineArgs(repoPath, sha)), sha],
+    env: NO_EDITOR
   })
   return conflictsOrThrow(repoPath, result, 'cherry-pick')
 }
@@ -57,7 +64,7 @@ export async function sequencerStep(repoPath: string, step: SequencerStep): Prom
   const op = await getSequencerOp(repoPath)
   if (!op) throw new Error('No cherry-pick or revert is in progress.')
   // The commit message Git prepared is kept as it is: there is no editor to change it in.
-  const result = await runGit({ cwd: repoPath, args: ['-c', 'core.editor=true', op, `--${step}`] })
+  const result = await runGit({ cwd: repoPath, args: ['-c', 'core.editor=true', op, `--${step}`], env: NO_EDITOR })
   if (step === 'abort') {
     if (result.code !== 0) throw new Error(result.stderr.trim() || `git ${op} --abort failed`)
     return { conflicts: [] }

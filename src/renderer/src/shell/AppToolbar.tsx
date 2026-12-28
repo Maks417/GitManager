@@ -138,7 +138,6 @@ export function AppToolbar(): React.JSX.Element {
           icon={<GitMerge size={16} strokeWidth={1.75} />}
           hint="Resolve merge conflicts"
           title="Resolve merge conflicts"
-          className="has-hint-above"
           onClick={() => openDialog('mergeEditor')}
         >
           <span>
@@ -160,7 +159,6 @@ export function AppToolbar(): React.JSX.Element {
           <IconButton
             label={`Cancel ${remoteOp.kind}`}
             hint={remoteOp.cancellable ? `Cancel ${remoteOp.kind}` : 'Updating files; this step cannot be cancelled'}
-            className="has-hint-above"
             disabled={!remoteOp.cancellable || remoteOp.cancelling}
             onClick={cancelRemote}
           >

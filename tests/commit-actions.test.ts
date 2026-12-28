@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runGit } from '../src/git-worker/git-runner'
 import {
   cherryPickCommit,
@@ -81,6 +81,21 @@ describe('cherry-pick', () => {
     expect(await sequencerStep(dir, 'continue')).toEqual({ conflicts: [] })
     expect(await getSequencerOp(dir)).toBeNull()
     expect(await git(dir, 'log', '-1', '--format=%s')).toBe('C')
+  }, 30000)
+
+  it('continues without an editor, also when the environment names one', async () => {
+    // GIT_EDITOR goes over core.editor, and may come from the shell that started the app.
+    vi.stubEnv('GIT_EDITOR', 'false')
+    try {
+      const { dir, c } = await initRepo()
+      expect(await cherryPickCommit(dir, c)).toEqual({ conflicts: ['file.txt'] })
+      writeFileSync(join(dir, 'file.txt'), 'resolved\n')
+      await git(dir, 'add', 'file.txt')
+      expect(await sequencerStep(dir, 'continue')).toEqual({ conflicts: [] })
+      expect(await git(dir, 'log', '-1', '--format=%s')).toBe('C')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   }, 30000)
 
   it('aborts back to where it started', async () => {
