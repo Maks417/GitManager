@@ -43,8 +43,8 @@ const buildOn = (name: NodeJS.Platform): void => {
 afterEach(() => void Object.defineProperty(process, 'platform', { value: platform }))
 
 describe.each(['win32', 'linux', 'darwin'] as const)('application menu on %s', (name) => {
-  // On macOS About is in the app menu, which is never disabled.
-  const managed = channels.filter((channel) => name !== 'darwin' || channel !== MenuChannels.about)
+  // On macOS About is in the app menu; it has its id there like everywhere else.
+  const managed = channels
 
   it('has one item per command, with the channel as its id', () => {
     buildOn(name)

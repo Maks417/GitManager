@@ -1,4 +1,4 @@
-import { existsSync } from 'fs'
+import { existsSync, realpathSync } from 'fs'
 import { resolve } from 'path'
 import { gitOk, runGit } from '../git-runner'
 import { SHA_RE } from '@shared/sha'
@@ -23,8 +23,8 @@ export async function currentBranchName(repoPath: string): Promise<string | null
 }
 
 /**
- * Absolute git directories of a work tree. `gitDir` holds HEAD, the index and merge/rebase state;
- * `commonDir` holds refs. Both lie outside the work tree for linked worktrees and submodules.
+ * Absolute git directories of a work tree, in their canonical spelling. `gitDir` holds HEAD, the index and
+ * merge/rebase state; `commonDir` holds refs. Both lie outside the work tree for linked worktrees and submodules.
  */
 /** Git directories by work-tree path: they never move while the work tree exists, and almost every refresh asks. */
 const gitDirsCache = new Map<string, { gitDir: string; commonDir: string }>()
@@ -44,7 +44,20 @@ async function readGitDirs(repoPath: string): Promise<{ gitDir: string; commonDi
     .split(/\r?\n/)
     .map((line) => line.trim())
   if (!gitDir || !commonDir) throw new Error(`Could not locate the Git directory of ${repoPath}`)
-  return { gitDir: resolve(repoPath, gitDir), commonDir: resolve(repoPath, commonDir) }
+  return { gitDir: canonicalPath(resolve(repoPath, gitDir)), commonDir: canonicalPath(resolve(repoPath, commonDir)) }
+}
+
+/**
+ * The one spelling of a folder: links followed, Windows short names written out. Git answers with it for a linked
+ * worktree but not for a path given to it, and work trees of one repository are told apart by their shared folder:
+ * two spellings of it would make two repositories of one.
+ */
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return path
+  }
 }
 
 export { gitOk, runGit }

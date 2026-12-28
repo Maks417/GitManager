@@ -22,8 +22,7 @@ const NOTHING_OPEN: MenuState = { hasRepo: false, modalOpen: false }
 let requestNoun: NonNullable<MenuState['requestNoun']> = 'pull request'
 
 /**
- * Disables the items the window would ignore in this state. The window still checks each command itself. The
- * macOS app menu's About has no id, so it stays as it is.
+ * Disables the items the window would ignore in this state. The window still checks each command itself.
  */
 export function setMenuState(state: MenuState): void {
   if (state.requestNoun && state.requestNoun !== requestNoun) {
@@ -63,10 +62,7 @@ export function buildAppMenu(): void {
           {
             label: app.name,
             submenu: [
-              {
-                label: 'About',
-                click: () => sendMenu(MenuChannels.about)
-              },
+              { label: 'About', ...command(MenuChannels.about) },
               { type: 'separator' as const },
               { label: 'Settings…', ...command(MenuChannels.preferences) },
               { type: 'separator' as const },

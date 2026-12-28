@@ -125,8 +125,13 @@ describe('the life of a reader', () => {
     // Whether the exit is noticed before or while these are asked, all get their answer.
     const replies = await Promise.all([1, 2, 3].map(() => readObject(dir, id, MAX)))
     expect(replies.map((reply) => reply?.found && reply.content?.toString())).toEqual(['text', 'text', 'text'])
+    // On Windows the Git behind git.exe can outlive it for a moment and answer these. Once the exit is noticed, the
+    // next request starts a new reader.
+    await vi.waitFor(async () => {
+      expect(await readObject(dir, id, MAX)).toMatchObject({ found: true })
+      expect(readerPid()).not.toBe(first)
+    })
     expect(started()).toBe(2)
-    expect(readerPid()).not.toBe(first)
   })
 
   it('closes after it has been idle, and the next request starts one', async () => {
@@ -152,8 +157,27 @@ describe('the life of a reader', () => {
   it('leaves it to the one-off commands when Git does not answer or the app is quitting', async () => {
     const dir = await repo()
     const id = await store(dir, 'text')
-    enableObjectReaders({ replyTimeoutMs: 0 })
-    expect(await readObject(dir, id, MAX)).toBeNull()
+    if (process.platform === 'win32') {
+      // Starting Git takes far longer than this here.
+      enableObjectReaders({ replyTimeoutMs: 0 })
+      expect(await readObject(dir, id, MAX)).toBeNull()
+    } else {
+      // Elsewhere Git can answer within a millisecond, so a running reader is held still.
+      await readObject(dir, id, MAX)
+      const pid = readerPid()
+      process.kill(pid, 'SIGSTOP')
+      try {
+        enableObjectReaders({ replyTimeoutMs: 50 })
+        expect(await readObject(dir, id, MAX)).toBeNull()
+      } finally {
+        // Held still, it would not act on being stopped either.
+        try {
+          process.kill(pid, 'SIGCONT')
+        } catch {
+          // Gone already.
+        }
+      }
+    }
     expect(stopReasons()).toEqual(['No answer'])
 
     const { closeWrites, reopenWrites } = await import('../src/git-worker/write-tracker')

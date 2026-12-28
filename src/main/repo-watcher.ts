@@ -3,7 +3,7 @@
  * Uses Node `fs.watch({ recursive: true })` — supported on Windows, macOS and Linux. When the repository
  * cannot be watched (Linux's inotify limit, a dropped network drive), it polls a fingerprint of it instead.
  */
-import { existsSync, watch, type FSWatcher } from 'fs'
+import { existsSync, realpathSync, watch, type FSWatcher } from 'fs'
 import { join, normalize } from 'path'
 import { createNoiseLookup, isNoisyPath, type TrackedNoise } from '@shared/watch-noise'
 import { isPathInside } from '../git-worker/path-utils'
@@ -186,10 +186,21 @@ export function toVirtualGitPath(
   return rel === 'packed-refs' ? '.git/packed-refs' : null
 }
 
+function canonicalPath(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return path
+  }
+}
+
 /** Folders to watch: the work tree, plus its git directories when they live outside it. */
 export function planWatchTargets(repoPath: string, gitDirs?: GitDirs): WatchTarget[] {
   const targets: WatchTarget[] = [{ path: repoPath, recursive: true, source: 'worktree' }]
-  if (!gitDirs || isPathInside(repoPath, gitDirs.gitDir)) return targets
+  // The git directories come in their canonical spelling; the work tree as it was added.
+  if (!gitDirs || isPathInside(repoPath, gitDirs.gitDir) || isPathInside(canonicalPath(repoPath), gitDirs.gitDir)) {
+    return targets
+  }
   // A submodule's whole repository, or a linked worktree's HEAD, index and merge/rebase state.
   targets.push({ path: gitDirs.gitDir, recursive: true, source: 'gitDir' })
   if (!isPathInside(gitDirs.gitDir, gitDirs.commonDir)) {

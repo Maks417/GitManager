@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach } from 'vitest'
@@ -21,7 +21,9 @@ export function trackTempDirs(): (prefix: string) => string {
     }
   })
   return (prefix) => {
-    const dir = mkdtempSync(join(tmpdir(), prefix))
+    // In Git's spelling: `/private/var` for `/var` on macOS, the long form of a Windows short name. Tests compare
+    // these paths with the ones Git and the app report.
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)))
     dirs.push(dir)
     return dir
   }

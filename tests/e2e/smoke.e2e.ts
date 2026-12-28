@@ -552,8 +552,10 @@ describe('Git Manager', () => {
       await menu(MenuChannels.fetch)
       const name = page.getByRole('dialog', { name: `User name for ${server.host}` })
       await name.getByText('origin', { exact: true }).waitFor()
-      const canCreateBranch = await app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled, MenuChannels.createBranch)
-      expect(canCreateBranch).toBe(false)
+      // The window tells the menu after it has drawn the dialog.
+      await expect
+        .poll(() => app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled, MenuChannels.createBranch))
+        .toBe(false)
       await page.keyboard.press('Escape')
       await page.locator('.error-queue').getByText('Sign-in was cancelled.').waitFor()
       await name.waitFor({ state: 'detached' })
