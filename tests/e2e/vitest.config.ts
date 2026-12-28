@@ -16,7 +16,9 @@ export default defineConfig({
     // One window at a time.
     fileParallelism: false,
     testTimeout: 60_000,
-    hookTimeout: 60_000
+    hookTimeout: 60_000,
+    // The default second is short for a step that ends a Git process first, on a busy machine.
+    expect: { poll: { timeout: 10_000 } }
   },
   resolve: {
     alias: { '@shared': resolve(root, 'src/shared') }

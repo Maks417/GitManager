@@ -173,7 +173,7 @@ export function TagsSection({ filter, folders, onToggleFolder }: TagsSectionProp
         onDoubleClick: () => show(row.name),
         onContextMenu: (e) => {
           e.preventDefault()
-          e.currentTarget.focus()
+          e.currentTarget.focus({ preventScroll: true })
           setMenu({ name: row.name, x: e.clientX, y: e.clientY })
         },
         onKeyDown: (e) => {

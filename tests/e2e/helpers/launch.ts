@@ -128,6 +128,14 @@ export async function launchApp({ repos, prefs, env: extraEnv, profile = seedPro
   closers.push(close)
   const page = await app.firstWindow()
   page.setDefaultTimeout(20_000)
+  // GM_E2E_WINDOW=1008x655 gives every window the size it has on a hosted Windows runner, whose screen is 1024x768.
+  const size = /^(\d+)x(\d+)$/.exec(process.env.GM_E2E_WINDOW ?? '')
+  if (size) {
+    await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0]?.setContentSize(width!, height!), [
+      Number(size[1]),
+      Number(size[2])
+    ])
+  }
   pages.push(page)
   await idle(page)
   return {

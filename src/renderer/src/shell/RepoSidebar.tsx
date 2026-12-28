@@ -152,7 +152,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
     onContextMenu: (e) => {
       e.preventDefault()
       if (blocked) return
-      e.currentTarget.focus()
+      e.currentTarget.focus({ preventScroll: true })
       setMenu({ kind, name, x: e.clientX, y: e.clientY })
     },
     onKeyDown: (e) => {
@@ -305,7 +305,7 @@ export const RepoSidebar = memo(function RepoSidebar(): React.JSX.Element {
         {repoList.map(({ repo, depth }, index) => (
           <li key={repo.id} {...repoRows.rowProps(index)} className={[repo.id === activeRepo.id ? 'active' : '', depth ? 'repo-worktree' : ''].filter(Boolean).join(' ')} onClick={() => selectRepo(repo)} onContextMenu={(e) => {
             e.preventDefault()
-            e.currentTarget.focus()
+            e.currentTarget.focus({ preventScroll: true })
             setMenu({ kind: 'repo', name: repo.id, x: e.clientX, y: e.clientY })
           }} onKeyDown={(e) => {
             if (!isMenuKey(e)) return

@@ -319,7 +319,12 @@ describe('Git Manager', () => {
 
     const { page } = await launchApp({ repos: [repo] })
     await button(page, 'Remote branches').click()
-    await page.locator('[data-branch="origin/tea"]').click({ button: 'right' })
+    // In a low window the row is below the fold. A menu closes when something scrolls, and the scroll event of
+    // Playwright's own scrolling arrives a frame after its click.
+    const remoteTea = page.locator('[data-branch="origin/tea"]')
+    await remoteTea.scrollIntoViewIfNeeded()
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await remoteTea.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Merge into current branch' }).click()
     const question = page.getByRole('dialog', { name: 'Merge' })
     await question.getByText('Merge origin/tea into the current branch?').waitFor()
@@ -528,7 +533,8 @@ describe('Git Manager', () => {
     expect(read(repo, 'a.txt')).toContain('<<<<<<<')
 
     // Start over brings the markers back, but nobody tried to save those.
-    await editor.locator('.merge-pane', { hasText: 'Result' }).locator('.view-line', { hasText: 'medium' }).click()
+    // A line inside the conflict: in a narrow pane its toolbar takes two rows and covers the lines above.
+    await editor.locator('.merge-pane', { hasText: 'Result' }).locator('.view-line', { hasText: 'cortado' }).click()
     await page.keyboard.type('x')
     await edited.waitFor()
     await save.click()

@@ -175,7 +175,7 @@ export function WorktreesSection(): React.JSX.Element {
               onContextMenu={(e) => {
                 e.preventDefault()
                 if (blocked) return
-                e.currentTarget.focus()
+                e.currentTarget.focus({ preventScroll: true })
                 setMenu({ path: item.path, x: e.clientX, y: e.clientY })
               }}
               onKeyDown={(e) => {
